@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 export function Button({
   onClick,
@@ -77,30 +77,69 @@ export function Slider(props: {
   );
 }
 
+/**
+ * Single-choice toggle group with WAI-ARIA radio-group semantics: the visible
+ * label names the group, only the checked option is a tab stop (roving
+ * tabIndex), and Arrow/Home/End keys move and select.
+ */
 export function Segmented<T extends string>(props: {
   label: ReactNode;
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
 }) {
+  const labelId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const index = props.options.findIndex((o) => o.value === props.value);
+
+  const select = (next: number): void => {
+    const n = props.options.length;
+    const i = ((next % n) + n) % n;
+    const option = props.options[i];
+    if (!option) return;
+    props.onChange(option.value);
+    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[i]?.focus();
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    const current = Math.max(index, 0);
+    const keyMap: Record<string, number> = {
+      ArrowRight: current + 1,
+      ArrowDown: current + 1,
+      ArrowLeft: current - 1,
+      ArrowUp: current - 1,
+      Home: 0,
+      End: props.options.length - 1,
+    };
+    const target = keyMap[e.key];
+    if (target === undefined) return;
+    e.preventDefault();
+    select(target);
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-slate-300">{props.label}</span>
-      <div className="flex gap-1" role="radiogroup">
-        {props.options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={props.value === o.value}
-            onClick={() => props.onChange(o.value)}
-            className={`flex-1 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors ${
-              props.value === o.value ? 'bg-slate-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
+      <span id={labelId} className="text-slate-300">{props.label}</span>
+      <div ref={groupRef} className="flex gap-1" role="radiogroup" aria-labelledby={labelId}>
+        {props.options.map((o, i) => {
+          const checked = props.value === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              tabIndex={checked || (index < 0 && i === 0) ? 0 : -1}
+              onClick={() => props.onChange(o.value)}
+              onKeyDown={onKeyDown}
+              className={`flex-1 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-400 ${
+                checked ? 'bg-slate-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { UiSnapshot } from '../../../physics';
+import { QUARTER_MILE_M, type SimulationControls, type UiSnapshot } from '../../../physics';
 import { simulationStore as store } from '../../../app/simulation';
 import { useAnimationFrame } from '../../../hooks/useAnimationFrame';
 import { MPS_TO_KMH, MPS_TO_MPH, formatFixed, formatInt, setAttr, setText } from './format';
 
-export const QUARTER_MILE_M = 400;
 const TRACK_HEIGHT = 168;
 const LANES = { ice: { y: 30, h: 60 }, ev: { y: 98, h: 60 } } as const;
 const CAR_LEN_PX = 56;
@@ -19,11 +18,6 @@ function viewWindowMeters(widthPx: number): number {
   if (widthPx < 640) return 50;
   if (widthPx < 1_000) return 80;
   return 110;
-}
-
-interface FinishRecord {
-  timeS: number;
-  trapKmh: number;
 }
 
 /** Imperatively-updated element handles for one lane. */
@@ -55,10 +49,8 @@ export function DragStrip({ ui, active }: { ui: UiSnapshot; active: boolean }) {
   const markersRef = useRef<SVGGElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const lanes = useRef<Record<Kind, LaneRefs>>({ ice: emptyLane(), ev: emptyLane() });
-  const finish = useRef<{ lastTimeS: number; ice: FinishRecord | null; ev: FinishRecord | null }>({
-    lastTimeS: 0, ice: null, ev: null,
-  });
   const lastRenderKey = useRef('');
+  const lastControls = useRef<Readonly<SimulationControls> | null>(null);
 
   // Responsive width: a resize is a discrete event, so React state is fine here.
   useEffect(() => {
@@ -84,30 +76,17 @@ export function DragStrip({ ui, active }: { ui: UiSnapshot; active: boolean }) {
 
   useAnimationFrame(() => {
     const s = store.getMutableState();
+    // Redraw when the sim stepped, the track resized, or a control changed
+    // (e.g. clutch release clears a stall without advancing a step).
     const key = `${s.stepCount}|${widthRef.current}`;
-    if (key === lastRenderKey.current) return;
+    if (key === lastRenderKey.current && lastControls.current === s.controls) return;
     lastRenderKey.current = key;
+    lastControls.current = s.controls;
 
     const w = widthRef.current;
     const vm = viewWindowMeters(w);
     const scale = w / vm;
     const { ice, ev } = s;
-
-    // Finish-line bookkeeping (cleared when time runs backwards, i.e. reset).
-    const f = finish.current;
-    if (s.timeS < f.lastTimeS) {
-      f.ice = null;
-      f.ev = null;
-    }
-    f.lastTimeS = s.timeS;
-    for (const kind of ['ice', 'ev'] as const) {
-      const v = s[kind];
-      if (f[kind] === null && v.distanceM >= QUARTER_MILE_M) {
-        // Interpolate the crossing inside the last step.
-        const overshootS = v.velocityMps > 0 ? (v.distanceM - QUARTER_MILE_M) / v.velocityMps : 0;
-        f[kind] = { timeS: Math.max(0, s.timeS - overshootS), trapKmh: v.velocityMps * MPS_TO_KMH };
-      }
-    }
 
     // Camera follows the leader; markers scroll underneath.
     const lead = Math.max(ice.distanceM, ev.distanceM);
@@ -140,8 +119,9 @@ export function DragStrip({ ui, active }: { ui: UiSnapshot; active: boolean }) {
       setText(L.rpm, formatInt(kind === 'ice' ? s.ice.engineRpm : Math.abs(s.ev.motorRpm)));
       setText(L.distance, formatFixed(v.distanceM, 1));
       setText(L.gap, Math.abs(gap) < 0.05 ? 'level' : `${gap > 0 ? '+' : '−'}${formatFixed(Math.abs(gap), 1)} m`);
-      const rec = f[kind];
-      setText(L.et, rec ? `${rec.timeS.toFixed(2)} s @ ${rec.trapKmh.toFixed(0)} km/h` : '—');
+      // Run-scoped record from the store: survives leaving and re-entering this module.
+      const rec = v.quarterMile;
+      setText(L.et, rec ? `${rec.timeS.toFixed(2)} s @ ${(rec.trapSpeedMps * MPS_TO_KMH).toFixed(0)} km/h` : '—');
       if (L.miniDot) {
         const pct = Math.min(100, Math.max(0, (v.distanceM / QUARTER_MILE_M) * 100));
         L.miniDot.style.left = `${pct.toFixed(2)}%`;
