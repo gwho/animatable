@@ -49,6 +49,16 @@ export interface VehicleKinematics {
   wheelAngleRad: number;
   wheelTorqueNm: number;
   forces: ForceBreakdown;
+  /**
+   * First quarter-mile (400 m) crossing of the current run, interpolated
+   * inside the step; null until crossed. Cleared only by reset().
+   */
+  quarterMile: QuarterMileRecord | null;
+}
+
+export interface QuarterMileRecord {
+  timeS: number;
+  trapSpeedMps: number;
 }
 
 export interface IceDrivetrainState {
