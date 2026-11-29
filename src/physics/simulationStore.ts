@@ -39,6 +39,9 @@ import {
   VEHICLE_PARAMS,
 } from './vehicleDynamics';
 
+/** Drag-strip distance whose crossing is recorded per run (m). */
+export const QUARTER_MILE_M = 400;
+
 /** Fixed simulation timestep (s). */
 export const FIXED_DT = 1 / 60;
 /** Largest dt accepted by `step()`; larger requests are clamped for stability. */
@@ -126,6 +129,17 @@ function controlsEqual(a: Readonly<SimulationControls>, b: Readonly<SimulationCo
   );
 }
 
+/** Records the first 400 m crossing, interpolated within the step that made it. */
+function recordQuarterMile(vehicle: VehicleKinematics, prevDistanceM: number, prevVelocityMps: number, stepStartS: number, dt: number): void {
+  if (vehicle.quarterMile !== null || prevDistanceM >= QUARTER_MILE_M || vehicle.distanceM < QUARTER_MILE_M) return;
+  const span = vehicle.distanceM - prevDistanceM;
+  const frac = span > 0 ? (QUARTER_MILE_M - prevDistanceM) / span : 1;
+  vehicle.quarterMile = {
+    timeS: stepStartS + frac * dt,
+    trapSpeedMps: prevVelocityMps + (vehicle.velocityMps - prevVelocityMps) * frac,
+  };
+}
+
 function createKinematics(): VehicleKinematics {
   return {
     velocityMps: 0,
@@ -134,6 +148,7 @@ function createKinematics(): VehicleKinematics {
     wheelAngleRad: 0,
     wheelTorqueNm: 0,
     forces: createForceBreakdown(),
+    quarterMile: null,
   };
 }
 
@@ -237,7 +252,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       gearSelector: c.gearSelector,
       dt,
     });
+    const iceBefore = { d: ice.distanceM, v: ice.velocityMps };
     integrateVehicle(ice, iceWheelTorque, c, dt);
+    recordQuarterMile(ice, iceBefore.d, iceBefore.v, state.timeS, dt);
     ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * dt);
 
     const evWheelTorque = stepEvDrivetrain(ev, {
@@ -246,7 +263,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       fieldWeakening: c.fieldWeakening,
       gearSelector: c.gearSelector,
     });
+    const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt);
+    recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, dt);
 
     state.timeS += dt;
