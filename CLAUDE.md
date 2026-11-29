@@ -26,6 +26,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `src/components/shared/` — `ControlHeader` (shared sim controls), `format.ts` (per-frame `setText`/`setAttr` helpers)
 - `src/components/modules/DragStripExplorer.tsx` (+ `dragStrip/`) — Module 1
 - `src/components/modules/DrivetrainSimulator.tsx` (+ `drivetrain/`) — Module 2. One rAF loop feeds every renderer via `FrameRegistryContext`; `gearGeometry.ts` (exact tooth ratios + `meshedAngle`), `displayKinematics.ts` (visual slow-motion angles) and `heatColor.ts` are pure TS with tests in `drivetrain/__tests__/`.
+- `src/components/modules/MagneticFieldExplorer.tsx` (+ `magneticField/`) — Module 3. HiDPI canvas PMSM cross-section (`MotorCrossSection`) and voltage-headroom telemetry fed by one rAF loop via refs; `motorView.ts` (tooth layout, phase currents, dipole field lines, √-compressed visual speed) is pure TS with tests. Motor operating point lives in `src/physics/pmsm.ts`.
 - `workbench.html` — Vite entry. The root `index.html`/`index.js`/`style.css` are the legacy "Animatable" demo; leave them alone.
 
 ## Critical Architectural Invariants

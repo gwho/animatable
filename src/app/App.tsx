@@ -1,6 +1,7 @@
 import type { ModuleId } from '../physics';
 import { DragStripExplorer } from '../components/modules/DragStripExplorer';
 import { DrivetrainSimulator } from '../components/modules/DrivetrainSimulator';
+import { MagneticFieldExplorer } from '../components/modules/MagneticFieldExplorer';
 import { useUiSnapshot } from '../hooks/useUiSnapshot';
 import { simulationStore as store } from './simulation';
 
@@ -42,6 +43,8 @@ export function App() {
           <DragStripExplorer />
         ) : ui.activeModule === 'drivetrain' ? (
           <DrivetrainSimulator />
+        ) : ui.activeModule === 'magnetic-field' ? (
+          <MagneticFieldExplorer />
         ) : (
           <div className="rounded-lg border border-dashed border-slate-700 p-10 text-center text-slate-500">
             This module is not built yet. The simulation keeps running in the background.
