@@ -414,3 +414,24 @@ describe('store scheduling edge cases', () => {
     expect(store.getMutableState().stepCount).toBe(2);
   });
 });
+
+describe('quarter-mile records', () => {
+  it('records each vehicle once per run, interpolated, and clears on reset', () => {
+    const store = createSimulationStore({ initialControls: { throttle: 1 } });
+    const { ice, ev } = store.getMutableState();
+    for (let i = 0; i < 60 * 30 && (ice.quarterMile === null || ev.quarterMile === null); i += 1) store.step();
+    expect(ev.quarterMile).not.toBeNull();
+    expect(ice.quarterMile).not.toBeNull();
+    const evRecord = { ...ev.quarterMile! };
+    // Interpolated inside a step: not quantised to the 1/60 s grid.
+    expect(evRecord.timeS * 60 % 1).not.toBeCloseTo(0, 6);
+    expect(evRecord.trapSpeedMps).toBeGreaterThan(30);
+    expect(evRecord.timeS).toBeLessThan(ice.quarterMile!.timeS);
+    // Further driving never rewrites the run's record.
+    for (let i = 0; i < 120; i += 1) store.step();
+    expect(ev.quarterMile).toEqual(evRecord);
+    store.reset();
+    expect(store.getMutableState().ev.quarterMile).toBeNull();
+    expect(store.getMutableState().ice.quarterMile).toBeNull();
+  });
+});
