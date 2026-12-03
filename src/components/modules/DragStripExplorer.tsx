@@ -10,17 +10,18 @@ import { Panel } from '../ui/controls';
 import { ControlHeader } from '../shared/ControlHeader';
 import { DragStrip } from './dragStrip/DragStrip';
 import { TorquePowerPlot } from './dragStrip/TorquePowerPlot';
+import { useModuleActive } from '../shared/moduleActivity';
 
 export function DragStripExplorer() {
   const ui = useUiSnapshot();
-  const active = ui.activeModule === 'drag-strip';
+  const active = useModuleActive();
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ControlHeader ui={ui} />
       <Panel
         title="Synchronized drag strip · equal mass 1,650 kg"
-        aside={<span className="text-[11px] text-slate-500">camera follows the leader · 0–400 m</span>}
+        aside={<span className="text-[11px] text-slate-400">camera follows the leader · 0–400 m</span>}
       >
         <DragStrip ui={ui} active={active} />
       </Panel>

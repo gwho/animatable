@@ -208,26 +208,26 @@ export function InverterScope({ renderRef }: { renderRef: RefObject<RenderEv | n
         <MotorSvg refs={motor} />
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm tabular-nums">
           <div className="flex flex-col-reverse">
-            <dt className="text-[10px] uppercase tracking-wider text-slate-500">Firmware order (instant)</dt>
+            <dt className="text-[10px] uppercase tracking-wider text-slate-400">Firmware order (instant)</dt>
             <dd className="text-base font-semibold text-emerald-300"><span ref={cmdRef}>A → B → C</span></dd>
           </div>
           <div className="flex flex-col-reverse">
-            <dt className="text-[10px] uppercase tracking-wider text-slate-500">Waveform order (follows rotor)</dt>
+            <dt className="text-[10px] uppercase tracking-wider text-slate-400">Waveform order (follows rotor)</dt>
             <dd className="text-base font-semibold text-white"><span ref={seqRef}>A → B → C</span></dd>
           </div>
           <div className="flex flex-col-reverse">
-            <dt className="text-[10px] uppercase tracking-wider text-slate-500">Rotor speed (signed)</dt>
+            <dt className="text-[10px] uppercase tracking-wider text-slate-400">Rotor speed (signed)</dt>
             <dd className="text-base font-semibold text-white"><span ref={speedRef}>100%</span></dd>
           </div>
-          <div className="col-span-2 flex flex-wrap gap-3 text-[11px]">
-            {PHASE_NAMES.map((n, k) => (
-              <span key={n} className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className="inline-block h-2 w-4 rounded-sm" style={{ background: PHASE_COLORS[k] }} />
-                Phase {n}
-              </span>
-            ))}
-          </div>
         </dl>
+          <div className="flex flex-wrap gap-3 text-[11px] sm:col-start-2">
+          {PHASE_NAMES.map((n, k) => (
+            <span key={n} className="inline-flex items-center gap-1.5 text-slate-300">
+              <span className="inline-block h-2 w-4 rounded-sm" style={{ background: PHASE_COLORS[k] }} />
+              Phase {n}
+            </span>
+          ))}
+        </div>
       </div>
       <div ref={wrapRef} className="w-full min-w-0">
         <canvas ref={canvasRef} className="block rounded-md" role="img" aria-label="Three-channel oscilloscope of inverter phase voltages A, B and C" />

@@ -7,9 +7,11 @@
  * the EV motor/oscilloscope by ref. React re-renders only on discrete changes
  * (selector, time scale).
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GearSelector } from '../../physics';
 import { simulationStore as store } from '../../app/simulation';
+import { uiPrefs, useUiPref, type ReverseTimeScale } from '../../app/uiPrefs';
+import { useModuleActive } from '../shared/moduleActivity';
 import { useAnimationFrame } from '../../hooks/useAnimationFrame';
 import { useUiSnapshot } from '../../hooks/useUiSnapshot';
 import { Panel, Segmented } from '../ui/controls';
@@ -28,18 +30,23 @@ const SPEED_OPTIONS = [
   { value: '0.2', label: '0.2× Slow motion' },
 ] as const;
 type SpeedOption = (typeof SPEED_OPTIONS)[number]['value'];
+const toTimeScale = (v: SpeedOption): ReverseTimeScale => (v === '0.2' ? 0.2 : 1);
 
 /** Park has no meaning for this comparison; treat it as neutral. */
 const toCommand = (sel: GearSelector): DriveCommand => (sel === 'D' || sel === 'R' ? sel : 'N');
 
 export function ReverseComparison() {
   const ui = useUiSnapshot();
-  const active = ui.activeModule === 'reverse';
-  const [speed, setSpeed] = useState<SpeedOption>('1');
-  const speedRef = useRef(Number(speed));
-  speedRef.current = Number(speed);
+  const active = useModuleActive();
+  const timeScale = useUiPref('reverseTimeScale');
+  const resetToken = useUiPref('reverseResetToken');
+  const speed: SpeedOption = timeScale === 0.2 ? '0.2' : '1';
 
   const model = useRef(createReverseModel());
+  // A guided scenario restarts the comparison from a clean Drive state.
+  useEffect(() => {
+    if (resetToken > 0) model.current = createReverseModel();
+  }, [resetToken]);
   const lastMs = useRef<number | null>(null);
   const iceRef = useRef<RenderIce | null>(null);
   const evRef = useRef<RenderEv | null>(null);
@@ -49,7 +56,7 @@ export function ReverseComparison() {
     lastMs.current = nowMs;
     const cmd = toCommand(store.getMutableState().controls.gearSelector);
     const m = model.current;
-    stepReverseModel(m, cmd, dtReal * speedRef.current);
+    stepReverseModel(m, cmd, dtReal * uiPrefs.get().reverseTimeScale);
     iceRef.current?.(m.ice, cmd);
     evRef.current?.(m.ev, m.timeS);
   }, active);
@@ -65,7 +72,7 @@ export function ReverseComparison() {
           value={cmd}
           onChange={(v) => store.setGearSelector(v)}
         />
-        <Segmented label="Animation time scale" options={SPEED_OPTIONS} value={speed} onChange={setSpeed} />
+        <Segmented label="Animation time scale" options={SPEED_OPTIONS} value={speed} onChange={(v) => uiPrefs.set({ reverseTimeScale: toTimeScale(v) })} />
       </div>
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
@@ -86,7 +93,7 @@ export function ReverseComparison() {
           }
         >
           <IdlerGearTrain renderRef={iceRef} />
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-slate-400">
             Input (CW) and output can only turn opposite ways when they mesh directly. To reverse the output, a third
             gear has to be <em>physically slid</em> into the gap: input CW → idler CCW → output CW. Reverse gears have no
             synchroniser, so the fork is interlocked until the output shaft stops. Forward uses a synchronised dog collar
@@ -106,7 +113,7 @@ export function ReverseComparison() {
           }
         >
           <InverterScope renderRef={evRef} />
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-slate-400">
             The inverter only changes the order it energises the coils. Swapping phases B and C turns A → B → C
             (clockwise field) into A → C → B (counter-clockwise field). The rotor slows through 0 rpm, where the
             waveforms flatten, then speeds up the other way. In N the inverter stops switching, so the voltage drops to
