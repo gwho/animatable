@@ -64,3 +64,6 @@ An interactive engineering learning application comparing the torque curves, dri
 
 ## Continuous Integration
 `.github/workflows/ci.yml` runs `npm ci → typecheck → test → build` on Node 22 for every pull request (any base branch) and on pushes to `master`. Keep all three verification commands green before pushing.
+
+## Deployment (GitHub Pages)
+`.github/workflows/pages.yml` deploys every push to `master` (or a manual run) to GitHub Pages at `https://gwho.github.io/animatable/`. It reruns typecheck + tests, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, and publishes `dist/` with `actions/deploy-pages`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
