@@ -27,6 +27,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `src/components/modules/DragStripExplorer.tsx` (+ `dragStrip/`) — Module 1
 - `src/components/modules/DrivetrainSimulator.tsx` (+ `drivetrain/`) — Module 2. One rAF loop feeds every renderer via `FrameRegistryContext`; `gearGeometry.ts` (exact tooth ratios + `meshedAngle`), `displayKinematics.ts` (visual slow-motion angles) and `heatColor.ts` are pure TS with tests in `drivetrain/__tests__/`.
 - `src/components/modules/MagneticFieldExplorer.tsx` (+ `magneticField/`) — Module 3. HiDPI canvas PMSM cross-section (`MotorCrossSection`) and voltage-headroom telemetry fed by one rAF loop via refs; `motorView.ts` (tooth layout, phase currents, dipole field lines, √-compressed visual speed) is pure TS with tests. Motor operating point lives in `src/physics/pmsm.ts`.
+- `src/components/modules/ReverseComparison.tsx` (+ `reverse/`) — Module 4. `reverseModel.ts` is a pure kinematic model (constant-mesh forward pair + dog collar, sliding reverse idler with stop interlock, EV rotor/phase-sequence dynamics) with tests; `IdlerGearTrain` (SVG) and `InverterScope` (SVG motor + HiDPI canvas oscilloscope) render it by ref from one rAF loop. The selector is the store's shared `gearSelector`.
 - `workbench.html` — Vite entry. The root `index.html`/`index.js`/`style.css` are the legacy "Animatable" demo; leave them alone.
 
 ## Critical Architectural Invariants
