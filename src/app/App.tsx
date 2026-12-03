@@ -53,12 +53,15 @@ export function App() {
   const ui = useUiSnapshot();
   const view = ui.activeModule;
   const [announcement, setAnnouncement] = useState('');
+  const runCount = useRef(0);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const startScenario = (s: ScenarioInfo): void => {
     scenarioRunner.run(s.id);
     const target = MODULES.find((m) => m.id === s.module);
-    setAnnouncement(`Scenario ${s.id} started: ${s.title}. Showing ${target?.label ?? 'module'}.`);
+    // A per-start sequence number keeps the text changing, so repeat starts are announced too.
+    runCount.current += 1;
+    setAnnouncement(`Scenario ${s.id} started (run ${runCount.current}): ${s.title}. Showing ${target?.label ?? 'module'}.`);
     panelRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 

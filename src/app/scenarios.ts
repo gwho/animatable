@@ -110,7 +110,14 @@ export function createScenarioRunner(store: SimulationStore, prefs: UiPrefsStore
         case 'C':
           store.pause();
           store.setFieldWeakening(false);
-          prefs.set({ motorSource: 'manual', motorTargetRpm: 0, motorRampRpmPerS: SWEEP_RATE_RPM_PER_S });
+          // Restart the motor from standstill even if Module 3 is already spinning,
+          // so every run visibly climbs through the 4,500 rpm ceiling.
+          prefs.set({
+            motorSource: 'manual',
+            motorTargetRpm: 0,
+            motorRampRpmPerS: SWEEP_RATE_RPM_PER_S,
+            motorResetToken: prefs.get().motorResetToken + 1,
+          });
           store.setActiveModule('magnetic-field');
           // Next tick: start the sweep from standstill so the climb through 4,500 rpm is visible.
           later(0, () => prefs.set({ motorTargetRpm: SWEEP_TARGET_RPM }));

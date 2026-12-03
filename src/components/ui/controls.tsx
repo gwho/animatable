@@ -13,7 +13,7 @@ export function Button({
 }) {
   const tone =
     variant === 'primary'
-      ? 'bg-emerald-700 text-white hover:bg-emerald-600'
+      ? 'bg-emerald-700 text-white hover:bg-emerald-800'
       : 'bg-slate-800 text-slate-200 hover:bg-slate-700';
   return (
     <button

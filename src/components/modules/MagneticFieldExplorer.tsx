@@ -60,8 +60,15 @@ export function MagneticFieldExplorer() {
   // Mirror the shared target into the uncontrolled slider + its label/ARIA text.
   // Imperative on purpose: the target can change at slider/scenario rate.
   useEffect(() => {
+    let resetToken = uiPrefs.get().motorResetToken;
     const sync = (): void => {
-      const rpm = uiPrefs.get().motorTargetRpm;
+      const prefs = uiPrefs.get();
+      if (prefs.motorResetToken !== resetToken) {
+        // Scenario restart: drop the actual (eased) speed to 0, not just the target.
+        resetToken = prefs.motorResetToken;
+        motion.current.rpm = 0;
+      }
+      const rpm = prefs.motorTargetRpm;
       const text = formatInt(rpm);
       if (sliderRef.current && sliderRef.current.value !== String(rpm)) sliderRef.current.value = String(rpm);
       setAttr(sliderRef.current, 'aria-valuetext', `${text} rpm`);

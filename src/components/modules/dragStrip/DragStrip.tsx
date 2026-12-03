@@ -315,7 +315,7 @@ function VehicleCard({
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className={`text-xs font-semibold uppercase tracking-widest ${accent}`}>{title}</h3>
+          <h4 className={`text-xs font-semibold uppercase tracking-widest ${accent}`}>{title}</h4>
           <div className="mt-1 flex min-h-5 flex-wrap gap-1">{alerts}</div>
         </div>
         <div

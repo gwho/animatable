@@ -54,13 +54,22 @@ describe('guided scenarios', () => {
     runner.run('C');
     expect(store.getMutableState().activeModule).toBe('magnetic-field');
     expect(store.getMutableState().controls.fieldWeakening).toBe(false);
-    expect(prefs.get()).toMatchObject({ motorSource: 'manual', motorTargetRpm: 0, motorRampRpmPerS: SWEEP_RATE_RPM_PER_S });
+    expect(prefs.get()).toMatchObject({ motorSource: 'manual', motorTargetRpm: 0, motorRampRpmPerS: SWEEP_RATE_RPM_PER_S, motorResetToken: 1 });
     vi.advanceTimersByTime(1);
     expect(prefs.get().motorTargetRpm).toBe(SWEEP_TARGET_RPM);
     // The sweep reaches 16,000 rpm before field weakening switches on.
     expect((SWEEP_TARGET_RPM / SWEEP_RATE_RPM_PER_S) * 1000).toBeLessThan(FW_ENABLE_DELAY_MS);
     vi.advanceTimersByTime(FW_ENABLE_DELAY_MS);
     expect(store.getMutableState().controls.fieldWeakening).toBe(true);
+  });
+
+  it('C: every run signals a motor reset, even when the motor is already spinning', () => {
+    const { prefs, runner } = setup();
+    prefs.set({ motorTargetRpm: 14_000 });
+    runner.run('C');
+    runner.run('C');
+    expect(prefs.get().motorResetToken).toBe(2);
+    expect(prefs.get().motorTargetRpm).toBe(0);
   });
 
   it('D: D → R in 0.2× slow motion with a fresh model, on Module 4', () => {

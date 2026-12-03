@@ -20,6 +20,8 @@ export interface UiPrefs {
    */
   motorRampRpmPerS: number | null;
   motorSource: MotorSource;
+  /** Module 3: bump to snap the displayed motor speed back to 0 (scenario restart). */
+  motorResetToken: number;
   /** Module 4: animation time scale. */
   reverseTimeScale: ReverseTimeScale;
   /** Module 4: bump to restart its kinematic model from Drive. */
@@ -30,6 +32,7 @@ export const DEFAULT_UI_PREFS: Readonly<UiPrefs> = Object.freeze({
   motorTargetRpm: 0,
   motorRampRpmPerS: null,
   motorSource: 'manual',
+  motorResetToken: 0,
   reverseTimeScale: 1,
   reverseResetToken: 0,
 });
