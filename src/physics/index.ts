@@ -4,5 +4,6 @@ export * from './powertrains';
 export * from './drivetrain';
 export * from './vehicleDynamics';
 export * from './curves';
+export * from './pmsm';
 export * from './simulationStore';
 export type * from './types';
