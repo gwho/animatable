@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QUARTER_MILE_M, type SimulationControls, type UiSnapshot } from '../../../physics';
 import { simulationStore as store } from '../../../app/simulation';
 import { useAnimationFrame } from '../../../hooks/useAnimationFrame';
-import { MPS_TO_KMH, MPS_TO_MPH, formatFixed, formatInt, setAttr, setText } from './format';
+import { MPS_TO_KMH, MPS_TO_MPH, formatFixed, formatInt, setAttr, setText } from '../../shared/format';
 
 const TRACK_HEIGHT = 168;
 const LANES = { ice: { y: 30, h: 60 }, ev: { y: 98, h: 60 } } as const;
