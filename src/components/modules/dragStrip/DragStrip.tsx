@@ -279,7 +279,7 @@ export function DragStrip({ ui, active }: { ui: UiSnapshot; active: boolean }) {
       </div>
 
       {/* Quarter-mile progress mini-map */}
-      <div className="flex items-center gap-3 text-[11px] text-slate-500">
+      <div className="flex items-center gap-3 text-[11px] text-slate-400">
         <span>0</span>
         <div className="relative h-3 flex-1 rounded-full bg-slate-800" aria-hidden="true">
           {[25, 50, 75].map((p) => (
@@ -315,7 +315,7 @@ function VehicleCard({
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className={`text-xs font-semibold uppercase tracking-widest ${accent}`}>{title}</h3>
+          <h4 className={`text-xs font-semibold uppercase tracking-widest ${accent}`}>{title}</h4>
           <div className="mt-1 flex min-h-5 flex-wrap gap-1">{alerts}</div>
         </div>
         <div
@@ -344,7 +344,7 @@ function Stat({ label, big = false, children }: { label: string; big?: boolean; 
   return (
     <div className="min-w-0">
       <div className={`${big ? 'text-xl' : 'text-base'} truncate font-semibold text-white`}>{children}</div>
-      <div className="truncate text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
     </div>
   );
 }

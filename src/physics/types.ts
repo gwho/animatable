@@ -12,6 +12,8 @@ export type ClutchState = 'locked' | 'slipping' | 'open';
 export type PhaseSequence = 'ABC' | 'ACB';
 
 export type ModuleId = 'drag-strip' | 'drivetrain' | 'magnetic-field' | 'reverse';
+/** What the workbench shows: one module, or every module stacked ('overview'). */
+export type ViewId = ModuleId | 'overview';
 
 export interface SimulationControls {
   /** Accelerator pedal position, 0–1. */
@@ -113,7 +115,7 @@ export interface SimulationState {
   timeS: number;
   stepCount: number;
   isPlaying: boolean;
-  activeModule: ModuleId;
+  activeModule: ViewId;
   controls: Readonly<SimulationControls>;
   ice: IceVehicleState;
   ev: EvVehicleState;
@@ -125,7 +127,7 @@ export interface SimulationState {
  */
 export interface UiSnapshot {
   readonly isPlaying: boolean;
-  readonly activeModule: ModuleId;
+  readonly activeModule: ViewId;
   readonly controls: Readonly<SimulationControls>;
   readonly ice: {
     readonly gear: number;

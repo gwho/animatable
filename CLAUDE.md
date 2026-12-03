@@ -22,8 +22,11 @@ An interactive engineering learning application comparing the torque curves, dri
   - `simulationStore.ts` — fixed-timestep store (`play/pause/reset/step/advance`, setters, `subscribe`, `getUiSnapshot`, `getMutableState`)
   - `types.ts` — shared interfaces; `index.ts` — public barrel
 - `src/app/simulation.ts` — the store instance, bound to `requestAnimationFrame` via an injected `FrameScheduler`
+- `src/app/App.tsx` — integrated workbench: guided-scenario toolbar, view tabs (Modules 1–4 + "All-in-One Overview"), Key Engineering Takeaways drawer, module panel
+- `src/app/uiPrefs.ts` — tiny external store for cross-component UI state (Module 3 speed target/source/ramp, Module 4 time scale/reset); not physics
+- `src/app/scenarios.ts` — `createScenarioRunner(store, prefs, timers)`: Scenarios A–D (tested with fake timers)
 - `src/hooks/` — `useUiSnapshot` (useSyncExternalStore), `useAnimationFrame` (auto-cancelling rAF)
-- `src/components/shared/` — `ControlHeader` (shared sim controls), `format.ts` (per-frame `setText`/`setAttr` helpers)
+- `src/components/shared/` — `ControlHeader` (shared sim controls), `format.ts` (per-frame `setText`/`setAttr` helpers), `moduleActivity.tsx` (`ModuleFrame` + `useModuleActive()` rAF gating), `TakeawaysDrawer.tsx`
 - `src/components/modules/DragStripExplorer.tsx` (+ `dragStrip/`) — Module 1
 - `src/components/modules/DrivetrainSimulator.tsx` (+ `drivetrain/`) — Module 2. One rAF loop feeds every renderer via `FrameRegistryContext`; `gearGeometry.ts` (exact tooth ratios + `meshedAngle`), `displayKinematics.ts` (visual slow-motion angles) and `heatColor.ts` are pure TS with tests in `drivetrain/__tests__/`.
 - `src/components/modules/MagneticFieldExplorer.tsx` (+ `magneticField/`) — Module 3. HiDPI canvas PMSM cross-section (`MotorCrossSection`) and voltage-headroom telemetry fed by one rAF loop via refs; `motorView.ts` (tooth layout, phase currents, dipole field lines, √-compressed visual speed) is pure TS with tests. Motor operating point lives in `src/physics/pmsm.ts`.
@@ -42,7 +45,9 @@ An interactive engineering learning application comparing the torque curves, dri
 4. **Kinematic Gear Accuracy:**
    Meshing SVG gears must rotate at exact inverse tooth/radius ratios ($\omega_2 = -\omega_1 \cdot \frac{R_1}{R_2}$) with phase-aligned tooth offsets so teeth never visually clip or slip.
 5. **Lifecycle Cleanup:**
-   All `requestAnimationFrame` loops must pause or cancel immediately when their module tab is inactive or unmounted.
+   All `requestAnimationFrame` loops must pause or cancel immediately when their module tab is inactive or unmounted. Modules get `active` from `useModuleActive()` (never from `activeModule` directly): in single view only the selected module is mounted; in the overview every module is mounted but animates only while its `ModuleFrame` intersects the viewport. Any always-mounted UI with a live loop (e.g. the takeaways drawer) runs it only while visible/open.
+6. **Accessibility:**
+   Sliders need an `ariaLabel` and a human `valueText` (`aria-valuetext`); toggle groups use `Segmented` (named radiogroup, roving tabIndex, Arrow/Home/End); every interactive element shows a `focus-visible` ring; body text uses `text-slate-400` or lighter on the dark palette (≥ 4.5:1 contrast). Keep axe-core (WCAG 2.1 AA + best-practice) at zero violations.
 
 ## Domain Physics Rules
 - **ICE Stall Boundary:** Below `750 RPM`, volumetric airflow collapses and `getIceTorque()` strictly returns `0 Nm`. If `iceClutchMode === 'locked-clutch'` and road speed forces engine speed below `750 RPM`, set `ice.isStalled = true` and zero out wheel propulsion until reset or clutch release.

@@ -13,14 +13,14 @@ export function Button({
 }) {
   const tone =
     variant === 'primary'
-      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+      ? 'bg-emerald-700 text-white hover:bg-emerald-800'
       : 'bg-slate-800 text-slate-200 hover:bg-slate-700';
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${tone}`}
+      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${tone}`}
     >
       {children}
     </button>
@@ -40,10 +40,14 @@ export function Panel({
   children: ReactNode;
   className?: string;
 }) {
+  const headingId = useId();
   return (
-    <section className={`flex min-w-0 flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-4 ${className}`}>
+    <section
+      aria-labelledby={headingId}
+      className={`flex min-w-0 flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-4 ${className}`}
+    >
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={`text-xs font-semibold uppercase tracking-widest ${accent}`}>{title}</h2>
+        <h3 id={headingId} className={`text-xs font-semibold uppercase tracking-widest ${accent}`}>{title}</h3>
         {aside}
       </header>
       {children}
@@ -58,15 +62,20 @@ export function Slider(props: {
   step: number;
   value: number;
   onChange: (v: number) => void;
-  ariaLabel?: string;
+  /** Accessible name (required: the visible label often contains live values). */
+  ariaLabel: string;
+  /** Human-readable value announced by screen readers, e.g. "45% throttle". */
+  valueText?: string;
 }) {
+  // Native range inputs already support Arrow/Page/Home/End keys.
   return (
     <label className="flex min-w-0 flex-col gap-1">
       <span className="text-slate-300">{props.label}</span>
       <input
         type="range"
-        className="w-full accent-slate-300"
+        className="w-full accent-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
         aria-label={props.ariaLabel}
+        aria-valuetext={props.valueText}
         min={props.min}
         max={props.max}
         step={props.step}

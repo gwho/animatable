@@ -168,7 +168,7 @@ export function VoltageTelemetry({ updateRef, fieldWeakening }: { updateRef: Ref
           <path d={curve} fill="none" className="stroke-ev" strokeWidth={2} />
           <circle ref={bind('dot')} cx={cx(0)} cy={cy(400)} r={5} className="fill-amber-300 stroke-slate-950" strokeWidth={2} />
         </svg>
-        <figcaption className="flex justify-between text-[10px] text-slate-500">
+        <figcaption className="flex justify-between text-[10px] text-slate-400">
           <span>torque vs speed (0–18k rpm)</span>
           <span>dashed = 4,500 rpm base speed</span>
         </figcaption>
@@ -180,9 +180,9 @@ export function VoltageTelemetry({ updateRef, fieldWeakening }: { updateRef: Ref
 function Readout({ label, unit, tone, children }: { label: string; unit: string; tone: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col-reverse">
-      <dt className="truncate text-[10px] uppercase tracking-wider text-slate-500">{label}</dt>
+      <dt className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</dt>
       <dd className={`truncate text-base font-semibold ${tone}`}>
-        {children} <span className="text-[10px] font-normal text-slate-500">{unit}</span>
+        {children} <span className="text-[10px] font-normal text-slate-400">{unit}</span>
       </dd>
     </div>
   );

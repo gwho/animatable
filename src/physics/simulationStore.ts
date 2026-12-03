@@ -25,7 +25,7 @@ import type {
   IceClutchMode,
   IceGearMode,
   IceVehicleState,
-  ModuleId,
+  ViewId,
   SimulationControls,
   SimulationState,
   UiSnapshot,
@@ -71,7 +71,7 @@ export interface FrameScheduler {
 
 export interface SimulationStoreOptions {
   initialControls?: Partial<SimulationControls>;
-  activeModule?: ModuleId;
+  activeModule?: ViewId;
   /** When provided, `play()` drives `advance()` from this scheduler automatically. */
   scheduler?: FrameScheduler;
 }
@@ -95,7 +95,13 @@ export interface SimulationStore {
   setFieldWeakening(enabled: boolean): void;
   setGearSelector(selector: GearSelector): void;
   setTimeScale(scale: number): void;
-  setActiveModule(module: ModuleId): void;
+  setActiveModule(module: ViewId): void;
+  /**
+   * Places both vehicles at the given road speed (m/s, signed) without
+   * changing distance — used by guided scenarios ("drop to 5 km/h").
+   * Drivetrain speeds follow on the next step.
+   */
+  setVehicleSpeed(velocityMps: number): void;
   setControls(patch: Partial<SimulationControls>): void;
 
   getMutableState(): Readonly<SimulationState>;
@@ -381,6 +387,15 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     setGearSelector: (gearSelector) => setControls({ gearSelector }),
     setTimeScale: (timeScale) => setControls({ timeScale }),
     setControls,
+
+    setVehicleSpeed(velocityMps) {
+      const v = clamp(finiteOr(velocityMps, 0), -60, 120);
+      for (const vehicle of [state.ice, state.ev]) {
+        vehicle.velocityMps = v;
+        vehicle.accelerationMps2 = 0;
+      }
+      emitStep();
+    },
 
     setActiveModule(module) {
       if (state.activeModule === module) return;

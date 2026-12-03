@@ -86,9 +86,9 @@ function FlowRow({ accent, label, children }: { accent: 'ice' | 'ev'; label: str
 function Stage({ title, unit, bind, note, strong = false }: { title: string; unit: string; bind: (el: HTMLElement | null) => void; note?: ReactNode; strong?: boolean }) {
   return (
     <div className={`min-w-[84px] rounded-md border px-2 py-1 tabular-nums ${strong ? 'border-slate-500 bg-slate-800' : 'border-slate-800 bg-slate-950/60'}`}>
-      <div className="text-[10px] uppercase tracking-wider text-slate-500">{title}</div>
+      <div className="text-[10px] uppercase tracking-wider text-slate-400">{title}</div>
       <div className={`${strong ? 'text-lg' : 'text-base'} font-semibold text-white`}>
-        <span ref={bind}>0</span> <span className="text-[10px] font-normal text-slate-500">{unit}</span>
+        <span ref={bind}>0</span> <span className="text-[10px] font-normal text-slate-400">{unit}</span>
       </div>
       {note !== undefined && <div className="text-[10px] text-slate-400">{note}</div>}
     </div>
@@ -99,8 +99,8 @@ function Arrow({ op, sub }: { op?: string; sub?: string }) {
   return (
     <div className="flex flex-col items-center px-0.5 text-center leading-tight">
       {op && <span className="text-xs font-semibold text-amber-300">{op}</span>}
-      <span className="text-slate-500">→</span>
-      {sub && <span className="text-[9px] text-slate-500">{sub}</span>}
+      <span className="text-slate-400">→</span>
+      {sub && <span className="text-[9px] text-slate-400">{sub}</span>}
     </div>
   );
 }

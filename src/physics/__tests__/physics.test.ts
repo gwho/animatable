@@ -435,3 +435,18 @@ describe('quarter-mile records', () => {
     expect(store.getMutableState().ice.quarterMile).toBeNull();
   });
 });
+
+describe('setVehicleSpeed', () => {
+  it('sets both vehicles’ road speed without moving them, clamped and NaN-safe', () => {
+    const store = createSimulationStore();
+    store.setVehicleSpeed(10);
+    const { ice, ev } = store.getMutableState();
+    expect(ice.velocityMps).toBe(10);
+    expect(ev.velocityMps).toBe(10);
+    expect(ice.distanceM).toBe(0);
+    store.setVehicleSpeed(Number.NaN);
+    expect(ice.velocityMps).toBe(0); // NaN falls back to rest
+    store.setVehicleSpeed(1e9);
+    expect(ev.velocityMps).toBe(120);
+  });
+});

@@ -18,6 +18,7 @@ import { DrivetrainCutaway } from './drivetrain/DrivetrainCutaway';
 import { FrameRegistryContext, type FrameRenderer } from './drivetrain/frameContext';
 import { LaunchPanel } from './drivetrain/LaunchPanel';
 import { EvReductionGears, TorqueFlow } from './drivetrain/TorqueFlow';
+import { useModuleActive } from '../shared/moduleActivity';
 
 const DISPLAY_SPEEDS = [
   { value: '1', label: 'Real' },
@@ -63,7 +64,7 @@ const SCENARIOS: readonly Scenario[] = [
 
 export function DrivetrainSimulator() {
   const ui = useUiSnapshot();
-  const active = ui.activeModule === 'drivetrain';
+  const active = useModuleActive();
   const [displaySpeed, setDisplaySpeed] = useState<DisplaySpeed>('0.05');
   const speedRef = useRef(Number(displaySpeed));
   speedRef.current = Number(displaySpeed);
@@ -101,7 +102,7 @@ export function DrivetrainSimulator() {
               key={s.id}
               type="button"
               onClick={() => runScenario(s)}
-              className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-left transition-colors hover:border-slate-600 hover:bg-slate-800/60"
+              className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-left transition-colors hover:border-slate-600 hover:bg-slate-800/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
             >
               <div className="text-sm font-semibold text-white">▶ {s.title}</div>
               <div className="mt-1 text-[11px] leading-snug text-slate-400">{s.detail}</div>
@@ -124,7 +125,7 @@ export function DrivetrainSimulator() {
           }
         >
           <DrivetrainCutaway ui={ui} />
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-slate-400">
             Edge marks on the flywheel and clutch disc scroll at each part&apos;s own surface speed. When they move at
             different rates, the clutch is slipping and turning that speed difference into heat. Gear teeth stay in exact
             mesh: ω<sub>out</sub> = −ω<sub>in</sub>·N<sub>in</sub>/N<sub>out</sub>.
@@ -137,7 +138,7 @@ export function DrivetrainSimulator() {
           </Panel>
           <Panel title="EV · motor + 9.0:1 reduction" accent="text-ev">
             <EvReductionGears />
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-[11px] leading-relaxed text-slate-400">
               Dashed = stage-1 gear on the rear plane of the compound intermediate shaft. Two helical stages, 39:13 × 39:13 = 9.0:1. With no clutch and no shifts, the motor is coupled to the wheels from
               0 rpm, so it can&apos;t stall and the launch dumps no heat into a clutch.
             </p>

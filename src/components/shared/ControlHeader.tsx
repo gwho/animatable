@@ -54,6 +54,7 @@ export function ControlHeader({ ui }: { ui: UiSnapshot }) {
 
       <Slider
         ariaLabel="Throttle"
+        valueText={`${Math.round(controls.throttle * 100)}% throttle`}
         label={
           <span className="flex justify-between">
             Throttle <span className="tabular-nums text-white">{Math.round(controls.throttle * 100)}%</span>
@@ -68,6 +69,7 @@ export function ControlHeader({ ui }: { ui: UiSnapshot }) {
 
       <Slider
         ariaLabel="Road grade"
+        valueText={`${controls.gradePercent.toFixed(1)}% grade, ${((gradePercentToAngleRad(controls.gradePercent) * 180) / Math.PI).toFixed(1)} degrees`}
         label={
           <span className="flex items-center justify-between gap-2">
             <span>
@@ -99,7 +101,7 @@ export function ControlHeader({ ui }: { ui: UiSnapshot }) {
         <label className="flex items-center gap-2 text-slate-300 sm:col-span-2 lg:col-span-1 lg:pb-1">
           <input
             type="checkbox"
-            className="accent-cyan-400"
+            className="accent-cyan-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
             checked={controls.fieldWeakening}
             onChange={(e) => store.setFieldWeakening(e.target.checked)}
           />

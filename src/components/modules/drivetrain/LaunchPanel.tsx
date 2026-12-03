@@ -158,7 +158,7 @@ export function LaunchPanel({ ui }: { ui: UiSnapshot }) {
               engine · input <tspan ref={(el) => { r.current.inputRpm = el; }} className="fill-slate-200">0</tspan>
             </text>
           </svg>
-          <figcaption className="text-center text-[11px] text-slate-500">
+          <figcaption className="text-center text-[11px] text-slate-400">
             <span className="text-ice">━</span> engine &nbsp; <span className="text-slate-400">━</span> gearbox input (wheel-driven). The gap between them is clutch slip.
           </figcaption>
         </figure>
@@ -204,7 +204,7 @@ export function LaunchPanel({ ui }: { ui: UiSnapshot }) {
           </svg>
           <div className="w-full max-w-[240px]">
             <div className="h-2 rounded" style={{ background: heatLegendGradient() }} />
-            <div className="mt-0.5 flex justify-between text-[10px] text-slate-500">
+            <div className="mt-0.5 flex justify-between text-[10px] text-slate-400">
               <span>{HEAT_MIN_C}°C</span>
               <span>fade {CLUTCH_FADE_C}°C</span>
               <span>{HEAT_MAX_C}°C</span>
@@ -242,7 +242,7 @@ export function LaunchPanel({ ui }: { ui: UiSnapshot }) {
           <line x1={0} x2={TRACE_W} y1={fadeY} y2={fadeY} className="stroke-red-500/60" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
           <polyline ref={(el) => { r.current.trace = el; }} points="" fill="none" className="stroke-amber-400" strokeWidth={2} vectorEffect="non-scaling-stroke" />
         </svg>
-        <figcaption className="flex justify-between text-[10px] text-slate-500">
+        <figcaption className="flex justify-between text-[10px] text-slate-400">
           <span>clutch °C · last 30 s</span>
           <span className="text-red-400/80">— fade threshold</span>
         </figcaption>
@@ -254,7 +254,7 @@ export function LaunchPanel({ ui }: { ui: UiSnapshot }) {
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col-reverse">
-      <dt className="truncate text-[10px] uppercase tracking-wider text-slate-500">{label}</dt>
+      <dt className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</dt>
       <dd className="truncate text-base font-semibold text-white">{children}</dd>
     </div>
   );

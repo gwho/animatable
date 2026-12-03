@@ -255,9 +255,9 @@ export function TorquePowerPlot({ fieldWeakening, active }: { fieldWeakening: bo
         {(['ice', 'ev'] as const).map((kind) => (
           <div key={kind} className="grid grid-cols-[auto_1fr_1fr_1fr] items-baseline gap-x-3 rounded-md border border-slate-800 bg-slate-950/60 px-3 py-2 tabular-nums">
             <span className={`text-xs font-bold ${kind === 'ice' ? 'text-ice' : 'text-ev'}`}>{kind.toUpperCase()}</span>
-            <span><span ref={bind(kind, 'rpm')} className="text-white">0</span> <span className="text-[10px] text-slate-500">rpm</span></span>
-            <span><span ref={bind(kind, 'torque')} className="text-white">0</span> <span className="text-[10px] text-slate-500">Nm</span></span>
-            <span><span ref={bind(kind, 'power')} className="text-white">0</span> <span className="text-[10px] text-slate-500">kW</span></span>
+            <span><span ref={bind(kind, 'rpm')} className="text-white">0</span> <span className="text-[10px] text-slate-400">rpm</span></span>
+            <span><span ref={bind(kind, 'torque')} className="text-white">0</span> <span className="text-[10px] text-slate-400">Nm</span></span>
+            <span><span ref={bind(kind, 'power')} className="text-white">0</span> <span className="text-[10px] text-slate-400">kW</span></span>
             <span ref={bind(kind, 'region')} className="col-span-4 text-[11px] text-slate-400" />
           </div>
         ))}
