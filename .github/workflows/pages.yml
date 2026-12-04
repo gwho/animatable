@@ -3,19 +3,20 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [master]
+  # PRs run the exact Pages build (with the /animatable/ base) but never deploy,
+  # so a broken Pages build is caught before it reaches master.
+  pull_request:
   workflow_dispatch:
 
-# Pages deployments need these; nothing else is granted.
+# Read-only by default; only the deploy job gets Pages/OIDC write access.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# One deployment at a time; a newer push supersedes a queued one, but an
-# in-progress deployment is allowed to finish.
+# Deployments: one at a time, and an in-progress deployment is allowed to
+# finish. PR builds get their own group per ref and never wait on deployments.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -57,8 +58,12 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
