@@ -1,0 +1,20 @@
+{
+  // Lints the prose we author for humans and agents: glossary, ADRs, agent
+  // docs and the upcoming tutorials/lessons. CLAUDE.md is a dense agent
+  // brief and is intentionally out of scope.
+  "globs": [
+    "GLOSSARY.md",
+    "docs/**/*.md",
+    "tutorials/**/*.md",
+    "lessons/**/*.md",
+    "course/**/*.md"
+  ],
+  "ignores": ["node_modules/**", "dist/**"],
+  "config": {
+    "default": true,
+    // Long lines are fine in prose; wrapping is an editor concern.
+    "MD013": false,
+    // ADR / glossary headings repeat by design ("Context", "Consequences").
+    "MD024": { "siblings_only": true }
+  }
+}
