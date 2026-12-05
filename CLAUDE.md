@@ -31,6 +31,8 @@ An interactive engineering learning application comparing the torque curves, dri
 - `src/components/modules/DrivetrainSimulator.tsx` (+ `drivetrain/`) — Module 2. One rAF loop feeds every renderer via `FrameRegistryContext`; `gearGeometry.ts` (exact tooth ratios + `meshedAngle`), `displayKinematics.ts` (visual slow-motion angles) and `heatColor.ts` are pure TS with tests in `drivetrain/__tests__/`.
 - `src/components/modules/MagneticFieldExplorer.tsx` (+ `magneticField/`) — Module 3. HiDPI canvas PMSM cross-section (`MotorCrossSection`) and voltage-headroom telemetry fed by one rAF loop via refs; `motorView.ts` (tooth layout, phase currents, dipole field lines, √-compressed visual speed) is pure TS with tests. Motor operating point lives in `src/physics/pmsm.ts`.
 - `src/components/modules/ReverseComparison.tsx` (+ `reverse/`) — Module 4. `reverseModel.ts` is a pure kinematic model (constant-mesh forward pair + dog collar, sliding reverse idler with stop interlock, EV rotor/phase-sequence dynamics) with tests; `IdlerGearTrain` (SVG) and `InverterScope` (SVG motor + HiDPI canvas oscilloscope) render it by ref from one rAF loop. The selector is the store's shared `gearSelector`.
+- `docs/adr/` — Architecture Decision Records (why the codebase is shaped this way); `docs/agents/` — issue-tracker and domain context for agents; `GLOSSARY.md` — canonical domain terms (use them verbatim)
+- `scripts/` — CI helpers (`validate-html.mjs`, `coverage-summary.mjs`)
 - `workbench.html` — Vite entry. The root `index.html`/`index.js`/`style.css` are the legacy "Animatable" demo; leave them alone.
 
 ## Critical Architectural Invariants
@@ -57,13 +59,30 @@ An interactive engineering learning application comparing the torque curves, dri
   - If `fieldWeakening === false`: Back-EMF hits `800 V` at `4,500 RPM`, collapsing stator current and dropping torque to `0 Nm`.
 
 ## Verification Commands
-- `npm test` — Run Vitest physics unit tests (must pass 100% before UI integration)
+- `npm run verify` — typecheck + tests + build in one go; must exit 0 before pushing
+- `npm test` — Run Vitest physics unit tests (must pass 100% before UI integration); `npm run test:coverage` adds v8 coverage
 - `npm run typecheck` — Run `tsc --noEmit` with zero errors
+- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/lessons/`
 - `npm run build` — Verify production bundle builds cleanly
 - `npm run dev` — Dev server (opens `/workbench.html`)
 
 ## Continuous Integration
-`.github/workflows/ci.yml` runs `npm ci → typecheck → test → build` on Node 22 for every pull request (any base branch) and on pushes to `master`. Keep all three verification commands green before pushing.
+`.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as three gated jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`):
+- `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`
+- `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`
+- `production-build` — `needs: [static-checks, physics-unit-tests]`; builds with the Pages base
+
+Keep all of them green before pushing.
 
 ## Deployment (GitHub Pages)
-`.github/workflows/pages.yml` deploys every push to `master` (or a manual run) to GitHub Pages at `https://gwho.github.io/animatable/`. It reruns typecheck + tests, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, and publishes `dist/` with `actions/upload-pages-artifact@v5` + `actions/deploy-pages@v5`. Workflow actions target Node 24; checkout runs with `persist-credentials: false`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
+`.github/workflows/deploy.yml` deploys every push to `master`/`main` (or a manual run) to GitHub Pages at `https://gwho.github.io/animatable/`, with `concurrency: { group: pages, cancel-in-progress: true }`. It reruns typecheck + tests, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, copies static `course/lessons/` to `dist/course/lessons/`, and publishes `dist/` with `actions/upload-pages-artifact@v5` + `actions/deploy-pages@v5`. Workflow actions target Node 24; checkout runs with `persist-credentials: false`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
+
+## Slices & Pull Requests
+- **One vertical slice, one branch, one PR.** Every slice ships on its own branch named `slice/0N-slug` (e.g. `slice/01-torque-tutorial`), cut from `master`, pushed to `origin`, and opened with `gh pr create` (where `gh` porcelain is unavailable, `gh api repos/gwho/animatable/pulls` with the same title/body). Never stack two slices on one branch.
+- **Commits** use Conventional Commits (`feat(physics): …`, `chore(ci): …`, `docs(adr): …`).
+- **PR descriptions always use the `pr` skill.** If the skill is not installed, follow its template by hand:
+  1. `## Summary` — what changed and why, in two or three sentences; link the slice issue (`Closes #N`).
+  2. `## Merge Danger` — classify **bottom-up**: list each changed area (file group) with its own risk (🟢 low / 🟡 medium / 🔴 high), then roll up the overall rating as the maximum. Do not start from a gut-feel overall rating.
+  3. `## Blast Radius` — what breaks, for whom, and how it is noticed and rolled back if this PR is wrong.
+  4. `## Evidence` — tiered, strongest first: **Tier 1** automated (CI gates, test counts, coverage), **Tier 2** local reproduction (commands run + exit codes), **Tier 3** manual/visual checks. State explicitly what was *not* verified.
+- New domain terms get a `GLOSSARY.md` entry in the same PR; decisions future contributors would relitigate get an ADR in `docs/adr/`.

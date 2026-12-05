@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "rules": {
+    // Listener loops copy the Set on purpose: a listener may unsubscribe
+    // itself mid-dispatch, and iterating the live Set would skip a sibling.
+    "unicorn/no-useless-spread": "off"
+  },
+  "ignorePatterns": ["dist", "coverage", "node_modules"]
+}

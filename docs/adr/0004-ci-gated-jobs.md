@@ -1,0 +1,36 @@
+# 0004. CI as independent, gated jobs
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+
+## Context
+
+Work ships as Vertical Slices, one PR each. Reviewers, human or agent, need to know quickly *which* kind of check failed. The repository also deploys to GitHub Pages, and upcoming slices add hand-written HTML/Markdown under `tutorials/`, `lessons/` and `course/lessons/` that the TypeScript compiler never sees.
+
+The naive approach is one `verify` job running typecheck → test → build in sequence. A red X then means "something broke, read the log". A slow build runs even when a type error already made the PR unmergeable. Prose and static HTML go unchecked.
+
+## Decision
+
+`.github/workflows/ci.yml` runs three CI Gates:
+
+| Job | Runs | Why separate |
+| --- | --- | --- |
+| `static-checks` | `npm ci`, typecheck, oxlint, Markdown lint, HTML validation | Cheapest failures first; covers files `tsc` never reads. |
+| `physics-unit-tests` | `npm run test:coverage`, with a coverage table written to `$GITHUB_STEP_SUMMARY` | The physics is the product; coverage is visible on the run page without downloading artifacts. |
+| `production-build` | `npm run build` (after `needs: [static-checks, physics-unit-tests]`) | Building is the slowest step and pointless if either gate is red. |
+
+The first two run in parallel. `.github/workflows/deploy.yml` deploys to GitHub Pages on pushes to the default branch, publishing the workbench and any `course/lessons/*.html`. It uses `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survives.
+
+Linting uses **oxlint** rather than ESLint with typescript-eslint, because typescript-eslint does not yet support the TypeScript 7 compiler this project uses. Type-level correctness stays with `tsc`.
+
+## Alternatives considered
+
+- **Single job.** Rejected: opaque failures, no early exit, no parallelism.
+- **A job per check (five or more).** Rejected: each job pays for checkout and `npm ci`; grouping cheap static checks keeps the run fast.
+- **Deploy from the CI workflow.** Rejected: deploying needs `pages: write` and `id-token: write`, which CI jobs should never hold. A separate workflow keeps CI least-privilege.
+
+## Consequences
+
+- Branch protection can require the three job names individually.
+- `npm run verify` reproduces typecheck + test + build locally; `npm run lint`, `lint:docs` and `lint:html` reproduce the rest of `static-checks`.
+- `cancel-in-progress: true` on deploys means a superseded deployment can be cut off mid-flight. The next run redeploys the newer commit, so the site converges on the latest default-branch commit.

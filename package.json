@@ -9,7 +9,12 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "oxlint --deny-warnings src",
+    "lint:docs": "markdownlint-cli2",
+    "lint:html": "node scripts/validate-html.mjs",
+    "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -21,6 +26,10 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "html-validate": "^11.25.0",
+    "markdownlint-cli2": "^0.24.2",
+    "oxlint": "^1.96.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
