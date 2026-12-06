@@ -19,7 +19,7 @@ The naive approach is one `verify` job running typecheck → test → build in s
 | `physics-unit-tests` | `npm run test:coverage`, with a coverage table written to `$GITHUB_STEP_SUMMARY` | The physics is the product; coverage is visible on the run page without downloading artifacts. |
 | `production-build` | `npm run build` (after `needs: [static-checks, physics-unit-tests]`) | Building is the slowest step and pointless if either gate is red. |
 
-The first two run in parallel. `.github/workflows/deploy.yml` deploys to GitHub Pages on pushes to the default branch, publishing the workbench and any `course/lessons/*.html`. It uses `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survives.
+The first two run in parallel. `.github/workflows/deploy.yml` deploys to GitHub Pages on pushes to the default branch, publishing the workbench and the static `course/` directory (see ADR 0005). It uses `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survives.
 
 Linting uses **oxlint** rather than ESLint with typescript-eslint, because typescript-eslint does not yet support the TypeScript 7 compiler this project uses. Type-level correctness stays with `tsc`.
 

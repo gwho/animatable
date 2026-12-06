@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 01 · Types, Constants &amp; Domain Invariants</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/01-types-constants-invariants.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 01 · Lesson 0001</p>
+        <h1>Types, Constants &amp; Domain Invariants</h1>
+        <p>
+          The workbench's bottom layer is its vocabulary: the types that say which state may re-render React, and the constants and
+          guards that make the domain rules impossible to break. Two widgets: find the Stall Boundary with a slider, then sort fields into
+          the two state tiers.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel" aria-labelledby="cliff-title">
+          <h2 id="cliff-title">1. Find the Stall Boundary</h2>
+          <p>
+            Drag engine speed down toward 750 RPM and watch ICE torque hit exactly 0 Nm. The EV motor at the same shaft speed
+            delivers 400 Nm from 0 RPM: no stall, no idle.
+          </p>
+          <label for="rpm">Shaft speed</label>
+          <input id="rpm" type="range" min="0" max="7000" step="5" value="1200">
+          <p class="muted">Speed: <output for="rpm">1,200 RPM</output></p>
+          <label for="throttle">Throttle</label>
+          <input id="throttle" type="range" min="0" max="100" step="5" value="100">
+          <p class="muted">Throttle: <output for="throttle">100 %</output></p>
+
+          <dl class="readout">
+            <div>
+              <dt>ICE torque</dt>
+              <dd class="ice" id="ice-torque">0 Nm</dd>
+            </div>
+            <div>
+              <dt>ICE region</dt>
+              <dd id="ice-region">n/a</dd>
+            </div>
+            <div>
+              <dt>EV torque (Field Weakening on)</dt>
+              <dd class="ev" id="ev-torque">0 Nm</dd>
+            </div>
+          </dl>
+          <p class="muted" id="cliff-note" aria-live="polite"></p>
+          <p class="muted">
+            The numbers come from a hand port of <code>getIceFullLoadTorque</code> (<code>src/physics/powertrains.ts</code> L33–48)
+            and <code>getEvFullLoadTorque</code> (L73–85) at commit <code>d8e397b</code>. The lab asks you to check this port against
+            the real functions.
+          </p>
+        </section>
+
+        <section class="panel" data-quiz aria-labelledby="tier-title">
+          <h2 id="tier-title">2. Which tier does this field belong to?</h2>
+          <p>
+            <strong>Live tier:</strong> read from <code>getMutableState()</code> inside a <code>requestAnimationFrame</code> callback; never
+            in React state. <strong>Discrete tier:</strong> part of <code>UiSnapshot</code>; changing it re-renders React.
+          </p>
+
+          <div class="question" data-answer="live">
+            <p><code>ice.engineRpm</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>It changes every simulation step. In <code>useState</code> it would re-render React 60 times a second.</p>
+          </div>
+
+          <div class="question" data-answer="discrete">
+            <p><code>ice.isStalled</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>It flips rarely and changes what React shows: the drag strip's “STALLED” badge. It is in <code>UiSnapshot</code> (<code>types.ts</code> L135).</p>
+          </div>
+
+          <div class="question" data-answer="live">
+            <p><code>ev.rotorAngleRad</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The rotor angle advances every step; the canvas cross-section reads it by ref each frame.</p>
+          </div>
+
+          <div class="question" data-answer="discrete">
+            <p><code>controls</code> (throttle, grade, gear modes, Field Weakening…)</p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Controls change only when the driver moves a slider or toggle, and the sliders themselves must re-render to show it.</p>
+          </div>
+
+          <div class="question" data-answer="live">
+            <p><code>velocityMps</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Continuous. The speed readouts are written straight into the DOM with <code>setText</code>.</p>
+          </div>
+
+          <div class="question" data-answer="discrete">
+            <p><code>ice.gear</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The gear changes a handful of times per run, and the gear indicator must re-render.</p>
+          </div>
+
+          <div class="question" data-answer="live">
+            <p><code>ev.phaseAnglesRad</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>A tuple that is mutated in place every step (<code>types.ts</code> L110–111), made for the oscilloscope's rAF loop.</p>
+          </div>
+
+          <div class="question" data-answer="discrete">
+            <p><code>activeModule</code></p>
+            <div class="choices">
+              <button type="button" data-choice="live">Live tier</button>
+              <button type="button" data-choice="discrete">Discrete tier</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Switching tabs is the most discrete change of all: it mounts and unmounts whole modules.</p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section class="panel" data-quiz aria-labelledby="rules-title">
+          <h2 id="rules-title">3. Domain rules, quick recall</h2>
+
+          <div class="question" data-answer="zero">
+            <p>What does <code>getIceTorque(750, 1)</code> return: exactly at the Stall Boundary, full throttle?</p>
+            <div class="choices">
+              <button type="button" data-choice="zero">0 Nm</button>
+              <button type="button" data-choice="idle">180 Nm</button>
+              <button type="button" data-choice="nan">NaN</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>750 passes the <code>rpm &lt; 750</code> guard, but <code>smoothstep(750, 800, 750)</code> is 0, so torque is still 0 Nm. It only ramps to 180 Nm at 800 RPM.</p>
+          </div>
+
+          <div class="question" data-answer="file">
+            <p>Where is <code>ICE_UPSHIFT_RPM</code> defined?</p>
+            <div class="choices">
+              <button type="button" data-choice="constants">src/physics/constants.ts</button>
+              <button type="button" data-choice="file">src/physics/drivetrain.ts</button>
+              <button type="button" data-choice="store">src/physics/simulationStore.ts</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Constants live with the solver that owns them; the gearbox owns shift points (<code>drivetrain.ts</code> L35). There is no <code>constants.ts</code>.</p>
+          </div>
+
+          <div class="question" data-answer="both">
+            <p>The Pure Physics Boundary test fails a file in <code>src/physics/</code> that…</p>
+            <div class="choices">
+              <button type="button" data-choice="react">…imports React</button>
+              <button type="button" data-choice="dom">…uses <code>window</code></button>
+              <button type="button" data-choice="both">…does either</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Both rules are checked: React imports on <code>physics.test.ts</code> L318 and DOM globals (<code>window</code>, <code>document</code>, <code>requestAnimationFrame</code>) on L319.</p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-02">Next: Slice 02 · Pure Physics Solvers →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Hand port of src/physics/powertrains.ts @ d8e397b (L5–48 ICE, L59–85 EV).
+      // Read-only teaching copy: the TypeScript in src/physics/ is the source of truth.
+      (function () {
+        'use strict';
+        var ICE_STALL_RPM = 750, ICE_IDLE_RPM = 800, ICE_PEAK_TORQUE_RPM = 3800;
+        var ICE_REDLINE_RPM = 6500, ICE_REV_LIMIT_RPM = 6800;
+        var ICE_IDLE_TORQUE_NM = 180, ICE_PEAK_TORQUE_NM = 360, ICE_REDLINE_TORQUE_NM = 275;
+        var EV_STALL_TORQUE_NM = 400, EV_BASE_RPM = 4500, EV_MAX_RPM = 18000;
+
+        function clamp01(v) { return !Number.isFinite(v) ? 0 : v < 0 ? 0 : v > 1 ? 1 : v; }
+        function lerp(a, b, t) { return a + (b - a) * t; }
+        function smoothstep(e0, e1, x) { var t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
+        function rpmToRadPerS(rpm) { return (rpm * 2 * Math.PI) / 60; }
+
+        function iceFullLoad(rpm) {
+          if (!Number.isFinite(rpm) || rpm < ICE_STALL_RPM) return 0;
+          if (rpm < ICE_IDLE_RPM) return ICE_IDLE_TORQUE_NM * smoothstep(ICE_STALL_RPM, ICE_IDLE_RPM, rpm);
+          if (rpm <= ICE_PEAK_TORQUE_RPM) return lerp(ICE_IDLE_TORQUE_NM, ICE_PEAK_TORQUE_NM, smoothstep(ICE_IDLE_RPM, ICE_PEAK_TORQUE_RPM, rpm));
+          if (rpm <= ICE_REDLINE_RPM) return lerp(ICE_PEAK_TORQUE_NM, ICE_REDLINE_TORQUE_NM, smoothstep(ICE_PEAK_TORQUE_RPM, ICE_REDLINE_RPM, rpm));
+          if (rpm < ICE_REV_LIMIT_RPM) return lerp(ICE_REDLINE_TORQUE_NM, 0, smoothstep(ICE_REDLINE_RPM, ICE_REV_LIMIT_RPM, rpm));
+          return 0;
+        }
+        function evFullLoad(rpm) {
+          var speed = Math.abs(rpm);
+          if (speed <= EV_BASE_RPM) return EV_STALL_TORQUE_NM;
+          if (speed > EV_MAX_RPM) return 0;
+          return (EV_STALL_TORQUE_NM * rpmToRadPerS(EV_BASE_RPM)) / rpmToRadPerS(speed); // Field Weakening on
+        }
+        function region(rpm) {
+          if (rpm < ICE_STALL_RPM) return 'Stalled: below 750 RPM';
+          if (rpm < ICE_IDLE_RPM) return 'Combustion catching';
+          if (rpm <= ICE_PEAK_TORQUE_RPM) return 'Rising to peak';
+          if (rpm <= ICE_REDLINE_RPM) return 'Tapering after peak';
+          if (rpm < ICE_REV_LIMIT_RPM) return 'Rev limiter cut';
+          return 'Fuel cut';
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var rpmEl = document.getElementById('rpm');
+          var thrEl = document.getElementById('throttle');
+          var iceEl = document.getElementById('ice-torque');
+          var evEl = document.getElementById('ev-torque');
+          var regionEl = document.getElementById('ice-region');
+          var noteEl = document.getElementById('cliff-note');
+          var lastStalled = null;
+
+          function render() {
+            var rpm = Number(rpmEl.value);
+            var t = Number(thrEl.value) / 100;
+            iceEl.textContent = (iceFullLoad(rpm) * t).toFixed(1) + ' Nm';
+            evEl.textContent = (evFullLoad(rpm) * t).toFixed(1) + ' Nm';
+            regionEl.textContent = region(rpm);
+            var stalled = rpm < ICE_STALL_RPM;
+            if (stalled !== lastStalled) {
+              noteEl.textContent = stalled
+                ? 'Below the 750 RPM Stall Boundary: getIceTorque() returns exactly 0 Nm, whatever the throttle.'
+                : 'Above the Stall Boundary: combustion produces torque.';
+              lastStalled = stalled;
+            }
+          }
+
+          window.CourseKit.bindRange(rpmEl, {
+            format: function (v) { return v.toLocaleString('en-US') + ' RPM'; },
+            onInput: render,
+          });
+          window.CourseKit.bindRange(thrEl, {
+            format: function (v) { return v + ' %'; },
+            onInput: render,
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

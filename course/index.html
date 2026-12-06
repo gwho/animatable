@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ICE vs. EV Bottom-Up Engineering Course</title>
+    <link rel="stylesheet" href="assets/course.css">
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Site">
+          <a href="https://gwho.github.io/animatable/">← The live workbench</a>
+          <a href="https://github.com/gwho/animatable">Source on GitHub</a>
+        </nav>
+        <p class="tag">Course map</p>
+        <h1>ICE vs. EV Bottom-Up Engineering Course</h1>
+        <p>
+          Seven slices, one architectural layer each, from domain types up to CI/CD. Every slice ships a
+          <strong>tutorial</strong> (read), an interactive <strong>lesson</strong> (play) and a hands-on
+          <strong>lab</strong> (break and fix the real code). Take them in order; slices that are still being written are marked
+          “Coming soon”.
+        </p>
+        <p class="muted">
+          Tutorials and labs are Markdown and open on GitHub. Lessons run right here, in this browser, with no build step.
+        </p>
+      </header>
+
+      <main class="cards">
+        <article class="card" id="slice-01" aria-labelledby="slice-01-title">
+          <p class="tag">Slice 01 · Layer 1</p>
+          <h2 id="slice-01-title">Types, Constants &amp; Domain Invariants</h2>
+          <p>How the domain is spelled in TypeScript: string unions, co-located constants, NaN guards and the Pure Physics Boundary.</p>
+          <ul class="links">
+            <li><a href="https://github.com/gwho/animatable/blob/master/course/tutorials/01-types-constants-invariants.md">Tutorial</a></li>
+            <li><a href="lessons/0001-types-constants-invariants.html">Lesson</a></li>
+            <li><a href="https://github.com/gwho/animatable/blob/master/course/labs/01-types-constants-invariants-lab.md">Lab</a></li>
+          </ul>
+        </article>
+
+        <article class="card soon" id="slice-02" aria-labelledby="slice-02-title">
+          <p class="tag">Slice 02 · Layer 2</p>
+          <h2 id="slice-02-title">Pure Physics Solvers &amp; Zero-Speed Clamping</h2>
+          <p>Torque curves as pure functions, the stall latch, and static friction at v = 0.</p>
+          <p class="muted">Coming soon</p>
+        </article>
+
+        <article class="card soon" id="slice-03" aria-labelledby="slice-03-title">
+          <p class="tag">Slice 03 · Layer 3</p>
+          <h2 id="slice-03-title">Seam-First Unit Testing with Vitest</h2>
+          <p>Testing through seams, the architectural-invariant test and fake-timer scenarios.</p>
+          <p class="muted">Coming soon</p>
+        </article>
+
+        <article class="card soon" id="slice-04" aria-labelledby="slice-04-title">
+          <p class="tag">Slice 04 · Layer 4</p>
+          <h2 id="slice-04-title">The 60fps State Boundary</h2>
+          <p>The Fixed-Timestep Loop, Dual-Tier State Access and a stable <code>useSyncExternalStore</code> snapshot.</p>
+          <p class="muted">Coming soon</p>
+        </article>
+
+        <article class="card soon" id="slice-05" aria-labelledby="slice-05-title">
+          <p class="tag">Slice 05 · Layer 5</p>
+          <h2 id="slice-05-title">Rendering Primitives: SVG Gears vs. HiDPI Canvas</h2>
+          <p>Exact gear meshing, imperative updates by ref, and canvas backing stores scaled by devicePixelRatio.</p>
+          <p class="muted">Coming soon</p>
+        </article>
+
+        <article class="card soon" id="slice-06" aria-labelledby="slice-06-title">
+          <p class="tag">Slice 06 · Layer 6</p>
+          <h2 id="slice-06-title">React Composition, Lifecycle Cleanup &amp; Scenario Presets</h2>
+          <p>Tabs and the overview, rAF gating with <code>useModuleActive</code>, and scenario runners with injected timers.</p>
+          <p class="muted">Coming soon</p>
+        </article>
+
+        <article class="card soon" id="slice-07" aria-labelledby="slice-07-title">
+          <p class="tag">Slice 07 · Layer 7</p>
+          <h2 id="slice-07-title">CI/CD Pipelines, Lockfile Determinism &amp; PR Review Gates</h2>
+          <p>Three CI Gates, <code>npm ci</code>, least-privilege workflows and the Pages deploy.</p>
+          <p class="muted">Coming soon</p>
+        </article>
+      </main>
+    </div>
+  </body>
+</html>

@@ -67,16 +67,17 @@ jobs:
       - name: Serve the workbench at the site root
         run: cp dist/workbench.html dist/index.html
 
-      # Static lessons don't go through Vite; ship them as-is under /course/lessons/.
-      # Copies the whole directory so lessons can bring their own images and CSS.
-      - name: Add static course lessons
+      # The course is static HTML outside Vite; ship all of course/ as-is under
+      # /course/ so the course map (index.html) and shared assets/ go with the
+      # lessons. Lessons use relative paths only (ADR 0005).
+      - name: Add static course
         run: |
-          if [ -d course/lessons ]; then
-            mkdir -p dist/course
-            cp -R course/lessons dist/course/lessons
-            echo "Published $(find dist/course/lessons -name '*.html' | wc -l) lesson page(s)."
+          if [ -d course ]; then
+            cp -R course dist/course
+            echo "Published $(find dist/course -name '*.html' | wc -l) course page(s):"
+            find dist/course -type f \( -name '*.html' -o -path '*/assets/*' \) | sort
           else
-            echo "No course/lessons directory yet; skipping."
+            echo "No course directory yet; skipping."
           fi
 
       - uses: actions/upload-pages-artifact@v5

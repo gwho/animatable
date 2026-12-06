@@ -59,3 +59,23 @@ A required, independently reported GitHub Actions job that must pass before a PR
 ## Vertical Slice
 
 A thin, end-to-end unit of work shipped on its own `slice/0N-slug` branch and pull request.
+
+## Course Map
+
+The two indexes of the bottom-up course: `course/index.html` (served on Pages) and `course/README.md` (rendered on GitHub). Each holds one block per slice with the id `slice-0N`; a slice edits only its own block. Lessons link previous/next to these blocks, not to each other. See ADR 0005.
+
+## Code Tracer
+
+A course widget that steps through annotated source lines (Prev / Next / Reset) and shows a table of variable values at each step. Provided by `course/assets/quiz.js`.
+
+## Retrieval-Practice Quiz
+
+A course widget that asks a question, gives instant right/wrong feedback with an explanation, and keeps a score. Recalling an answer, rather than re-reading it, is what makes it stick. Provided by `course/assets/quiz.js`.
+
+## Sabotage Lab
+
+A lab exercise that plants a realistic 1–3 line bug in the real code (applied locally, never committed), describes the symptom, and asks the reader to find it, ideally test-first. Its answer key states which test fails, or that none does.
+
+## Pinned Citation
+
+A tutorial reference to code as a GitHub permalink at a fixed commit on `master` (`blob/<sha>/path#Lx-Ly`). The link never moves, but the code it shows can fall behind `master`, so every tutorial names its pinned commit.

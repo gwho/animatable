@@ -1,0 +1,56 @@
+# ICE vs. EV Bottom-Up Engineering Course
+
+Seven slices, one architectural layer each, from domain types up to CI/CD. Every slice ships three artifacts:
+
+- a **tutorial** (`tutorials/0N-slug.md`): a deep-dive reading guide with pinned code citations and a "Why Not the Obvious Way?" table;
+- a **lesson** (`lessons/000N-slug.html`): one self-contained HTML page with a live widget;
+- a **lab** (`labs/0N-slug-lab.md`): a trace prediction, a sabotage bug hunt and a small test-first edit.
+
+## How to take the course
+
+- **Online:** <https://gwho.github.io/animatable/course/>
+- **Locally:** `open course/index.html`. Lessons need no build step and no server.
+
+Take the slices in order. A slice that is still being written is marked "Coming soon". The specification is [`docs/specs/bottom-up-course.md`](../docs/specs/bottom-up-course.md), and ADR [0005](../docs/adr/0005-course-in-repo-static-html.md) explains why the course lives here as static HTML.
+
+## Slice 01: Types, Constants & Domain Invariants
+
+How the domain is spelled in TypeScript: string unions, co-located constants, NaN guards and the Pure Physics Boundary.
+
+[Tutorial](tutorials/01-types-constants-invariants.md) · [Lesson](lessons/0001-types-constants-invariants.html) · [Lab](labs/01-types-constants-invariants-lab.md) · Issue #11
+
+## Slice 02: Pure Physics Solvers & Zero-Speed Clamping
+
+Torque curves as pure functions, the stall latch, and static friction at v = 0.
+
+Coming soon · Issue #12
+
+## Slice 03: Seam-First Unit Testing with Vitest
+
+Testing through seams, the architectural-invariant test and fake-timer scenarios.
+
+Coming soon · Issue #13
+
+## Slice 04: The 60fps State Boundary
+
+The Fixed-Timestep Loop, Dual-Tier State Access and a stable `useSyncExternalStore` snapshot.
+
+Coming soon · Issue #14
+
+## Slice 05: Rendering Primitives: SVG Gears vs. HiDPI Canvas
+
+Exact gear meshing, imperative updates by ref, and canvas backing stores scaled by `devicePixelRatio`.
+
+Coming soon · Issue #15
+
+## Slice 06: React Composition, Lifecycle Cleanup & Scenario Presets
+
+Tabs and the overview, rAF gating with `useModuleActive`, and scenario runners with injected timers.
+
+Coming soon · Issue #16
+
+## Slice 07: CI/CD Pipelines, Lockfile Determinism & PR Review Gates
+
+Three CI Gates, `npm ci`, least-privilege workflows and the Pages deploy.
+
+Coming soon · Issue #17
