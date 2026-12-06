@@ -15,6 +15,8 @@
     // Long lines are fine in prose; wrapping is an editor concern.
     "MD013": false,
     // ADR / glossary headings repeat by design ("Context", "Consequences").
-    "MD024": { "siblings_only": true }
+    "MD024": { "siblings_only": true },
+    // Course tutorials and labs hide answer keys in collapsible blocks.
+    "MD033": { "allowed_elements": ["details", "summary"] }
   }
 }

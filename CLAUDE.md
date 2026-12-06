@@ -62,7 +62,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `npm run verify` — typecheck + tests + build in one go; must exit 0 before pushing
 - `npm test` — Run Vitest physics unit tests (must pass 100% before UI integration); `npm run test:coverage` adds v8 coverage
 - `npm run typecheck` — Run `tsc --noEmit` with zero errors
-- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/lessons/`
+- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`
 - `npm run build` — Verify production bundle builds cleanly
 - `npm run dev` — Dev server (opens `/workbench.html`)
 
@@ -75,7 +75,7 @@ An interactive engineering learning application comparing the torque curves, dri
 Keep all of them green before pushing.
 
 ## Deployment (GitHub Pages)
-`.github/workflows/deploy.yml` deploys every push to `master`/`main` (or a manual run) to GitHub Pages at `https://gwho.github.io/animatable/`, with `concurrency: { group: pages, cancel-in-progress: true }`. It reruns typecheck + tests, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, copies static `course/lessons/` to `dist/course/lessons/`, and publishes `dist/` with `actions/upload-pages-artifact@v5` + `actions/deploy-pages@v5`. Workflow actions target Node 24; checkout runs with `persist-credentials: false`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
+`.github/workflows/deploy.yml` deploys every push to `master`/`main` (or a manual run) to GitHub Pages at `https://gwho.github.io/animatable/`, with `concurrency: { group: pages, cancel-in-progress: true }`. It reruns typecheck + tests, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, copies the static `course/` (course map, shared `assets/`, lessons, tutorials, labs) to `dist/course/`, and publishes `dist/` with `actions/upload-pages-artifact@v5` + `actions/deploy-pages@v5`. Workflow actions target Node 24; checkout runs with `persist-credentials: false`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
 
 ## Slices & Pull Requests
 - **One vertical slice, one branch, one PR.** Every slice ships on its own branch named `slice/0N-slug` (e.g. `slice/01-torque-tutorial`), cut from `master`, pushed to `origin`, and opened with `gh pr create` (where `gh` porcelain is unavailable, `gh api repos/gwho/animatable/pulls` with the same title/body). Never stack two slices on one branch.
