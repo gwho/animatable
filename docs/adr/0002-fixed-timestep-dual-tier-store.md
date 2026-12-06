@@ -16,7 +16,7 @@ The naive approach integrates with the raw frame delta (`state += rate * dt`) an
 
 `createSimulationStore()` (a Deep Module) owns all simulation state and exposes:
 
-- **A Fixed-Timestep Loop.** `step()` always integrates `FIXED_DT = 1/60 s` (a requested `dt` is clamped to `MAX_STEP_DT`). `advance(realElapsedS)` banks scaled real time and runs whole steps, capped at `MAX_STEPS_PER_ADVANCE = 8` per call so a background tab cannot trigger a spiral of death.
+- **A Fixed-Timestep Loop.** `step(dt = FIXED_DT)` integrates the requested `dt`, clamped to `MAX_STEP_DT`; the default is `FIXED_DT = 1/60 s`. `advance(realElapsedS)` banks scaled real time and runs whole `FIXED_DT` steps, capped at `MAX_STEPS_PER_ADVANCE = 8` per call so a background tab cannot trigger a spiral of death.
 - **Dual-Tier State Access.**
   - *Live tier:* `getMutableState()` returns the state mutated in place. Canvas/SVG renderers read it inside their own `requestAnimationFrame` callback and write to the DOM by ref.
   - *Discrete tier:* `subscribe` + `getUiSnapshot()` are `useSyncExternalStore`-compatible. The snapshot reference changes only when discrete UI state changes (`isPlaying`, `controls`, `ice.gear`, `ice.isShifting`, `ice.isStalled`, `activeModule`).

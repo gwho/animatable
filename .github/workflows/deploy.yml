@@ -45,6 +45,17 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # Same static gates as ci.yml: a lesson that fails HTML/a11y validation,
+      # or a lint error, must never reach the live site.
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Lint Markdown (glossary, ADRs, tutorials, lessons)
+        run: npm run lint:docs
+
+      - name: Validate static HTML (tutorials, lessons)
+        run: npm run lint:html
+
       # Pages serves this project under /<repo>/; vite.config.ts reads PAGES_BASE.
       - name: Build workbench
         run: npm run build

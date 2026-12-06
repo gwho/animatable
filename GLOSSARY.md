@@ -4,7 +4,7 @@ Canonical terms for the ICE vs. EV Torque & Transmission Workbench. Code, docs, 
 
 ## Fixed-Timestep Loop
 
-The simulation advances in whole steps of `FIXED_DT = 1/60 s`, never by the raw frame delta. `advance(realElapsedS)` banks real time (scaled by `timeScale`) and runs as many whole steps as it covers, capped at `MAX_STEPS_PER_ADVANCE = 8` to prevent a spiral of death. The same inputs always produce the same trajectory, at any frame rate. See ADR 0002.
+The simulation advances in whole steps of `FIXED_DT = 1/60 s`, never by the raw frame delta. `advance(realElapsedS)` banks real time (scaled by `timeScale`) and runs as many whole steps as it covers, capped at `MAX_STEPS_PER_ADVANCE = 8` to prevent a spiral of death. Real time above `MAX_STEPS_PER_ADVANCE * FIXED_DT` (about 0.133 s) in a single call is discarded, so frames at or below that length give the same trajectory at any frame rate; slower frames (below about 7.5 fps) lose simulated time. See ADR 0002.
 
 *Code:* `src/physics/simulationStore.ts` (`FIXED_DT`, `step`, `advance`).
 

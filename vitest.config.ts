@@ -10,6 +10,8 @@ export default defineConfig({
       exclude: ['src/**/__tests__/**'],
       // `text` for the terminal, `json-summary` for scripts/coverage-summary.mjs.
       reporter: ['text', 'json-summary'],
+      // Still write the report when a test fails, so CI can show partial coverage.
+      reportOnFailure: true,
     },
   },
 });

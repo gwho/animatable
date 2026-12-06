@@ -15,7 +15,7 @@ Browser coupling enters through explicit Seams, injected at construction time:
 
 - **`FrameScheduler`** (`request`/`cancel`) is passed to `createSimulationStore({ scheduler })`. The browser binding in `src/app/simulation.ts` supplies rAF; tests supply a manual queue and flush frames by hand.
 - **`createScenarioRunner(store, prefs, timers)`** receives its timers, so Scenarios A–D are tested with fake timers.
-- **One animation loop per module.** Each module has a single rAF loop gated by `useModuleActive()`, fanning out to its renderers by ref, rather than one loop per widget.
+- **One animation loop per module.** Each module has a single rAF loop gated by `useModuleActive()` (`src/components/shared/moduleActivity.tsx`), fanning out to its renderers by ref, rather than one loop per widget.
 
 ## Alternatives considered
 
