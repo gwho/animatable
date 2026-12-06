@@ -4,7 +4,7 @@ Canonical terms for the ICE vs. EV Torque & Transmission Workbench. Code, docs, 
 
 ## Fixed-Timestep Loop
 
-The simulation advances in whole steps of `FIXED_DT = 1/60 s`, never by the raw frame delta. `advance(realElapsedS)` banks real time (scaled by `timeScale`) and runs as many whole steps as it covers, capped at `MAX_STEPS_PER_ADVANCE = 8` to prevent a spiral of death. Real time above `MAX_STEPS_PER_ADVANCE * FIXED_DT` (about 0.133 s) in a single call is discarded, so frames at or below that length give the same trajectory at any frame rate; slower frames (below about 7.5 fps) lose simulated time. See ADR 0002.
+The simulation advances in whole steps of `FIXED_DT = 1/60 s`, never by the raw frame delta. `advance(realElapsedS)` banks real time (scaled by `timeScale`) and runs as many whole steps as it covers, capped at `MAX_STEPS_PER_ADVANCE = 8` to prevent a spiral of death. Two limits apply per call. First, the raw `realElapsedS` is clamped to `MAX_STEPS_PER_ADVANCE * FIXED_DT` (about 0.133 s) *before* `timeScale` is applied, so longer frames always lose the excess. Second, a call runs at most eight steps; when it reaches that cap, any further banked time is trimmed to at most one `FIXED_DT`. The trajectory is therefore independent of frame rate only while each call's scaled time fits the cap, `realElapsedS × timeScale ≤ MAX_STEPS_PER_ADVANCE × FIXED_DT`: frames up to about 0.133 s (above about 7.5 fps) at `timeScale = 1`, but only up to about 0.033 s (about 30 fps) at `timeScale = 4`. Beyond that, equal stretches of wall-clock time split into different frame lengths can run different numbers of steps. See ADR 0002.
 
 *Code:* `src/physics/simulationStore.ts` (`FIXED_DT`, `step`, `advance`).
 
