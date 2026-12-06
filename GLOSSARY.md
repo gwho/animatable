@@ -1,0 +1,61 @@
+# Glossary
+
+Canonical terms for the ICE vs. EV Torque & Transmission Workbench. Code, docs, issues and pull requests use these words with these meanings.
+
+## Fixed-Timestep Loop
+
+The simulation advances in whole steps of `FIXED_DT = 1/60 s`, never by the raw frame delta. `advance(realElapsedS)` banks real time (scaled by `timeScale`) and runs as many whole steps as it covers, capped at `MAX_STEPS_PER_ADVANCE = 8` to prevent a spiral of death. Two limits apply per call. First, the raw `realElapsedS` is clamped to `MAX_STEPS_PER_ADVANCE * FIXED_DT` (about 0.133 s) *before* `timeScale` is applied, so longer frames always lose the excess. Second, a call runs at most eight steps; when it reaches that cap, any further banked time is trimmed to at most one `FIXED_DT`. The trajectory is therefore independent of frame rate only while each call's scaled time fits the cap, `realElapsedS × timeScale ≤ MAX_STEPS_PER_ADVANCE × FIXED_DT`: frames up to about 0.133 s (above about 7.5 fps) at `timeScale = 1`, but only up to about 0.033 s (about 30 fps) at `timeScale = 4`. Beyond that, equal stretches of wall-clock time split into different frame lengths can run different numbers of steps. See ADR 0002.
+
+*Code:* `src/physics/simulationStore.ts` (`FIXED_DT`, `step`, `advance`).
+
+## Seam
+
+A place where behaviour can be swapped without editing the code that uses it. The main seams are the injected `FrameScheduler` (rAF in the browser, a manual queue in tests), the `timers` passed to `createScenarioRunner`, and the two state-access tiers of the store. Seams are what let browser-coupled behaviour be tested in Node. See ADR 0003.
+
+## Deep Module
+
+A module whose interface is much smaller than the behaviour behind it. `createSimulationStore()` is the canonical example: a handful of verbs (`play`, `pause`, `step`, `advance`, setters, `subscribe`) hide the drivetrains, clutch model, shift logic, electromagnetics and integrator. Prefer deepening an existing module to adding a shallow pass-through layer.
+
+## Shift Interrupt
+
+The `300 ms` window after an ICE upshift (triggered at `6,200 RPM`) during which `ice.isShifting` is true and engine torque reaching the wheels is `0 Nm`. It is why the ICE acceleration trace has notches and the EV trace does not.
+
+*Code:* `ICE_UPSHIFT_RPM`, `ICE_SHIFT_DURATION_S` in `src/physics/drivetrain.ts`.
+
+## Stall Boundary
+
+`750 RPM`. Below it `getIceTorque()` returns exactly `0 Nm`. With the clutch locked, if road speed drags the crank below it, `ice.isStalled` latches and wheel propulsion is zero until reset or clutch release.
+
+## Back-EMF
+
+The voltage a spinning permanent-magnet motor generates against its own supply, proportional to rotor speed times net magnet flux. It reaches the `800 V` DC bus at the `4,500 RPM` base speed. Above base speed the inverter can only push current if field weakening lowers the net flux.
+
+*Code:* `getEvElectromagnetics().backEmfV` in `src/physics/powertrains.ts`.
+
+## Quadrature Current
+
+The q-axis stator current `I_q`, 90° electrical ahead of the rotor flux. It is the torque-producing component: `τ ∝ λ · I_q`. Its partner is the direct-axis current `I_d`, aligned with the magnets.
+
+## Field Weakening
+
+Injecting negative direct-axis current (`−I_d`) to oppose the rotor magnets, lowering net flux so Back-EMF stays under the bus above base speed. Torque then decays as `τ = P_base / ω` up to `18,000 RPM`. Without it, torque collapses to `0 Nm` at `4,500 RPM`.
+
+## Phase Inversion
+
+How the EV reverses: the inverter swaps the order of two of its three phase currents, so the rotating magnetic field — and the rotor — turns the other way. No gears move. Contrast with the ICE's sliding reverse idler gear.
+
+## Dual-Tier State Access
+
+The store's two read paths. *Live tier:* `getMutableState()`, read inside a rAF callback by Canvas/SVG renderers. *Discrete tier:* `subscribe` + `getUiSnapshot()`, whose reference changes only when discrete UI state changes. See ADR 0002.
+
+## Pure Physics Boundary
+
+The rule that nothing in `src/physics/` imports React or touches DOM globals (`window`, `document`, `requestAnimationFrame`). Enforced by a Vitest test. See ADR 0001.
+
+## CI Gate
+
+A required, independently reported GitHub Actions job that must pass before a PR merges. The three gates are `static-checks`, `physics-unit-tests`, and `production-build` (which only runs after the first two pass). See ADR 0004.
+
+## Vertical Slice
+
+A thin, end-to-end unit of work shipped on its own `slice/0N-slug` branch and pull request.

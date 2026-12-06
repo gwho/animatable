@@ -1,27 +1,70 @@
 name: CI
 
 on:
-  push:
-    branches: [master]
+  # Every PR, whatever its base, so stacked slice branches are gated too.
   pull_request:
+  # Re-verify the default branch after each merge. The repo's default is
+  # `master`; `main` is listed so a future rename needs no workflow edit.
+  push:
+    branches: [master, main]
 
+# A newer push to the same ref makes the older run pointless; cancel it to free runners.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# CI only reads the repo; no job needs write access.
 permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Typecheck · Test · Build
+  static-checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    # Fail fast on a hung npm or tool instead of burning the 6 h default.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Later steps run downloaded npm packages that never need git auth,
+          # so don't leave the job token in .git/config.
+          persist-credentials: false
+
+      # Node 22 matches local development; the npm cache keys on package-lock.json.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # `npm ci` installs exactly the lockfile, so CI tests what developers locked.
+      - name: Install dependencies
+        run: npm ci
+
+      # Strict TypeScript is the main correctness net for the UI and the store.
+      - name: Typecheck
+        run: npm run typecheck
+
+      # oxlint catches bug-prone patterns tsc allows. typescript-eslint
+      # doesn't support TypeScript 7 yet (ADR 0004).
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      # Glossary, ADRs and agent docs are a contract for agents; keep them well-formed.
+      - name: Lint Markdown (glossary, ADRs, tutorials, lessons)
+        run: npm run lint:docs
+
+      # Hand-written tutorials and lessons bypass Vite; validate them here, including a11y rules.
+      # Skips cleanly until those directories exist.
+      - name: Validate static HTML (tutorials, lessons)
+        run: npm run lint:html
+
+  physics-unit-tests:
+    name: Physics unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
-          # Later steps run downloaded npm packages; they never need git auth,
-          # so don't leave the job token in .git/config.
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -32,11 +75,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
-        run: npm run typecheck
+      # Runs the Vitest suite, including the pure-physics boundary test (ADR 0001),
+      # with v8 coverage so untested physics shows up in review.
+      - name: Unit tests with coverage
+        run: npm run test:coverage
 
-      - name: Unit tests
-        run: npm test
+      # Put the coverage table on the run page so reviewers don't have to download artifacts.
+      # Runs even if tests failed so partial coverage is still visible.
+      - name: Write coverage summary
+        if: ${{ !cancelled() && hashFiles('coverage/coverage-summary.json') != '' }}
+        run: node scripts/coverage-summary.mjs
 
-      - name: Production build
+  production-build:
+    name: Production build
+    # The slowest gate; only spend it once the cheaper gates pass (ADR 0004).
+    needs: [static-checks, physics-unit-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Build with the same /<repo>/ base as the Pages deploy, so a PR catches
+      # hard-coded absolute asset paths before they break the live site.
+      - name: Build (Pages base)
         run: npm run build
+        env:
+          PAGES_BASE: /${{ github.event.repository.name }}/

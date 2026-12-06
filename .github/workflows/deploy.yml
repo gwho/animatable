@@ -1,0 +1,100 @@
+name: Deploy to GitHub Pages
+
+on:
+  # Deploy whatever lands on the default branch (`master`; `main` is listed
+  # so a future rename needs no workflow edit). PRs are gated by ci.yml.
+  push:
+    branches: [master, main]
+  # Allows a manual redeploy, e.g. after changing the Pages settings.
+  workflow_dispatch:
+
+# Read-only by default; only the deploy job gets Pages/OIDC write access.
+permissions:
+  contents: read
+
+# One deployment at a time. A newer commit cancels an in-progress older one,
+# so the site converges on the latest default-branch commit without a queue.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Later steps run downloaded npm packages that never need git auth.
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Defence in depth: never publish a commit that fails the CI gates,
+      # e.g. one pushed directly to the default branch.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Same static gates as ci.yml: a lesson that fails HTML/a11y validation,
+      # or a lint error, must never reach the live site.
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Lint Markdown (glossary, ADRs, tutorials, lessons)
+        run: npm run lint:docs
+
+      - name: Validate static HTML (tutorials, lessons)
+        run: npm run lint:html
+
+      # Pages serves this project under /<repo>/; vite.config.ts reads PAGES_BASE.
+      - name: Build workbench
+        run: npm run build
+        env:
+          PAGES_BASE: /${{ github.event.repository.name }}/
+
+      # The Vite entry is workbench.html (the root index.html is the legacy demo),
+      # so publish it as the site's index page as well.
+      - name: Serve the workbench at the site root
+        run: cp dist/workbench.html dist/index.html
+
+      # Static lessons don't go through Vite; ship them as-is under /course/lessons/.
+      # Copies the whole directory so lessons can bring their own images and CSS.
+      - name: Add static course lessons
+        run: |
+          if [ -d course/lessons ]; then
+            mkdir -p dist/course
+            cp -R course/lessons dist/course/lessons
+            echo "Published $(find dist/course/lessons -name '*.html' | wc -l) lesson page(s)."
+          else
+            echo "No course/lessons directory yet; skipping."
+          fi
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that can write to Pages, and it runs no repository code.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
