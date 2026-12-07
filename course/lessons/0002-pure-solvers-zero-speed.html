@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 02 · Pure Physics Solvers &amp; Zero-Speed Clamping</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/02-pure-solvers-zero-speed.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 02 · Lesson 0002</p>
+        <h1>Pure Physics Solvers &amp; Zero-Speed Clamping</h1>
+        <p>
+          Torque curves are pure functions; drivetrains are stateful steps that update their state in place and return wheel torque.
+          Predict one real drivetrain step, trace it line by line, then explore the two torque envelopes and the static-friction rule
+          that keeps a parked car parked.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel" data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">1. Predict one step</h2>
+          <p>A fresh ICE drivetrain (gear 1, 800 RPM, not stalled) gets one frame of input:</p>
+          <pre><code>stepIceDrivetrain(state, {
+  velocityMps: 1 / 3.6,        // 1 km/h, rolling forwards
+  throttle: 1,
+  gearMode: 'locked-4th',
+  clutchMode: 'locked-clutch', // the wheels turn the crank
+  gearSelector: 'D',
+  dt: 1 / 60,
+});</code></pre>
+          <p>Answer all four before you open the trace in section 2.</p>
+
+          <div class="question" data-answer="b">
+            <p>(a) <code>state.engineRpm</code> after the call?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">800 RPM (idle)</button>
+              <button type="button" data-choice="b">≈ 37.7 RPM</button>
+              <button type="button" data-choice="c">750 RPM (clamped to the Stall Boundary)</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>A locked clutch ties the crank to the wheels: 0.868 rad/s × 4.55 overall ratio ≈ 37.7 RPM (<code>drivetrain.ts</code> L208, L214). Nothing clamps it up to idle.</p>
+          </div>
+
+          <div class="question" data-answer="a">
+            <p>(b) The returned wheel torque?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">0 Nm</button>
+              <button type="button" data-choice="b">≈ 745 Nm</button>
+              <button type="button" data-choice="c">≈ 1,441 Nm (360 Nm peak × 4.55 × 0.88)</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>37.7 RPM is below 750, so L215–219 set the latch and return 0 before any torque is computed. (≈ 745 Nm is what the same call gives at 30 km/h.)</p>
+          </div>
+
+          <div class="question" data-answer="true">
+            <p>(c) <code>state.isStalled</code> after the call?</p>
+            <div class="choices">
+              <button type="button" data-choice="true">true</button>
+              <button type="button" data-choice="false">false</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>L217 sets it. The Stall Latch is now closed.</p>
+          </div>
+
+          <div class="question" data-answer="a">
+            <p>(d) Next frame, same input, but the car is suddenly at 20 m/s. Wheel torque?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">0 Nm: still stalled</button>
+              <button type="button" data-choice="b">≈ 1,227 Nm: the crank is back at ≈ 2,716 RPM</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The stalled rung (L157–166) runs first and returns 0, whatever the speed. The crank is dragged to ≈ 2,716 RPM, but nothing burns. Only a clutch release or reset clears the latch.</p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section class="panel tracer" data-tracer aria-labelledby="trace-title">
+          <h2 id="trace-title">2. Trace it through the code</h2>
+          <p class="muted">
+            Excerpt of <code>src/physics/drivetrain.ts</code> at commit <code>d8e397b</code>; line numbers are the real ones. Lines that
+            this call skips are elided.
+          </p>
+          <pre><code><span class="line" data-line="101">101  export function stepIceDrivetrain(state, input) {</span><span class="line" data-line="102">102    const throttle = clamp01(input.throttle);</span><span class="line" data-line="103">103    const dt = Math.max(0, finiteOr(input.dt, 0));</span><span class="line" data-line="104">104    const direction = selectorDirection(input.gearSelector);</span><span class="line" data-line="105">105    const wheelTorque = computeIceWheelTorque(state, input, throttle, dt, direction);</span><span class="line" data-line="106">106    updateClutchTemperature(state, dt);</span><span class="line" data-line="107">107    return wheelTorque;</span><span class="line" data-line="0">     …</span><span class="line" data-line="117">117    state.clutchSlipPowerW = 0;</span><span class="line" data-line="121">121    if (direction === 0) { … return 0; }        // Neutral / Park</span><span class="line" data-line="141">141    if (!isReverse &amp;&amp; input.gearMode === 'locked-4th') {</span><span class="line" data-line="142">142      state.gear = ICE_LOCKED_GEAR;</span><span class="line" data-line="0">     …</span><span class="line" data-line="158">158    if (state.isStalled) { … return 0; }        // the latch, held</span><span class="line" data-line="169">169    if (state.isShifting) { … return 0; }       // Shift Interrupt</span><span class="line" data-line="186">186    if (inAutoDrive) { … }                      // auto gear selection</span><span class="line" data-line="207">207    const ratio = overall(state.gear);</span><span class="line" data-line="208">208    const coupledRpm = coupled(state.gear);</span><span class="line" data-line="0">     …</span><span class="line" data-line="212">212    if (input.clutchMode === 'locked-clutch') {</span><span class="line" data-line="213">213      state.clutchState = 'locked';</span><span class="line" data-line="214">214      state.engineRpm = coupledRpm;</span><span class="line" data-line="215">215      if (coupledRpm &lt; ICE_STALL_RPM) {</span><span class="line" data-line="217">217        state.isStalled = true;</span><span class="line" data-line="218">218        state.engineTorqueNm = 0;</span><span class="line" data-line="219">219        return 0;</span></code></pre>
+          <div class="choices">
+            <button type="button" data-tracer-prev>Prev</button>
+            <button type="button" data-tracer-next>Next</button>
+            <button type="button" data-tracer-reset>Reset</button>
+          </div>
+          <p data-tracer-note aria-live="polite"></p>
+          <table>
+            <caption class="visually-hidden">Variable values at the current step</caption>
+            <tbody data-tracer-vars></tbody>
+          </table>
+          <script type="application/json" data-tracer-steps>
+            [
+              { "line": 101, "note": "A fresh state: gear 1, 800 RPM, not stalled. One frame of input arrives.", "vars": { "state.gear": "1", "state.engineRpm": "800", "state.isStalled": "false", "input.velocityMps": "0.2778 (1 km/h)" } },
+              { "line": 102, "note": "Throttle is clamped to 0…1. It is already 1.", "vars": { "throttle": "1" } },
+              { "line": 103, "note": "dt is guarded against NaN and negatives, never chosen here: the store passes FIXED_DT.", "vars": { "throttle": "1", "dt": "0.016667" } },
+              { "line": 104, "note": "Selector 'D' becomes direction +1 (R would be −1; N and P are 0).", "vars": { "throttle": "1", "dt": "0.016667", "direction": "1" } },
+              { "line": 117, "note": "Inside computeIceWheelTorque (L110). Slip power is reset every step; the clutch-heat model reads it later.", "vars": { "direction": "1", "state.clutchSlipPowerW": "0" } },
+              { "line": 121, "note": "direction is 1, so this is not Neutral or Park. Keep going.", "vars": { "direction": "1" } },
+              { "line": 142, "note": "gearMode is 'locked-4th', so the gearbox is forced into 4th.", "vars": { "state.gear": "4", "state.targetGear": "4" } },
+              { "line": 158, "note": "Not stalled yet: a fresh state. Skip the stalled rung.", "vars": { "state.gear": "4", "state.isStalled": "false" } },
+              { "line": 169, "note": "Not shifting, and not in auto mode (L186): skip both rungs.", "vars": { "state.gear": "4", "state.isShifting": "false" } },
+              { "line": 207, "note": "Overall ratio of 4th: gear 1.3 × final drive 3.5 (L153–154).", "vars": { "state.gear": "4", "ratio": "4.55" } },
+              { "line": 208, "note": "Wheel speed 0.2778 / 0.32 = 0.868 rad/s, × 4.55, in RPM (wheelCoupledRpm, L69–72).", "vars": { "ratio": "4.55", "coupledRpm": "37.716" } },
+              { "line": 214, "note": "Locked clutch: the crank turns exactly as fast as the wheels allow.", "vars": { "coupledRpm": "37.716", "state.clutchState": "'locked'", "state.engineRpm": "37.716" } },
+              { "line": 215, "note": "37.716 < 750 (ICE_STALL_RPM) is true: the wheels are dragging the crank below combustion speed.", "vars": { "coupledRpm": "37.716", "37.716 < 750": "true" } },
+              { "line": 217, "note": "The Stall Latch closes. From now on, L158 returns 0 on every step.", "vars": { "state.engineRpm": "37.716", "state.isStalled": "true" } },
+              { "line": 219, "note": "Torque zeroed and an early return: 0 Nm reaches the wheels. Answers: ≈ 37.7 RPM, 0 Nm, stalled.", "vars": { "state.engineTorqueNm": "0", "state.isStalled": "true", "returned": "0" } },
+              { "line": 106, "note": "Back in the wrapper: no slip power and the clutch is at ambient, so its temperature stays at 40 °C.", "vars": { "state.clutchTempC": "40", "wheelTorque": "0" } }
+            ]
+          </script>
+        </section>
+
+        <section class="panel" aria-labelledby="curves-title">
+          <h2 id="curves-title">3. Two torque envelopes, one shaft speed</h2>
+          <p>
+            Both curves are pure functions of speed and throttle; the EV curve also depends on Field Weakening. Move the operating point
+            and watch where each one sits. Turn Field Weakening off and the EV curve falls to 0 Nm the moment it passes base speed.
+          </p>
+          <label for="rpm">Shaft speed</label>
+          <input id="rpm" type="range" min="0" max="18000" step="50" value="3800">
+          <p class="muted">Speed: <output for="rpm">3,800 RPM</output></p>
+          <label for="throttle">Throttle</label>
+          <input id="throttle" type="range" min="0" max="100" step="5" value="100">
+          <p class="muted">Throttle: <output for="throttle">100 %</output></p>
+          <label><input id="fw" type="checkbox" checked> Field Weakening (EV)</label>
+
+          <svg id="plot" viewBox="0 0 640 300" role="img" aria-labelledby="plot-title plot-desc">
+            <title id="plot-title">Torque against shaft speed</title>
+            <desc id="plot-desc">ICE curve in orange, EV curve in cyan, from 0 to 18,000 RPM and 0 to 450 Nm, with a marker on each at the selected speed.</desc>
+            <g id="grid" stroke="#1e293b" stroke-width="1"></g>
+            <g id="labels" fill="#94a3b8" font-size="11" font-family="system-ui, sans-serif"></g>
+            <polyline id="ice-curve" fill="none" stroke="#fb923c" stroke-width="2"></polyline>
+            <polyline id="ev-curve" fill="none" stroke="#22d3ee" stroke-width="2"></polyline>
+            <line id="cursor" stroke="#475569" stroke-dasharray="4 4" y1="12" y2="270"></line>
+            <circle id="ice-dot" r="5" fill="#fb923c"></circle>
+            <circle id="ev-dot" r="5" fill="#22d3ee"></circle>
+          </svg>
+
+          <dl class="readout">
+            <div>
+              <dt>ICE torque</dt>
+              <dd class="ice" id="ice-torque">0 Nm</dd>
+            </div>
+            <div>
+              <dt>ICE region</dt>
+              <dd id="ice-region">n/a</dd>
+            </div>
+            <div>
+              <dt>EV torque</dt>
+              <dd class="ev" id="ev-torque">0 Nm</dd>
+            </div>
+            <div>
+              <dt>EV power</dt>
+              <dd class="ev" id="ev-power">0 kW</dd>
+            </div>
+            <div>
+              <dt>EV region</dt>
+              <dd id="ev-region">n/a</dd>
+            </div>
+          </dl>
+          <p class="muted" id="curve-note" aria-live="polite"></p>
+          <p class="muted">
+            Hand port of <code>getIceFullLoadTorque</code>/<code>getIceTorque</code> (<code>src/physics/powertrains.ts</code> L33–53) and
+            <code>getEvFullLoadTorque</code>/<code>getEvTorque</code> (L72–90) at commit <code>d8e397b</code>. The lab asks you to check it against
+            the real functions.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="friction-title">
+          <h2 id="friction-title">4. Static friction at v = 0</h2>
+          <p>
+            The car is at rest. Push it with wheel torque, or tilt the road uphill, and compare the codebase's static-friction rule with
+            the obvious one: rolling resistance at its full limit whenever the car is at rest.
+          </p>
+          <label for="push">Wheel torque at rest</label>
+          <input id="push" type="range" min="0" max="120" step="1" value="10">
+          <p class="muted">Torque: <output for="push">10 Nm</output></p>
+          <label for="grade">Uphill grade</label>
+          <input id="grade" type="range" min="0" max="15" step="0.5" value="0">
+          <p class="muted">Grade: <output for="grade">0 %</output></p>
+
+          <dl class="readout">
+            <div>
+              <dt>Applied force (tractive + grade)</dt>
+              <dd id="applied">0 N</dd>
+            </div>
+            <div>
+              <dt>Friction limit</dt>
+              <dd id="limit">0 N</dd>
+            </div>
+            <div>
+              <dt>Codebase: friction → net</dt>
+              <dd class="ev" id="net-real">0 N</dd>
+            </div>
+            <div>
+              <dt>Obvious way: friction → net</dt>
+              <dd class="ice" id="net-naive">0 N</dd>
+            </div>
+          </dl>
+          <p class="muted" id="friction-note" aria-live="polite"></p>
+          <p class="muted">
+            Hand port of the at-rest branch of <code>computeLongitudinalForces</code> (<code>src/physics/vehicleDynamics.ts</code> L62–79,
+            with <code>v = 0</code>) and <code>VEHICLE_PARAMS</code> (L26–34) at commit <code>d8e397b</code>. Grade is uphill only, as
+            <code>clampGradePercent</code> allows 0–15 %.
+          </p>
+        </section>
+
+        <section class="panel" data-quiz aria-labelledby="recall-title">
+          <h2 id="recall-title">5. Quick recall</h2>
+
+          <div class="question" data-answer="zero">
+            <p><code>getEvTorque(9_000, 1, false)</code>: 9,000 RPM, full throttle, Field Weakening off?</p>
+            <div class="choices">
+              <button type="button" data-choice="zero">0 Nm</button>
+              <button type="button" data-choice="half">≈ 200 Nm</button>
+              <button type="button" data-choice="full">400 Nm</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Above base speed without Field Weakening, back-EMF has reached the bus and L77–81 return 0. With Field Weakening on, it would be ≈ 200 Nm.</p>
+          </div>
+
+          <div class="question" data-answer="stays">
+            <p>At rest on flat ground, 50 Nm reaches the wheels (156 N of push; the friction limit is 194 N). The car…</p>
+            <div class="choices">
+              <button type="button" data-choice="stays">stays put: net force exactly 0</button>
+              <button type="button" data-choice="creeps">creeps forward slowly</button>
+              <button type="button" data-choice="back">is pushed backwards by 194 N of friction</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Static friction answers with exactly −156.25 N (<code>vehicleDynamics.ts</code> L78). It takes more than about 62 Nm to start rolling.</p>
+          </div>
+
+          <div class="question" data-answer="gc">
+            <p>Why does <code>stepIceDrivetrain</code> mutate the state it is handed instead of returning a new one?</p>
+            <div class="choices">
+              <button type="button" data-choice="gc">No garbage per frame, and every reader keeps a live reference</button>
+              <button type="button" data-choice="ts">TypeScript cannot type a returned copy</button>
+              <button type="button" data-choice="react">React requires mutation</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The file header says it (<code>drivetrain.ts</code> L5–6): zero allocation per frame. The store owns one long-lived object per vehicle; renderers read it by reference.</p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-01">← Previous: Slice 01 · Types, Constants &amp; Invariants</a>
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-03">Next: Slice 03 · Seam-First Unit Testing →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 02 widgets. Hand ports of src/physics/*.ts @ d8e397b; the TypeScript is the source of truth.
+      (function () {
+        'use strict';
+        // powertrains.ts L11-21 (ICE) and L59-70 (EV); math.ts L16-32.
+        var ICE_STALL_RPM = 750, ICE_IDLE_RPM = 800, ICE_PEAK_TORQUE_RPM = 3800;
+        var ICE_REDLINE_RPM = 6500, ICE_REV_LIMIT_RPM = 6800;
+        var ICE_IDLE_TORQUE_NM = 180, ICE_PEAK_TORQUE_NM = 360, ICE_REDLINE_TORQUE_NM = 275;
+        var EV_STALL_TORQUE_NM = 400, EV_BASE_RPM = 4500, EV_MAX_RPM = 18000;
+
+        function clamp01(v) { return !Number.isFinite(v) ? 0 : v < 0 ? 0 : v > 1 ? 1 : v; }
+        function lerp(a, b, t) { return a + (b - a) * t; }
+        function smoothstep(e0, e1, x) { var t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
+        function rpmToRadPerS(rpm) { return (rpm * 2 * Math.PI) / 60; }
+        var EV_BASE_POWER_W = EV_STALL_TORQUE_NM * rpmToRadPerS(EV_BASE_RPM);
+
+        // powertrains.ts L33-53: getIceFullLoadTorque, getIceTorque.
+        function iceTorque(rpm, throttle) {
+          var full;
+          if (!Number.isFinite(rpm) || rpm < ICE_STALL_RPM) full = 0;
+          else if (rpm < ICE_IDLE_RPM) full = ICE_IDLE_TORQUE_NM * smoothstep(ICE_STALL_RPM, ICE_IDLE_RPM, rpm);
+          else if (rpm <= ICE_PEAK_TORQUE_RPM) full = lerp(ICE_IDLE_TORQUE_NM, ICE_PEAK_TORQUE_NM, smoothstep(ICE_IDLE_RPM, ICE_PEAK_TORQUE_RPM, rpm));
+          else if (rpm <= ICE_REDLINE_RPM) full = lerp(ICE_PEAK_TORQUE_NM, ICE_REDLINE_TORQUE_NM, smoothstep(ICE_PEAK_TORQUE_RPM, ICE_REDLINE_RPM, rpm));
+          else if (rpm < ICE_REV_LIMIT_RPM) full = lerp(ICE_REDLINE_TORQUE_NM, 0, smoothstep(ICE_REDLINE_RPM, ICE_REV_LIMIT_RPM, rpm));
+          else full = 0;
+          return full * clamp01(throttle);
+        }
+        // powertrains.ts L72-90: getEvFullLoadTorque, getEvTorque.
+        function evTorque(rpm, throttle, fieldWeakening) {
+          var full;
+          var speed = Math.abs(rpm);
+          if (!Number.isFinite(rpm)) full = 0;
+          else if (speed <= EV_BASE_RPM) full = EV_STALL_TORQUE_NM;
+          else if (!fieldWeakening) full = 0;
+          else if (speed > EV_MAX_RPM) full = 0;
+          else full = EV_BASE_POWER_W / rpmToRadPerS(speed);
+          return full * clamp01(throttle);
+        }
+        function iceRegion(rpm) {
+          if (rpm < ICE_STALL_RPM) return 'Stalled: below 750 RPM';
+          if (rpm < ICE_IDLE_RPM) return 'Combustion catching';
+          if (rpm <= ICE_PEAK_TORQUE_RPM) return 'Rising to peak';
+          if (rpm <= ICE_REDLINE_RPM) return 'Tapering after peak';
+          if (rpm < ICE_REV_LIMIT_RPM) return 'Rev limiter cut';
+          return 'Fuel cut';
+        }
+        function evRegion(rpm, fieldWeakening) {
+          if (rpm <= EV_BASE_RPM) return 'Constant torque';
+          if (!fieldWeakening) return 'Voltage-limited: 0 Nm';
+          if (rpm > EV_MAX_RPM) return 'Over-speed';
+          return 'Field weakening: constant power';
+        }
+
+        // vehicleDynamics.ts L26-34 (VEHICLE_PARAMS) and the v = 0 branch of L62-79.
+        var MASS_KG = 1650, G = 9.81, CRR = 0.012, WHEEL_RADIUS_M = 0.32;
+        function forcesAtRest(wheelTorqueNm, gradePercent) {
+          var theta = Math.atan(Math.min(Math.max(gradePercent, 0), 15) / 100);
+          var tractiveN = wheelTorqueNm / WHEEL_RADIUS_M;
+          var gradeN = -MASS_KG * G * Math.sin(theta);
+          var limitN = CRR * MASS_KG * G * Math.cos(theta);
+          var appliedN = tractiveN + gradeN; // aero is 0 at v = 0
+          var realN = -Math.sign(appliedN) * Math.min(Math.abs(appliedN), limitN); // L78
+          var naiveN = -Math.sign(appliedN) * limitN; // the "obvious way" (the lab's sabotage)
+          return { appliedN: appliedN, limitN: limitN, realN: realN, naiveN: naiveN };
+        }
+
+        var SVG_NS = 'http://www.w3.org/2000/svg';
+        var X0 = 48, X1 = 628, Y0 = 270, Y1 = 12, RPM_MAX = 18000, NM_MAX = 450;
+        function x(rpm) { return X0 + (rpm / RPM_MAX) * (X1 - X0); }
+        function y(nm) { return Y0 - (nm / NM_MAX) * (Y0 - Y1); }
+        function fmt(v, digits) { return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+        function signedN(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), 1) + ' N'; }
+
+        function drawAxes() {
+          var grid = document.getElementById('grid');
+          var labels = document.getElementById('labels');
+          function line(x1, y1, x2, y2) {
+            var l = document.createElementNS(SVG_NS, 'line');
+            l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+            grid.appendChild(l);
+          }
+          function text(tx, ty, s, anchor) {
+            var t = document.createElementNS(SVG_NS, 'text');
+            t.setAttribute('x', tx); t.setAttribute('y', ty); t.setAttribute('text-anchor', anchor);
+            t.textContent = s;
+            labels.appendChild(t);
+          }
+          for (var nm = 0; nm <= NM_MAX; nm += 100) { line(X0, y(nm), X1, y(nm)); text(X0 - 6, y(nm) + 4, String(nm), 'end'); }
+          for (var r = 0; r <= RPM_MAX; r += 3000) { line(x(r), Y1, x(r), Y0); text(x(r), Y0 + 16, (r / 1000) + 'k', 'middle'); }
+          text(X0 - 6, Y1 - 2, 'Nm', 'end');
+          text(X1, Y0 + 28, 'RPM', 'end');
+        }
+        function points(fn, end, step, extra) {
+          var rpms = [];
+          for (var r = 0; r <= end; r += step) rpms.push(r);
+          (extra || []).forEach(function (e) { rpms.push(e); });
+          rpms.sort(function (a, b) { return a - b; });
+          return rpms.map(function (r) { return x(r).toFixed(1) + ',' + y(fn(r)).toFixed(1); }).join(' ');
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var rpmEl = document.getElementById('rpm');
+          var thrEl = document.getElementById('throttle');
+          var fwEl = document.getElementById('fw');
+          var iceCurve = document.getElementById('ice-curve');
+          var evCurve = document.getElementById('ev-curve');
+          var cursor = document.getElementById('cursor');
+          var iceDot = document.getElementById('ice-dot');
+          var evDot = document.getElementById('ev-dot');
+          var noteEl = document.getElementById('curve-note');
+          var lastNote = '';
+          drawAxes();
+
+          function renderCurves() {
+            var t = Number(thrEl.value) / 100;
+            var fw = fwEl.checked;
+            var rpm = Number(rpmEl.value);
+            iceCurve.setAttribute('points', points(function (r) { return iceTorque(r, t); }, 7000, 25, [ICE_STALL_RPM - 1e-3, ICE_STALL_RPM, ICE_REV_LIMIT_RPM]));
+            evCurve.setAttribute('points', points(function (r) { return evTorque(r, t, fw); }, RPM_MAX, 50, [EV_BASE_RPM + 1e-3]));
+            var ice = iceTorque(rpm, t);
+            var ev = evTorque(rpm, t, fw);
+            cursor.setAttribute('x1', x(rpm)); cursor.setAttribute('x2', x(rpm));
+            iceDot.setAttribute('cx', x(rpm)); iceDot.setAttribute('cy', y(ice));
+            evDot.setAttribute('cx', x(rpm)); evDot.setAttribute('cy', y(ev));
+            document.getElementById('ice-torque').textContent = fmt(ice, 1) + ' Nm';
+            document.getElementById('ice-region').textContent = iceRegion(rpm);
+            document.getElementById('ev-torque').textContent = fmt(ev, 1) + ' Nm';
+            document.getElementById('ev-power').textContent = fmt((ev * rpmToRadPerS(rpm)) / 1000, 1) + ' kW';
+            document.getElementById('ev-region').textContent = evRegion(rpm, fw);
+            var note = rpm < ICE_STALL_RPM
+              ? 'Below 750 RPM the ICE makes exactly 0 Nm; the EV already has its full 400 Nm × throttle.'
+              : rpm > EV_BASE_RPM && !fw
+                ? 'Above base speed with Field Weakening off, back-EMF has reached the 800 V bus: the EV makes 0 Nm.'
+                : rpm > EV_BASE_RPM
+                  ? 'Field weakening: EV torque falls as 1/ω, so power holds at ≈ 188.5 kW × throttle.'
+                  : 'Both engines are inside their envelopes.';
+            if (note !== lastNote) { noteEl.textContent = note; lastNote = note; }
+          }
+
+          window.CourseKit.bindRange(rpmEl, { format: function (v) { return v.toLocaleString('en-US') + ' RPM'; }, onInput: renderCurves });
+          window.CourseKit.bindRange(thrEl, { format: function (v) { return v + ' %'; }, onInput: renderCurves });
+          fwEl.addEventListener('change', renderCurves);
+
+          var pushEl = document.getElementById('push');
+          var gradeEl = document.getElementById('grade');
+          var frictionNote = document.getElementById('friction-note');
+          var lastFriction = '';
+          function renderFriction() {
+            var f = forcesAtRest(Number(pushEl.value), Number(gradeEl.value));
+            var netReal = f.appliedN + f.realN;
+            var netNaive = f.appliedN + f.naiveN;
+            document.getElementById('applied').textContent = signedN(f.appliedN);
+            document.getElementById('limit').textContent = fmt(f.limitN, 1) + ' N';
+            document.getElementById('net-real').textContent = signedN(f.realN) + ' → ' + signedN(netReal);
+            document.getElementById('net-naive').textContent = signedN(f.naiveN) + ' → ' + signedN(netNaive);
+            var msg;
+            if (Math.abs(f.appliedN) > f.limitN) msg = 'The push exceeds the friction limit: under both rules the car starts to roll (' + (f.appliedN > 0 ? 'forwards' : 'backwards, downhill') + ').';
+            else if (f.appliedN === 0) msg = 'No push at all: both rules give 0 N of friction.';
+            else msg = 'Below the limit, the codebase holds the car at exactly 0 N net. The obvious way overshoots and pushes it ' + (netNaive > 0 ? 'forwards (uphill)' : 'backwards') + '.';
+            if (msg !== lastFriction) { frictionNote.textContent = msg; lastFriction = msg; }
+          }
+          window.CourseKit.bindRange(pushEl, { format: function (v) { return v + ' Nm'; }, onInput: renderFriction });
+          window.CourseKit.bindRange(gradeEl, { format: function (v) { return v + ' %'; }, onInput: renderFriction });
+        });
+      })();
+    </script>
+  </body>
+</html>
