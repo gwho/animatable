@@ -79,3 +79,11 @@ A lab exercise that plants a realistic 1–3 line bug in the real code (applied 
 ## Pinned Citation
 
 A tutorial reference to code as a GitHub permalink at a fixed commit on `master` (`blob/<sha>/path#Lx-Ly`). The link never moves, but the code it shows can fall behind `master`, so every tutorial names its pinned commit.
+
+## Stall Latch
+
+The ICE drivetrain's `isStalled` flag. A locked clutch below the 750 RPM Stall Boundary sets it (`drivetrain.ts` L212–220), and while it is set every step returns 0 Nm, whatever the road speed (L157–166). The drivetrain never clears it: only a clutch release or `reset()` in the store does. Taught in Slice 02.
+
+## Zero-Speed Clamp
+
+The two rules that keep a car at rest exactly at rest. Rolling resistance at `v = 0` acts as static friction, cancelling the applied force up to its limit instead of pushing back at full strength (`vehicleDynamics.ts` L71–79). The integrator turns a velocity sign reversal into an exact stop (L110–112). Taught in Slice 02.

@@ -23,7 +23,7 @@ How the domain is spelled in TypeScript: string unions, co-located constants, Na
 
 Torque curves as pure functions, the stall latch, and static friction at v = 0.
 
-Coming soon · Issue #12
+[Tutorial](tutorials/02-pure-solvers-zero-speed.md) · [Lesson](lessons/0002-pure-solvers-zero-speed.html) · [Lab](labs/02-pure-solvers-zero-speed-lab.md) · Issue #12
 
 ## Slice 03: Seam-First Unit Testing with Vitest
 
