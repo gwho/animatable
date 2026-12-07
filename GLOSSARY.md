@@ -94,4 +94,4 @@ A test double for the store's `FrameScheduler` Seam: a `Map` of pending frame ca
 
 ## Pure View Model
 
-A plain TypeScript module beside a React component that holds the component's geometry and decisions as functions of numbers, such as `gearGeometry.ts`, `motorView.ts`, `reverseModel.ts` and `isModuleAnimating`. Each has its own `__tests__/` folder, so the logic is tested in Node and the component that remains only draws. Taught in Slice 03.
+React-free logic kept beside a component, with its own `__tests__/` folder, so it is tested in Node and the component that remains only draws. It takes two shapes: pure functions of numbers, such as `gearGeometry.ts`, `motorView.ts` and `isModuleAnimating` (exported from `moduleActivity.tsx`), and a mutable model advanced by an explicit step, such as `reverseModel.ts`, whose `stepReverseModel` updates its state in place. Taught in Slice 03.

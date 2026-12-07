@@ -59,8 +59,9 @@ expect(store.advance(1)).toBe(60);</code></pre>
             <p class="feedback" aria-live="polite"></p>
             <p class="explain" hidden>
               It fails: <code>expected 8 to be 60</code>. <code>advance</code> clamps the elapsed time to
-              <code>MAX_STEPS_PER_ADVANCE × FIXED_DT</code> (<code>simulationStore.ts</code> L366) and stops after 8 steps (L370). The rest
-              of the backlog is dropped (L376). A stalled tab must not come back as a burst of 60 steps.
+              <code>MAX_STEPS_PER_ADVANCE × FIXED_DT</code> (<code>simulationStore.ts</code> L366), so the other 0.87 s never reach the
+              accumulator, and it stops after 8 steps (L370). L376 then keeps at most one step's worth for the next frame. A stalled tab
+              must not come back as a burst of 60 steps.
             </p>
           </div>
 
@@ -346,7 +347,8 @@ expect(store.getUiSnapshot()).toBe(before);</code></pre>
             if (ran === 0) note = 'Nothing was queued, so the flush ran nothing. Call play() first.';
             else if (store.state.lastSteps === null) note = 'The frame ran, but the store is not playing.';
             else if (flushes === 1 || gap === 0 && stepped === 0) note = 'No previous frame time (or no time passed): elapsed is 0, so advance() ran no steps. The next frame is queued.';
-            else if (stepped === MAX_STEPS_PER_ADVANCE && gap / 1000 * store.state.timeScale > MAX_STEPS_PER_ADVANCE * FIXED_DT) note = 'Capped at 8 steps: elapsed was clamped (L366) and the backlog was dropped (L376), not owed.';
+            else if (stepped === MAX_STEPS_PER_ADVANCE) note = (gap / 1000 > MAX_STEPS_PER_ADVANCE * FIXED_DT ? 'The ' + fmt(gap, 2) + ' ms gap was clamped to 8 × FIXED_DT (L366). ' : '') + 'Capped at 8 steps (L370): backlog beyond one step is discarded, and up to one step stays in the accumulator (L376).';
+            else if (gap === 0) note = stepped + (stepped === 1 ? ' step' : ' steps') + ' with no new time: the accumulator already held ' + (stepped === 1 ? 'a step' : 'steps') + ' from an earlier frame.';
             else note = stepped + (stepped === 1 ? ' step' : ' steps') + ' for ' + fmt(gap, 2) + ' ms × ' + store.state.timeScale + '. The remainder waits in the accumulator.';
             log('flush(' + fmt(t, 2) + ') → +' + stepped + ', stepCount ' + store.state.stepCount);
             render(note);
@@ -355,7 +357,7 @@ expect(store.getUiSnapshot()).toBe(before);</code></pre>
           document.getElementById('sched-play').addEventListener('click', function () {
             var wasPlaying = store.state.isPlaying;
             store.play();
-            flushes = 0;
+            if (!wasPlaying) flushes = 0;
             render(wasPlaying ? 'Already playing: play() is a no-op.' : 'Playing. One frame is queued; the first flush will run 0 steps.');
           });
           document.getElementById('sched-pause').addEventListener('click', function () {

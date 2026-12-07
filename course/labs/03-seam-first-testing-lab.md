@@ -86,7 +86,7 @@ f 14 0
 - **(b) 0 steps, 1 frame.** The first frame has no previous timestamp (`lastFrameMs` is `null`), so `elapsedS` is 0 (L313) and `advance(0)` runs no steps. L318 queues the next frame.
 - **(c) 1 step.** 16.67 ms later the accumulator holds one `FIXED_DT`, so the loop at L370–375 runs once.
 - **(d) 6 steps, so 5 more.** 83.3 ms have passed: five fixed steps.
-- **(e) 14 steps, so 8 more.** 900 ms have passed, but L366 clamps `elapsed` to `8 × FIXED_DT`, and L370 stops at `MAX_STEPS_PER_ADVANCE`. The rest of the backlog is dropped, not owed: L376 trims the accumulator to at most one step. A long pause (a background tab, a debugger breakpoint) never comes back as a burst of catch-up steps.
+- **(e) 14 steps, so 8 more.** 900 ms have passed, but L366 clamps `elapsed` to `8 × FIXED_DT`, and L370 stops at `MAX_STEPS_PER_ADVANCE`. The rest of the 900 ms never reaches the accumulator, and L376 trims what is left to at most one step's worth. A long pause (a background tab, a debugger breakpoint) never comes back as a burst of catch-up steps.
 - **(f) 14 steps, 0 frames.** `pause()` cancels the pending frame through `scheduler.cancel` (L321–325), so the flush has nothing to run.
 
 The point of the exercise: every one of these numbers is exact and repeatable, because the test, not the browser, decides when frames happen and what time it is.

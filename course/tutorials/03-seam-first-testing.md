@@ -82,7 +82,7 @@ The same holds in the sibling files: [`curves.test.ts`](https://github.com/gwho/
 
 L319 is the stricter of the two. It catches a DOM global used without an import, which no import rule would see. Because it matches words, not syntax, it also catches those words in a *comment*: write "never call `window.requestAnimationFrame` here" in `math.ts` and the test fails. That is the trade-off of a text check. It is cheap and cannot be fooled by an unusual import, but it reads comments too. The physics files avoid the words (they say "no DOM" instead).
 
-Two limits are worth knowing. `readdirSync(dir)` (L314) lists only the top level of `src/physics/`, so a file in a subfolder would not be checked. And the test checks names, not behaviour: `globalThis['win' + 'dow']` would get past it. The check is a tripwire for honest mistakes: ADR 0001 adopted it because "an invariant without enforcement erodes with the first 'quick fix'", not as a security boundary.
+Three limits are worth knowing. `readdirSync(dir)` (L314) lists only the top level of `src/physics/`, so a file in a subfolder would not be checked. L318 only matches imports written with `from`, so a side-effect `import 'react';` or a `require('react')` would get past it. And the test checks names, not behaviour: `globalThis['win' + 'dow']` would get past L319. The check is a tripwire for honest mistakes: ADR 0001 adopted it because "an invariant without enforcement erodes with the first 'quick fix'", not as a security boundary.
 
 ## 3. Trace: the Shift Interrupt test against the code
 
@@ -125,14 +125,14 @@ With the seam in place, the scheduling tests at L379–415 can check things no b
 
 ## 5. Pure view models
 
-The React components draw gears, motors and oscilloscopes, but the *logic* behind them sits in plain TypeScript files beside them, each with its own `__tests__/` folder:
+The React components draw gears, motors and oscilloscopes, but the *logic* behind them sits in React-free TypeScript beside them, with its own `__tests__/` folder. It comes in two shapes: pure functions (`isModuleAnimating`, the gear geometry, the motor-view helpers) and a mutable model advanced by an explicit step (`stepReverseModel` mutates its state and returns nothing, like the physics steps in Slice 02):
 
 - [`components/shared/__tests__/moduleActivity.test.ts`](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/shared/__tests__/moduleActivity.test.ts) tests `isModuleAnimating(view, module, inViewport)`, the one-line rule behind Lifecycle Cleanup. It runs every combination of view and module without mounting a component or faking an `IntersectionObserver`.
 - [`modules/drivetrain/__tests__/`](https://github.com/gwho/animatable/tree/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/drivetrain/__tests__) checks that the tooth counts reproduce `ICE_GEAR_RATIOS` exactly and that meshed gears turn at `ω₂ = −ω₁·R₁/R₂` (Kinematic Gear Accuracy).
 - [`modules/magneticField/__tests__/`](https://github.com/gwho/animatable/tree/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/__tests__) checks the stator tooth layout, balanced phase currents and that field lines stay inside the air gap.
 - [`modules/reverse/__tests__/`](https://github.com/gwho/animatable/tree/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/__tests__) checks the idler interlock and the instant phase-sequence swap.
 
-The pattern is the same as the store's: pull the decision out of the component into a function whose inputs and outputs are numbers, and test that. The component that remains is thin enough to check by eye.
+The pattern is the same as the store's: pull the decision out of the component into code that takes numbers and state, never the DOM, and test that. The component that remains is thin enough to check by eye.
 
 ## Why Not the Obvious Way?
 
@@ -155,6 +155,6 @@ The pattern is the same as the store's: pull the decision out of the component i
 
 1. **No.** `readdirSync(dir)` at L314 lists only the top level of `src/physics/`, so files in a subfolder are never read. The fix would be a recursive listing; until then, keep physics files flat.
 2. **0.** The first frame has no previous timestamp, so `onFrame` (`simulationStore.ts` L313) computes `elapsedS = 0` and `advance(0)` runs no steps. It still queues the next frame (L318), so `flush(1000 / 60)` runs one step.
-3. Fake time makes the test exact and instant: the callback fires at precisely 4,200 ms, and the assertion runs right after it. A polling loop would wait real seconds, and "eventually" would hide a wrong delay. `scenarios.test.ts` L58–63 also checks that the sweep finishes *before* that delay, which only exact time can show.
+3. Fake time makes the test deterministic and instant: nothing fires until the test advances the clock, and no real second passes. A polling loop would wait real seconds and pass whenever the switch happened. Be precise about what the existing test guarantees, though. `scenarios.test.ts` L58–63 advances 1 ms and then `FW_ENABLE_DELAY_MS`, so it shows Field Weakening is on *by* 4,201 ms; a callback at 4,199 ms would pass too. L61 separately checks that the sweep's planned duration fits before the switch. To pin the exact deadline, assert `false` after advancing to 4,199 ms and `true` after advancing to 4,200 ms.
 
 </details>
