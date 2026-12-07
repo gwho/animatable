@@ -94,4 +94,4 @@ A test double for the store's `FrameScheduler` Seam: a `Map` of pending frame ca
 
 ## Pure View Model
 
-React-free logic kept beside a component, with its own `__tests__/` folder, so it is tested in Node and the component that remains only draws. It takes two shapes: pure functions of numbers, such as `gearGeometry.ts`, `motorView.ts` and `isModuleAnimating` (exported from `moduleActivity.tsx`), and a mutable model advanced by an explicit step, such as `reverseModel.ts`, whose `stepReverseModel` updates its state in place. Taught in Slice 03.
+React-free logic kept beside a component, with its own `__tests__/` folder, so it is tested in Node and the component that remains only draws. It takes two shapes: pure functions of numbers, such as `gearGeometry.ts` and `motorView.ts`, and a mutable model advanced by an explicit step, such as `reverseModel.ts`, whose `stepReverseModel` updates its state in place. `isModuleAnimating` is a pure function too, but it lives in `moduleActivity.tsx` beside React code, so its module is not React-free. Taught in Slice 03.
