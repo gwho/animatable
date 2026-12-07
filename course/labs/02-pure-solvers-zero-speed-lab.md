@@ -4,6 +4,8 @@
 >
 > **Before you start:** read the [tutorial](../tutorials/02-pure-solvers-zero-speed.md), then run `npm ci && npm test` and see every test pass.
 >
+> **Start clean:** `git status --short src` must print nothing. If it lists anything, commit or stash it first, or do the lab in a disposable worktree (`git worktree add --detach ../lab02 HEAD`, then `npm ci` inside it). The cleanup below discards *every* uncommitted change under `src`, not just the lab's.
+>
 > **Rule for every exercise:** nothing you change here gets committed. When you are done, run `git checkout -- src && git clean -n src`. Check the `-n` dry-run list, then delete any scratch test files it shows.
 
 ## Exercise 1: Trace prediction
