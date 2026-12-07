@@ -87,3 +87,11 @@ The ICE drivetrain's `isStalled` flag. A locked clutch below the 750 RPM Stall B
 ## Zero-Speed Clamp
 
 The two rules that keep a car at rest exactly at rest. Rolling resistance at `v = 0` acts as static friction, cancelling the applied force up to its limit instead of pushing back at full strength (`vehicleDynamics.ts` L71–79). The integrator turns a velocity sign reversal into an exact stop (L110–112). Taught in Slice 02.
+
+## Manual Scheduler
+
+A test double for the store's `FrameScheduler` Seam: a `Map` of pending frame callbacks plus a `flush(now)` that runs them all with a timestamp the test chooses (`physics.test.ts` L356–377). It replaces `requestAnimationFrame`, so a test decides exactly when frames happen and how much time passes between them. Taught in Slice 03.
+
+## Pure View Model
+
+A plain TypeScript module beside a React component that holds the component's geometry and decisions as functions of numbers, such as `gearGeometry.ts`, `motorView.ts`, `reverseModel.ts` and `isModuleAnimating`. Each has its own `__tests__/` folder, so the logic is tested in Node and the component that remains only draws. Taught in Slice 03.
