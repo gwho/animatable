@@ -144,3 +144,56 @@ In a test, the equivalent is a fresh `createSimulationStore()` with no scheduler
 - **A UI subscriber** (`subscribe`, the tier React uses) is **not called**. `getUiSnapshot()` returns the same object as before: `setVehicleSpeed` never reaches `syncSnapshot`, and none of the six discrete fields changed anyway.
 - **A step listener** (`subscribeStep`) is **called once, synchronously,** with the same `state` object as always. It sees `velocityMps` 5 on both cars, but `stepCount` 0, `timeS` 0, `distanceM` 0, `ev.motorRpm` 0 and `ice.engineRpm` 800. That is a new road speed with drivetrain speeds from before the write, because "Drivetrain speeds follow on the next step" ([L99–103](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L99-L103)). In the pinned app, no component calls `subscribeStep`; the listener here is a test or another imperative consumer.
 - **The already-drawn drag strip** still reads **0.0 km/h** on its next frame, and on every frame after it while paused. Its key is still `0|width` and `s.controls` is the same object, so the callback returns at [L82](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/dragStrip/DragStrip.tsx#L82) before it reads `velocityMps`. The new speed appears only after the next step bumps `stepCount`. One `store.step()` at throttle 0 moves both cars to about 4.998 m/s, and the readouts show **18.0 km/h**.
+
+## 7. The rest of the boundary, file by file
+
+Sections 1–5 followed one field. This section covers the remaining code that draws the line between the simulation and React, in reading order.
+
+### The numbers that bound a call
+
+[`simulationStore.ts` L45–52](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L45-L52) defines the [Fixed-Timestep Loop](../../GLOSSARY.md#fixed-timestep-loop)'s limits:
+
+- `FIXED_DT = 1 / 60` s, the length of every step that `advance` runs.
+- `MAX_STEP_DT = 0.1` s, the largest `dt` a direct `step(dt)` call accepts. It applies to `step()` only, not to `advance`.
+- `MAX_STEPS_PER_ADVANCE = 8`. It caps the steps per `advance()` call, and with `FIXED_DT` it also sets the raw-time clamp: 8 × 1/60 ≈ 0.133 s per call (L366).
+- `MIN_TIME_SCALE = 0.05` and `MAX_TIME_SCALE = 4`. `sanitizeControls` clamps `timeScale` into this range ([L121](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L121)), so one call can bank at most 4 × 0.133 ≈ 0.533 s of simulated time. That is 32 steps' worth, of which the cap runs 8.
+
+### The seam to the browser
+
+[`simulationStore.ts` L66–77](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L66-L77) defines `FrameScheduler`: two methods, `request(callback)` returning a handle and `cancel(handle)`. It is the same shape as `requestAnimationFrame` and `cancelAnimationFrame`, and it is the only way the store reaches the browser. `SimulationStoreOptions.scheduler` is optional. Without a scheduler, `play()` still sets `isPlaying`, clears the accumulator and syncs the snapshot, but it does not request a frame ([L332–335](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L332-L335) requests a frame only `if (scheduler && …)`), and the caller drives the loop with `advance()` or `step()` by hand. Some unit tests do exactly that; others inject a fake scheduler.
+
+### The interface, split by tier
+
+[`simulationStore.ts` L82–115](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L82-L115) is the whole public surface. Two of its groups are the tiers of [Dual-Tier State Access](../../GLOSSARY.md#dual-tier-state-access); the rest are commands, a per-step hook and teardown:
+
+| Group | Members | Lines |
+| --- | --- | --- |
+| Commands | `play`, `pause`, `reset`, `step`, `advance`, the `set…` methods | [L83–105](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L83-L105) |
+| Live tier | `getMutableState()` | [L107](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L107) |
+| Discrete tier | `getUiSnapshot()` and `subscribe` | [L108–110](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L108-L110) |
+| Per-step hook | `subscribeStep`, for imperative consumers with no React | [L111–112](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L111-L112) |
+| Teardown | `dispose()` | [L113–114](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L113-L114) |
+
+`getMutableState` returns `Readonly<SimulationState>`, but `Readonly` is shallow. TypeScript rejects `s.timeS = 1` (TS2540), yet accepts `s.ev.distanceM = 1`. TypeScript also rejects `s.controls.throttle = 1`, because `controls` is declared `Readonly<SimulationControls>` and is frozen at runtime. So the type guards the top level and `controls`, while the fields inside `ice` and `ev` stay writable. Below that, keeping renderers read-only is a convention that code review has to catch; the compiler does not enforce it.
+
+### One step, in order
+
+[`stepOnce`, L249–279](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L249-L279), is the single place where simulated time moves. It steps the ICE (drivetrain, integration, quarter-mile record, crank angle), then the EV the same way (ending with the rotor and phase angles), then adds `dt` to `timeS` and 1 to `stepCount`. It never calls `syncSnapshot` or a listener. Its two callers do that: `step()` once after its single step ([L359–361](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L359-L361)), and `advance()` after each step for step listeners (L374) and at most once per call for the snapshot (L377–378).
+
+### The browser binding
+
+[`src/app/simulation.ts` L1–17](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/app/simulation.ts#L1-L17) is the only file that hands the store real browser APIs. It sits outside `src/physics/` on purpose:
+
+- **L7–12:** a `FrameScheduler` built from `window.requestAnimationFrame` and `window.cancelAnimationFrame`, and the one app-wide store created with it.
+- **L14–17:** a `visibilitychange` listener that calls `pause()` when the tab is hidden. `pause()` calls `stopScheduler`, which cancels the pending frame and forgets the last timestamp ([L321–325](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L321-L325)). When the user plays again, `play()` clears the accumulator, and the first frame counts as 0 s elapsed ([L331–334](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L331-L334), L313). The minutes spent hidden never reach `advance`.
+
+### The two hooks
+
+[`src/hooks/useUiSnapshot.ts` L1–8](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/hooks/useUiSnapshot.ts#L1-L8) is the discrete tier's only React subscription. It passes `simulationStore.subscribe` and `simulationStore.getUiSnapshot` straight to `useSyncExternalStore`. Both are properties of one store object created once, and neither uses `this`, so passing them unbound is safe. Because the `subscribe` reference never changes, each component subscribes when it mounts and does not resubscribe when it re-renders. (In development, `<StrictMode>` runs mount effects twice, so each component subscribes, unsubscribes and subscribes again once.)
+
+[`src/hooks/useAnimationFrame.ts` L1–24](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/hooks/useAnimationFrame.ts#L1-L24) is the live tier's loop for renderers:
+
+- **L9–12:** a layout effect stores the latest callback in a ref on every render, so the loop always calls the current closure without restarting.
+- **L14–23:** the effect depends only on `active`. It starts a `requestAnimationFrame` loop when `active` is true and cancels it when `active` turns false or the component unmounts.
+
+This hook draws; it never advances the simulation. The store's `onFrame` loop does that ([L310–319](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L310-L319)), driven by the scheduler from `simulation.ts`, which is why §5 treats them as two separate rAF callbacks.
