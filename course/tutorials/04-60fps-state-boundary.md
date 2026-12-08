@@ -10,6 +10,16 @@ The store holds two kinds of state. **Live values**, such as speed, distance and
 
 **Related:** ADR [0002](../../docs/adr/0002-fixed-timestep-dual-tier-store.md) (why the store has a fixed timestep and two read tiers). Glossary: [Dual-Tier State Access](../../GLOSSARY.md#dual-tier-state-access), [Fixed-Timestep Loop](../../GLOSSARY.md#fixed-timestep-loop).
 
+## Learning objectives
+
+After this slice you can:
+
+1. Predict whether `getUiSnapshot()` returns the same object after a simulation step, a control change or a live write such as `setVehicleSpeed`, and prove it with `Object.is`, a subscriber count and the live value itself (§0–§4, §6).
+2. Trace a live value from its in-place write in `stepOnce` to the SVG the drag strip draws, and name the guard that skips a redraw (§1–§2).
+3. Tell a simulation step from a rendered frame: say how many steps one frame can run, and when the snapshot is synced (§5).
+4. State the three bounds on one `advance()` call (0.133 s of raw time, 8 steps, a backlog of at most `FIXED_DT`) and how together they prevent the spiral of death (§6–§7).
+5. Explain why each obvious alternative in §6 fails in this codebase, citing the line that avoids it.
+
 ## 0. Predict first
 
 > If the simulation advances one step and only a live value changes, does `getSnapshot()` return the same object as before? How can I tell?
@@ -197,3 +207,18 @@ Sections 1–5 followed one field. This section covers the remaining code that d
 - **L14–23:** the effect depends only on `active`. It starts a `requestAnimationFrame` loop when `active` is true and cancels it when `active` turns false or the component unmounts.
 
 This hook draws; it never advances the simulation. The store's `onFrame` loop does that ([L310–319](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L310-L319)), driven by the scheduler from `simulation.ts`, which is why §5 treats them as two separate rAF callbacks.
+
+## Check yourself
+
+1. You add a discrete field, say `ice.isClutchSlipping`, to `UiSnapshot` and to `buildSnapshot`, but not to the comparison in `syncSnapshot`. What does a React component reading that field show?
+2. A fresh store is paused at the default controls, and the drag strip has already drawn. You call `setThrottle(0.5)` twice. How many times are UI subscribers notified, and does the drag strip redraw even though no step runs?
+3. The store is playing at `timeScale = 1` when the browser stalls, so one frame arrives 250 ms after the previous one. How many simulation steps does that frame run, how much of the 250 ms is never simulated, and how many steps does an immediate `advance(0)` run afterwards?
+
+<details>
+<summary>Answers</summary>
+
+1. **The value as of the last snapshot rebuild, until one of the six compared fields changes.** `syncSnapshot` returns early whenever its six comparisons match ([L235–243](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L235-L243)), so a change to the new field alone builds no snapshot and notifies no one. The component sees the new value only when one of the six compared fields changes for some other reason. ADR [0002](../../docs/adr/0002-fixed-timestep-dual-tier-store.md) lists this as a consequence: a new discrete field must be added to the builder *and* the equality check.
+2. **One notification, and yes, one redraw.** The first call builds a new frozen controls object and syncs the snapshot ([L296–308](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L296-L308)). The drag strip's guard compares `s.controls` with the object it last drew, so the new controls object makes it redraw with no step ([`DragStrip.tsx` L79–84](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/dragStrip/DragStrip.tsx#L79-L84)). The second call is equal to the current controls, so `setControls` returns at L298: no new object, no notification, no redraw.
+3. **8 steps, about 116.7 ms lost, then 0.** `advance` clamps the 0.25 s to 8 × `FIXED_DT` ≈ 0.133 s before banking it ([L366](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L366)), which covers exactly 8 steps. The other 250 − 133.3 ≈ 116.7 ms of wall time are dropped, so `timeS` moves by 0.133 s. What is left banked is less than one `FIXED_DT`, so `advance(0)` runs 0 steps. At `timeScale = 4` the answer changes; the lab works that case out.
+
+</details>
