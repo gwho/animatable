@@ -29,7 +29,7 @@ Torque curves as pure functions, the stall latch, and static friction at v = 0.
 
 Testing through seams, the architectural-invariant test and fake-timer scenarios.
 
-Coming soon · Issue #13
+[Tutorial](tutorials/03-seam-first-testing.md) · [Lesson](lessons/0003-seam-first-testing.html) · [Lab](labs/03-seam-first-testing-lab.md) · Issue #13
 
 ## Slice 04: The 60fps State Boundary
 

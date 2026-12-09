@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 03 · Seam-First Unit Testing with Vitest</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/03-seam-first-testing.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 03 · Lesson 0003</p>
+        <h1>Seam-First Unit Testing with Vitest</h1>
+        <p>
+          Every test in this codebase runs in Node: no browser, no jsdom, no real clock. Where the code would reach for
+          <code>requestAnimationFrame</code> or <code>setTimeout</code>, it takes them as parameters instead, and the tests hand in
+          versions they control. Decide whether six real tests pass, then drive the store's frame loop by hand.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel" data-quiz aria-labelledby="quiz-title">
+          <h2 id="quiz-title">1. Will this test pass?</h2>
+          <p>
+            Each snippet runs against the code at commit <code>d8e397b</code>. Every answer below was checked by running the test.
+            <code>flush(now)</code> is the Manual Scheduler from <code>physics.test.ts</code> L356–377: it runs every pending frame callback
+            with the timestamp <code>now</code>.
+          </p>
+
+          <div class="question" data-answer="pass">
+            <p>(1) Exactly at the Stall Boundary:</p>
+            <pre><code>expect(getIceTorque(750, 1)).toBe(0);</code></pre>
+            <div class="choices">
+              <button type="button" data-choice="pass">Passes</button>
+              <button type="button" data-choice="fail">Fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>
+              It passes, though not for the reason you might expect. 750 is not <em>below</em> 750, so the stall guard
+              (<code>powertrains.ts</code> L34) lets it through. But the catch region starts there:
+              <code>180 × smoothstep(750, 800, 750)</code> is <code>180 × 0</code>, which is exactly 0 (L35–37).
+            </p>
+          </div>
+
+          <div class="question" data-answer="fail">
+            <p>(2) One second of catch-up in one call:</p>
+            <pre><code>const store = createSimulationStore();
+store.play();
+expect(store.advance(1)).toBe(60);</code></pre>
+            <div class="choices">
+              <button type="button" data-choice="pass">Passes</button>
+              <button type="button" data-choice="fail">Fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>
+              It fails: <code>expected 8 to be 60</code>. <code>advance</code> clamps the elapsed time to
+              <code>MAX_STEPS_PER_ADVANCE × FIXED_DT</code> (<code>simulationStore.ts</code> L366), so the other 0.87 s never reach the
+              accumulator, and it stops after 8 steps (L370). L376 then keeps at most one step's worth for the next frame. A stalled tab
+              must not come back as a burst of 60 steps.
+            </p>
+          </div>
+
+          <div class="question" data-answer="fail">
+            <p>(3) The first frame through a Manual Scheduler:</p>
+            <pre><code>const store = createSimulationStore({ scheduler });
+store.play();
+flush(0);
+expect(store.getMutableState().stepCount).toBe(1);</code></pre>
+            <div class="choices">
+              <button type="button" data-choice="pass">Passes</button>
+              <button type="button" data-choice="fail">Fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>
+              It fails: <code>expected +0 to be 1</code>. The first frame has no previous timestamp, so <code>onFrame</code> computes
+              <code>elapsedS = 0</code> (<code>simulationStore.ts</code> L313) and <code>advance(0)</code> runs nothing. It does queue the
+              next frame (L318): <code>flush(1000 / 60)</code> would then run one step. Try it in section 2.
+            </p>
+          </div>
+
+          <div class="question" data-answer="pass">
+            <p>(4) Scenario D under fake timers, advanced by exactly the delay:</p>
+            <pre><code>vi.useFakeTimers();
+const runner = createScenarioRunner(store, prefs, {
+  setTimeout: (fn, ms) =&gt; setTimeout(fn, ms),
+  clearTimeout: (h) =&gt; clearTimeout(h),
+});
+runner.run('D');
+vi.advanceTimersByTime(REVERSE_DELAY_MS); // 1,500 ms
+expect(store.getMutableState().controls.gearSelector).toBe('R');</code></pre>
+            <div class="choices">
+              <button type="button" data-choice="pass">Passes</button>
+              <button type="button" data-choice="fail">Fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>
+              It passes, instantly. The runner calls the <code>timers</code> it was given (<code>scenarios.ts</code> L67–69), and fake timers
+              fire a callback due at 1,500 ms when time is advanced by 1,500 ms. Advance by 1,499 ms and the selector is still
+              <code>'D'</code>. No test waits 1.5 real seconds.
+            </p>
+          </div>
+
+          <div class="question" data-answer="fail">
+            <p>(5) A helpful comment is added at the end of <code>src/physics/math.ts</code>, and the boundary test (L309–322) runs:</p>
+            <pre><code>// Never call window.requestAnimationFrame from here: inject a FrameScheduler.</code></pre>
+            <div class="choices">
+              <button type="button" data-choice="pass">Passes</button>
+              <button type="button" data-choice="fail">Fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>
+              It fails: <code>math.ts: expected '/**…' not to match /\b(window|document|requestAnimationFrame)\b/</code>. L319 checks the
+              file's text with a regular expression, so it cannot tell a comment from code. That is the price of a cheap check that no import
+              trick can get past. Write "no DOM" instead.
+            </p>
+          </div>
+
+          <div class="question" data-answer="pass">
+            <p>(6) The UI snapshot across one step at rest:</p>
+            <pre><code>const store = createSimulationStore();   // throttle 0, at rest
+const before = store.getUiSnapshot();
+store.step();
+expect(store.getUiSnapshot()).toBe(before);</code></pre>
+            <div class="choices">
+              <button type="button" data-choice="pass">Passes</button>
+              <button type="button" data-choice="fail">Fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>
+              It passes. The step changed nothing discrete (gear, shifting, stall, controls), so the snapshot keeps the same reference, and
+              React would not re-render. <code>physics.test.ts</code> L250–266 checks the same thing over 120 steps, then shows that
+              <code>setThrottle(0.5)</code> does produce a new snapshot. Slice 04 explains why this matters.
+            </p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section class="panel" aria-labelledby="sched-title">
+          <h2 id="sched-title">2. Drive the frame loop by hand</h2>
+          <p>
+            This is the store's frame loop with a Manual Scheduler in place of <code>requestAnimationFrame</code>. You are the browser: you
+            decide when each frame happens. Each <em>flush</em> runs the pending frame at a time you choose. Predict
+            <code>stepCount</code> before every click.
+          </p>
+
+          <div class="choices">
+            <button type="button" id="sched-play">store.play()</button>
+            <button type="button" id="sched-pause">store.pause()</button>
+            <button type="button" id="sched-frame">flush(now + 1000 / 60)</button>
+            <button type="button" id="sched-flush">flush(now + gap)</button>
+            <button type="button" id="sched-reset">New store</button>
+          </div>
+
+          <label for="sched-gap">Gap before the next flush</label>
+          <input id="sched-gap" type="range" min="0" max="1000" step="1" value="100">
+          <p class="muted">Gap: <output for="sched-gap">100 ms</output></p>
+          <label for="sched-scale">Time scale</label>
+          <input id="sched-scale" type="range" min="0.05" max="4" step="0.05" value="1">
+          <p class="muted">Time scale: <output for="sched-scale">1×</output></p>
+
+          <dl class="readout">
+            <div>
+              <dt>isPlaying</dt>
+              <dd id="sched-playing">false</dd>
+            </div>
+            <div>
+              <dt>Pending frames</dt>
+              <dd id="sched-pending">0</dd>
+            </div>
+            <div>
+              <dt>Clock (now)</dt>
+              <dd id="sched-now">0 ms</dd>
+            </div>
+            <div>
+              <dt>Steps in last advance()</dt>
+              <dd id="sched-last">–</dd>
+            </div>
+            <div>
+              <dt>stepCount</dt>
+              <dd class="ev" id="sched-count">0</dd>
+            </div>
+            <div>
+              <dt>Accumulator</dt>
+              <dd id="sched-acc">0 ms</dd>
+            </div>
+          </dl>
+          <p class="muted" id="sched-note" aria-live="polite">A new store: not playing, nothing queued.</p>
+          <ol id="sched-log" aria-label="Flush log"></ol>
+          <p class="muted">
+            Hand port of <code>play</code>, <code>pause</code>, <code>onFrame</code> and <code>advance</code> (<code>src/physics/simulationStore.ts</code>
+            L310–344 and L364–380, constants L45–52) at commit <code>d8e397b</code>. Only the counting is ported, not the physics inside
+            each step. The lab's Exercise 1 runs the same sequence against the real store.
+          </p>
+          <p class="muted">
+            Floating point shows through here, as it does in the real store. At a time scale of 2, a gap of <code>1000 / 60</code> ms can
+            put a hair less than two steps into the accumulator, so you see one step, and from then on one step's worth stays behind: two steps per frame, one frame late. The real
+            store, given the same timestamps, does exactly the same. That is why the tests count steps rather than compare times with
+            <code>toBe</code>.
+          </p>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-02">← Previous: Slice 02 · Pure Physics Solvers &amp; Zero-Speed Clamping</a>
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-04">Next: Slice 04 · The 60fps State Boundary →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 03 widget. Hand port of the frame loop in src/physics/simulationStore.ts @ d8e397b; the TypeScript is the source of truth.
+      (function () {
+        'use strict';
+        // simulationStore.ts L45-52.
+        var FIXED_DT = 1 / 60;
+        var MAX_STEPS_PER_ADVANCE = 8;
+        var MIN_TIME_SCALE = 0.05;
+        var MAX_TIME_SCALE = 4;
+
+        function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+        function finiteOr(v, fallback) { return Number.isFinite(v) ? v : fallback; }
+
+        function createStore(scheduler) {
+          var s = { isPlaying: false, stepCount: 0, timeScale: 1, accumulatorS: 0, frameHandle: null, lastFrameMs: null, lastSteps: null };
+
+          // L364-380: advance.
+          function advance(realElapsedS) {
+            if (!s.isPlaying) return 0;
+            var elapsed = clamp(finiteOr(realElapsedS, 0), 0, MAX_STEPS_PER_ADVANCE * FIXED_DT);
+            s.accumulatorS += elapsed * s.timeScale;
+            var steps = 0;
+            while (s.isPlaying && s.accumulatorS >= FIXED_DT && steps < MAX_STEPS_PER_ADVANCE) {
+              s.stepCount += 1; // stepOnce(FIXED_DT)
+              s.accumulatorS -= FIXED_DT;
+              steps += 1;
+            }
+            if (steps === MAX_STEPS_PER_ADVANCE) s.accumulatorS = Math.min(s.accumulatorS, FIXED_DT);
+            return steps;
+          }
+
+          // L310-319: onFrame.
+          function onFrame(nowMs) {
+            s.frameHandle = null;
+            if (!s.isPlaying) return;
+            var elapsedS = s.lastFrameMs === null ? 0 : (nowMs - s.lastFrameMs) / 1000;
+            s.lastFrameMs = nowMs;
+            s.lastSteps = advance(elapsedS);
+            if (s.isPlaying && s.frameHandle === null) s.frameHandle = scheduler.request(onFrame);
+          }
+
+          return {
+            state: s,
+            // L328-337: play.
+            play: function () {
+              if (s.isPlaying) return;
+              s.isPlaying = true;
+              s.accumulatorS = 0;
+              if (s.frameHandle === null) {
+                s.lastFrameMs = null;
+                s.frameHandle = scheduler.request(onFrame);
+              }
+            },
+            // L339-344 and L321-325: pause, stopScheduler.
+            pause: function () {
+              if (!s.isPlaying) return;
+              s.isPlaying = false;
+              if (s.frameHandle !== null) scheduler.cancel(s.frameHandle);
+              s.frameHandle = null;
+              s.lastFrameMs = null;
+            },
+            setTimeScale: function (v) { s.timeScale = clamp(finiteOr(v, 1), MIN_TIME_SCALE, MAX_TIME_SCALE); },
+          };
+        }
+
+        // physics.test.ts L356-377: the Manual Scheduler.
+        function createManualScheduler() {
+          var queue = new Map();
+          var nextId = 1;
+          return {
+            queue: queue,
+            scheduler: {
+              request: function (cb) { var id = nextId++; queue.set(id, cb); return id; },
+              cancel: function (id) { queue.delete(id); },
+            },
+            flush: function (now) {
+              var pending = Array.from(queue.values());
+              queue.clear();
+              pending.forEach(function (cb) { cb(now); });
+              return pending.length;
+            },
+          };
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var fake, store, nowMs, flushes;
+          var gapEl = document.getElementById('sched-gap');
+          var scaleEl = document.getElementById('sched-scale');
+          var noteEl = document.getElementById('sched-note');
+          var logEl = document.getElementById('sched-log');
+
+          function fmt(v, digits) { return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+
+          function render(note) {
+            var s = store.state;
+            document.getElementById('sched-playing').textContent = String(s.isPlaying);
+            document.getElementById('sched-pending').textContent = String(fake.queue.size);
+            document.getElementById('sched-now').textContent = fmt(nowMs, 2) + ' ms';
+            document.getElementById('sched-last').textContent = s.lastSteps === null ? '–' : String(s.lastSteps);
+            document.getElementById('sched-count').textContent = String(s.stepCount);
+            document.getElementById('sched-acc').textContent = fmt(Math.max(0, s.accumulatorS) * 1000, 2) + ' ms';
+            if (note) noteEl.textContent = note;
+          }
+
+          function log(text) {
+            var li = document.createElement('li');
+            li.textContent = text;
+            logEl.appendChild(li);
+            while (logEl.children.length > 8) logEl.removeChild(logEl.firstChild);
+          }
+
+          function reset() {
+            fake = createManualScheduler();
+            store = createStore(fake.scheduler);
+            store.setTimeScale(Number(scaleEl.value));
+            nowMs = 0;
+            flushes = 0;
+            logEl.textContent = '';
+            render('A new store: not playing, nothing queued.');
+          }
+
+          function flushAt(t) {
+            var before = store.state.stepCount;
+            store.state.lastSteps = null;
+            var ran = fake.flush(t);
+            var gap = t - nowMs;
+            nowMs = t;
+            flushes += 1;
+            var stepped = store.state.stepCount - before;
+            var note;
+            if (ran === 0) note = 'Nothing was queued, so the flush ran nothing. Call play() first.';
+            else if (store.state.lastSteps === null) note = 'The frame ran, but the store is not playing.';
+            else if (flushes === 1 || gap === 0 && stepped === 0) note = 'No previous frame time (or no time passed): elapsed is 0, so advance() ran no steps. The next frame is queued.';
+            else if (stepped === MAX_STEPS_PER_ADVANCE) note = (gap / 1000 > MAX_STEPS_PER_ADVANCE * FIXED_DT ? 'The ' + fmt(gap, 2) + ' ms gap was clamped to 8 × FIXED_DT (L366). ' : '') + 'Capped at 8 steps (L370): backlog beyond one step is discarded, and up to one step stays in the accumulator (L376).';
+            else if (gap === 0) note = stepped + (stepped === 1 ? ' step' : ' steps') + ' with no new time: the accumulator already held ' + (stepped === 1 ? 'a step' : 'steps') + ' from an earlier frame.';
+            else note = stepped + (stepped === 1 ? ' step' : ' steps') + ' for ' + fmt(gap, 2) + ' ms × ' + store.state.timeScale + '. The remainder waits in the accumulator.';
+            log('flush(' + fmt(t, 2) + ') → +' + stepped + ', stepCount ' + store.state.stepCount);
+            render(note);
+          }
+
+          document.getElementById('sched-play').addEventListener('click', function () {
+            var wasPlaying = store.state.isPlaying;
+            store.play();
+            if (!wasPlaying) flushes = 0;
+            render(wasPlaying ? 'Already playing: play() is a no-op.' : 'Playing. One frame is queued; the first flush will run 0 steps.');
+          });
+          document.getElementById('sched-pause').addEventListener('click', function () {
+            var wasPlaying = store.state.isPlaying;
+            store.pause();
+            render(wasPlaying ? 'Paused: the pending frame was cancelled through scheduler.cancel().' : 'Not playing: pause() is a no-op.');
+          });
+          document.getElementById('sched-frame').addEventListener('click', function () { flushAt(nowMs + 1000 / 60); });
+          document.getElementById('sched-flush').addEventListener('click', function () { flushAt(nowMs + Number(gapEl.value)); });
+          document.getElementById('sched-reset').addEventListener('click', reset);
+
+          window.CourseKit.bindRange(gapEl, { format: function (v) { return v.toLocaleString('en-US') + ' ms'; } });
+          window.CourseKit.bindRange(scaleEl, {
+            format: function (v) { return v + '×'; },
+            onInput: function (v) { if (store) { store.setTimeScale(v); render(); } },
+          });
+          reset();
+        });
+      })();
+    </script>
+  </body>
+</html>
