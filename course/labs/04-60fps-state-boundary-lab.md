@@ -117,3 +117,124 @@ The probe line shows it: the first `advance(0)` runs 1 step from the bank alone,
 **(d) Yes, the same object; 1 notification, from `play()`.** `play()` changed `isPlaying`, so it built a new snapshot and notified once ([L328–337](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L328-L337)). Every frame after that called `syncSnapshot` at most once, and only when at least one step ran (L377–378). That is 3 calls at 1× and 4 at 4×, each including one for the 8-step frame. With throttle 0 and both cars at rest, the steps change only live fields such as `timeS` and `stepCount`. None of the six compared fields changed, so each call returned at L243: no new object, no notification. Running eight steps in one frame does not change the snapshot's identity; only a discrete change does.
 
 </details>
+
+## Exercise 2: Sabotage bug hunt
+
+Someone "simplified" `syncSnapshot` so that its early return can never fire. Your job is to predict what breaks, see it fail, and find the smallest observation that explains the failure.
+
+**Step 1: baseline.** With clean code, run the one test that guards the snapshot boundary ([`physics.test.ts` L250–266](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/__tests__/physics.test.ts#L250-L266)):
+
+```sh
+npx vitest run src/physics/__tests__/physics.test.ts -t "only emits a new UI snapshot on discrete changes"
+```
+
+It passes: `Tests  1 passed | 31 skipped (32)`. The `-t` filter skips the file's other 31 tests.
+
+**Step 2: apply the sabotage.** Change one line of [`syncSnapshot`, L232–247](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L232-L247). Edit L235 by hand, or save the diff to a file outside the repository and run `git apply <file>`:
+
+```diff
+--- a/src/physics/simulationStore.ts
++++ b/src/physics/simulationStore.ts
+@@ -232,7 +232,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
+   /** Rebuilds the UI snapshot only if a discrete field changed, then notifies. */
+   function syncSnapshot(): void {
+     const s = snapshot;
+-    if (
++    if (false &&
+       s.isPlaying === state.isPlaying &&
+       s.activeModule === state.activeModule &&
+       s.controls === state.controls &&
+```
+
+The six comparisons are still there, but `false && …` is never true, so the `return` at L243 never runs.
+
+**Step 3: predict before you run.** The test makes a fresh paused store at throttle 0, subscribes a counter, takes `before = store.getUiSnapshot()`, and runs 120 steps with no discrete change. Write down:
+
+- (a) Is `store.getUiSnapshot()` still `before` after the 120 steps? If not, would its *contents* differ?
+- (b) How many times has the subscriber been called?
+- (c) Later the test calls `setThrottle(0.5)` twice. Does the second, identical call notify the subscriber with the sabotage in place?
+
+**Step 4: run the same command again.** It now fails. Read the assertion and its line before you open the answers.
+
+**User-visible symptom.** Nothing on screen looks wrong, because every snapshot has the right values. The damage is render work. In one headless-Chromium run, counting from just after `play()` for one second of play (60 rendered frames, 58 simulation steps), the store notified its subscribers 44 times with the sabotage: once per frame that ran a step, plus the final `pause()`. Without the sabotage the count was 1, from that `pause()` alone. Exact counts depend on frame timing. On each notification React reads `getSnapshot()` again, compares it with `Object.is`, and schedules a re-render of each component whose snapshot changed.
+
+**Diagnostic question.** The failure says the two snapshots *serialize to the same string*. If every value is equal, what exactly is different, and which line decides whether that difference happens?
+
+**Find the smallest observation.** Cut the test down to one step and print what it compares. Create `src/physics/__tests__/lab04-diagnose.test.ts`:
+
+```ts
+import { it } from 'vitest';
+import { createSimulationStore } from '../simulationStore';
+
+it('lab 04 diagnose', () => {
+  const store = createSimulationStore(); // paused, throttle 0, cars at rest
+  let notifications = 0;
+  store.subscribe(() => { notifications += 1; });
+  const before = store.getUiSnapshot();
+  store.step(); // one simulation step, no discrete change
+  const after = store.getUiSnapshot();
+  console.log(
+    `same=${after === before}`,
+    `equalJson=${JSON.stringify(after) === JSON.stringify(before)}`,
+    `notifications=${notifications}`,
+  );
+});
+```
+
+```sh
+npx vitest run src/physics/__tests__/lab04-diagnose.test.ts --silent=false
+```
+
+Run it with the sabotage, then without it.
+
+**Step 5: restore and rerun.**
+
+```sh
+git checkout -- src/physics/simulationStore.ts
+npx vitest run src/physics/__tests__/physics.test.ts -t "only emits a new UI snapshot on discrete changes"
+```
+
+The test passes again: `Tests  1 passed | 31 skipped (32)`. Delete `lab04-diagnose.test.ts` when you are done.
+
+<details>
+<summary>Answers</summary>
+
+**The failure:**
+
+```text
+ FAIL  src/physics/__tests__/physics.test.ts > simulation store > only emits a new UI snapshot on discrete changes
+AssertionError: expected { isPlaying: false, …(3) } to be { isPlaying: false, …(3) } // Object.is equality
+
+If it should pass with deep equality, replace "toBe" with "toStrictEqual"
+
+Expected: { isPlaying: false, …(3) }
+Received: serializes to the same string
+
+
+Compared values have no visual difference.
+
+ ❯ src/physics/__tests__/physics.test.ts:258:35
+```
+
+The first assertion, `expect(store.getUiSnapshot()).toBe(before)` at L258, fails, so the test stops there. The filtered run ends with `Tests  1 failed | 31 skipped (32)`. With no scratch test files present, the full suite (`npx vitest run`) shows `Tests  1 failed | 73 passed (74)`: no other test notices the bug.
+
+**(a) A different object with the same contents.** `toBe` compares with `Object.is`, which is what `useSyncExternalStore` uses. The values match, but the object does not.
+
+**(b) 120: one per step.** `step()` calls `syncSnapshot` once ([L361](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L361)). With the early return gone, every call reaches [L245–246](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L245-L246): it builds a new frozen snapshot and calls every listener. The test never reaches its `notifications` assertion at L259, because L258 fails first; a probe shows the count is 120.
+
+**(c) No.** The second `setThrottle(0.5)` is equal to the current controls, so `setControls` returns at [L298](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L298) before it ever calls `syncSnapshot`. That guard is separate from the one you broke.
+
+**The smallest observation.** One step is enough:
+
+```text
+with the sabotage:  same=false equalJson=true notifications=1
+without it:         same=true equalJson=true notifications=0
+```
+
+A single step, which changes no discrete field, still produces a new object with equal contents and one notification. So the object is being rebuilt when nothing discrete changed. Only one condition decides between keeping and rebuilding: the `if` at L235–243, whose `return` at L243 keeps the old object. Every step reaching L245 points straight to it.
+
+**The answer to the diagnostic question.** What differs is identity, not value. The early return at L243 is what keeps the identity, and `false && …` removed it.
+
+**Do not take the hint in the failure message.** Vitest suggests replacing `toBe` with `toStrictEqual`. That would make the test pass with the bug still in place, because the snapshots *are* deeply equal. Identity is the whole contract here: `useSyncExternalStore` compares with `Object.is`, never deeply.
+
+</details>
