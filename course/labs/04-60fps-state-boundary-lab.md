@@ -238,3 +238,106 @@ A single step, which changes no discrete field, still produces a new object with
 **Do not take the hint in the failure message.** Vitest suggests replacing `toBe` with `toStrictEqual`. That would make the test pass with the bug still in place, because the snapshots *are* deeply equal. Identity is the whole contract here: `useSyncExternalStore` compares with `Object.is`, never deeply.
 
 </details>
+
+## Exercise 3: Test-first edit, the step cap and backlog trim
+
+No test covers the Fixed-Timestep Loop's cap: `MAX_STEPS_PER_ADVANCE` appears nowhere under `src/physics/__tests__/`. Delete the trim at L376, or the cap at L370, and all 74 existing tests still pass. In this exercise you write the two tests that close that gap.
+
+Exercise 1 (c) already showed what the code does: a 250 ms frame at 4× runs 8 steps and leaves exactly one `FIXED_DT` banked. So there is nothing to discover here. The skill is turning that behaviour into assertions that fail when the behaviour breaks.
+
+**Red before green, on purpose.** The behaviour already exists, so a new test would pass at once: this is a characterization test, not TDD in the strict sense. The red comes from breaking the code, not from missing behaviour. A test that passes the first time it runs proves nothing about whether it can fail. So you break the code first, watch your test go red, then restore the code and watch it go green.
+
+**Acceptance criteria:**
+
+- A new file `src/physics/__tests__/stepCap.test.ts` with two tests, 10–25 lines in all, using only the store's public API and no scheduler.
+- A playing store at `timeScale: 4` that receives `advance(0.25)` runs exactly `MAX_STEPS_PER_ADVANCE` steps.
+- After that call, at most one `FIXED_DT` is banked, so an immediate `advance(0)` runs at most 1 step.
+- Each test fails when its own line is broken (the first for L376, the second for L370), and both pass on the original code.
+
+**The first test** is named `advance step cap > leaves at most one FIXED_DT banked after a capped frame`: `describe('advance step cap')`, then `it('leaves at most one FIXED_DT banked after a capped frame')`.
+
+**Step 1: break the trim.** Delete L376 of [`advance`, L364–380](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/simulationStore.ts#L364-L380):
+
+```diff
+--- a/src/physics/simulationStore.ts
++++ b/src/physics/simulationStore.ts
+@@ -373,7 +373,6 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
+         steps += 1;
+         emitStep();
+       }
+-      if (steps === MAX_STEPS_PER_ADVANCE) accumulatorS = Math.min(accumulatorS, FIXED_DT);
+       // UI snapshot stays batched: at most one React notification per advance().
+       if (steps > 0) syncSnapshot();
+       return steps;
+```
+
+Run `npx vitest run` and confirm the existing suite stays green: `Tests  74 passed (74)`. That is the gap.
+
+**Step 2: write the first test and see it fail.** Create `stepCap.test.ts` with only the first test. Make the store with `createSimulationStore({ initialControls: { timeScale: 4 } })` and call `play()`. With no scheduler, `play()` does not request a frame, so you call `advance` by hand. Then:
+
+```sh
+npx vitest run src/physics/__tests__/stepCap.test.ts
+```
+
+Before you run it, predict what `advance(0)` returns with the trim gone.
+
+**Step 3: restore the trim and see it pass.** Run `git checkout -- src/physics/simulationStore.ts` and run the same command again.
+
+**Step 4: the second test.** Add `runs exactly MAX_STEPS_PER_ADVANCE steps for a 250 ms frame at 4x`. It passes on the original code and also with L376 deleted, because the trim and the cap are separate lines. To see it fail, break the cap instead: on L370, change `while (state.isPlaying && accumulatorS >= FIXED_DT && steps < MAX_STEPS_PER_ADVANCE)` to `while (state.isPlaying && accumulatorS >= FIXED_DT)`. Run it, then restore with `git checkout -- src/physics/simulationStore.ts`.
+
+**Clean up:** delete `stepCap.test.ts` (see the rule at the top).
+
+<details>
+<summary>Answers</summary>
+
+**A solution, 21 lines:**
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { createSimulationStore, MAX_STEPS_PER_ADVANCE } from '../simulationStore';
+
+function playingAt4x() {
+  const store = createSimulationStore({ initialControls: { timeScale: 4 } });
+  store.play(); // no scheduler: the test drives advance() by hand
+  return store;
+}
+
+describe('advance step cap', () => {
+  it('leaves at most one FIXED_DT banked after a capped frame', () => {
+    const store = playingAt4x();
+    store.advance(0.25);
+    expect(store.advance(0)).toBeLessThanOrEqual(1);
+  });
+
+  it('runs exactly MAX_STEPS_PER_ADVANCE steps for a 250 ms frame at 4x', () => {
+    const store = playingAt4x();
+    expect(store.advance(0.25)).toBe(MAX_STEPS_PER_ADVANCE);
+  });
+});
+```
+
+**Step 2, red (L376 deleted):**
+
+```text
+ FAIL  src/physics/__tests__/stepCap.test.ts > advance step cap > leaves at most one FIXED_DT banked after a capped frame
+AssertionError: expected 8 to be less than or equal to 1
+ ❯ src/physics/__tests__/stepCap.test.ts:14:30
+      Tests  1 failed | 1 passed (2)
+```
+
+With both tests in the file, the second one passes here. With only the first, the count reads `1 failed (1)`.
+
+`advance(0)` returns **8**, not 1. `advance(0.25)` banks 0.25 s, clamped to ≈ 0.1333 s (L366) and scaled by 4 (L367): ≈ 0.5333 s, which is 32 steps' worth. The cap runs 8 of them, leaving ≈ 0.4 s, and with no trim all of it stays banked. The next call adds nothing but still finds 24 steps' worth waiting, so the cap runs 8 more. The backlog drains over the next frames instead of being dropped: the "catch-up" the trim exists to prevent.
+
+**Step 3, green (restored):** `Tests  2 passed (2)`. Exercise 1's probe gave `advance(0)` = 1 here, because the trim leaves exactly `FIXED_DT`. The test asserts `≤ 1` because that is the contract; "exactly 1" depends on the bank being at least `FIXED_DT` when the cap hit. At `timeScale: 1`, the same 250 ms frame leaves almost nothing banked, and `advance(0)` runs 0.
+
+**Step 4, the cap removed (L370):**
+
+```text
+AssertionError: expected 32 to be 8 // Object.is equality
+      Tests  1 failed | 1 passed (2)
+```
+
+Without the cap, one call runs all 32 steps' worth. The trim test passes in this case: `steps === MAX_STEPS_PER_ADVANCE` is never true at 32, but the loop already drained the bank to below one step. Each test guards one line, which is why you need both. The existing 74 tests stay green with either line broken.
+
+</details>
