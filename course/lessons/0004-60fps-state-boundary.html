@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 04 · The 60fps State Boundary</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/04-60fps-state-boundary.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 04 · Lesson 0004</p>
+        <h1>The 60fps State Boundary</h1>
+        <p>
+          A rendered frame and a simulation step are not the same thing. Each frame hands <code>advance()</code> some real time; it banks
+          that time and runs only whole <code>FIXED_DT</code> steps, at most eight per call. Drive <code>advance()</code> one frame at a time
+          and watch the bank carry from one frame to the next.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel tracer" aria-labelledby="advance-title">
+          <h2 id="advance-title">1. Drive <code>advance()</code> one frame at a time</h2>
+          <p>
+            Set the next frame with the sliders, predict what it will do, then press <strong>Advance one frame</strong>. Whatever is left in the
+            bank carries into the next frame. <strong>Reset</strong> empties the bank and the history; the sliders keep their values.
+          </p>
+
+          <label for="frame-ms">Frame delta (real time since the last frame)</label>
+          <input id="frame-ms" type="range" min="0" max="1000" step="1" value="16">
+          <p class="muted">Frame delta: <output for="frame-ms">16 ms</output></p>
+          <label for="time-scale">Time scale</label>
+          <input id="time-scale" type="range" min="0.05" max="4" step="0.05" value="1">
+          <p class="muted">Time scale: <output for="time-scale">×1</output></p>
+
+          <p id="prediction"></p>
+          <div class="choices">
+            <button type="button" id="advance-btn">Advance one frame</button>
+            <button type="button" id="reset-btn">Reset</button>
+          </div>
+          <p id="frame-status" aria-live="polite"></p>
+
+          <p class="muted"><code>advance()</code>, <code>src/physics/simulationStore.ts</code> L364–380 at <code>d8e397b</code>. After each frame, the lines that ran are highlighted.</p>
+          <pre><code><span class="line" data-line="364">364  advance(realElapsedS) {</span><span class="line" data-line="365">365    if (!state.isPlaying) return 0;</span><span class="line" data-line="366">366    const elapsed = clamp(finiteOr(realElapsedS, 0), 0, MAX_STEPS_PER_ADVANCE * FIXED_DT);</span><span class="line" data-line="367">367    accumulatorS += elapsed * state.controls.timeScale;</span><span class="line" data-line="368">368    let steps = 0;</span><span class="line" data-line="369">369    // Step listeners see every fixed step; they may pause mid-batch.</span><span class="line" data-line="370">370    while (state.isPlaying &amp;&amp; accumulatorS &gt;= FIXED_DT &amp;&amp; steps &lt; MAX_STEPS_PER_ADVANCE) {</span><span class="line" data-line="371">371      stepOnce(FIXED_DT);</span><span class="line" data-line="372">372      accumulatorS -= FIXED_DT;</span><span class="line" data-line="373">373      steps += 1;</span><span class="line" data-line="374">374      emitStep();</span><span class="line" data-line="375">375    }</span><span class="line" data-line="376">376    if (steps === MAX_STEPS_PER_ADVANCE) accumulatorS = Math.min(accumulatorS, FIXED_DT);</span><span class="line" data-line="377">377    // UI snapshot stays batched: at most one React notification per advance().</span><span class="line" data-line="378">378    if (steps &gt; 0) syncSnapshot();</span><span class="line" data-line="379">379    return steps;</span><span class="line" data-line="380">380  },</span></code></pre>
+
+          <table>
+            <caption class="visually-hidden">Values from the last frame, in the order advance() computes them</caption>
+            <thead>
+              <tr><th scope="col">Line</th><th scope="col">Value</th><th scope="col">Last frame</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>input</td><th scope="row">Raw frame time, <code>realElapsedS</code></th><td id="v-raw">–</td></tr>
+              <tr><td>L366</td><th scope="row">Clamped <code>elapsed</code> (at most 8 × <code>FIXED_DT</code>)</th><td id="v-clamped">–</td></tr>
+              <tr><td>L367</td><th scope="row">Scaled time added, <code>elapsed × timeScale</code></th><td id="v-added">–</td></tr>
+              <tr><td>L367</td><th scope="row">Bank before the loop</th><td id="v-bank-in">–</td></tr>
+              <tr><td>L370–375</td><th scope="row">Steps run</th><td id="v-steps">–</td></tr>
+              <tr><td>L375</td><th scope="row">Bank after the loop, before trimming</th><td id="v-bank-loop">–</td></tr>
+              <tr><td>L376</td><th scope="row">Trim applied?</th><td id="v-trim">–</td></tr>
+              <tr><td>L376</td><th scope="row">Bank after trimming, carried to the next frame</th><td id="v-bank-out">–</td></tr>
+              <tr><td>L378</td><th scope="row"><code>syncSnapshot()</code></th><td id="v-sync">–</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Frames so far</h3>
+          <ol id="history"></ol>
+          <p class="muted">
+            <code>FIXED_DT</code> is 1/60 s ≈ 16.667 ms. The widget keeps full precision and rounds only what it displays: times to 0.001 ms,
+            bank sizes to 0.001 steps' worth. It marks a bank as "exactly <code>FIXED_DT</code>" only when the stored number equals the constant.
+          </p>
+          <p class="muted">
+            Hand port of <code>advance</code> (<code>src/physics/simulationStore.ts</code> L364–380), with the constants from L45–52 and
+            <code>clamp</code>/<code>finiteOr</code> from <code>src/physics/math.ts</code> L11–14 and L52–54, at commit <code>d8e397b</code>.
+            It models a store that is playing, so the L365 guard never returns early, and it skips the work inside each step (<code>stepOnce</code>,
+            <code>emitStep</code>). Check the port against the real function: press Reset, then replay the lab's Exercise 1 timeline here (0, 16, 16, 250 and 16 ms). The steps per frame should match what the real <code>advance()</code> printed there: 0, 0, 1, 8, 1 at ×1 and 0, 3, 4, 8, 4 at ×4.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="zero-title">
+          <h2 id="zero-title">2. A frame with no new time can still run a step</h2>
+          <p>
+            From an empty bank, set 250 ms at ×4 and press Advance: 8 steps run and exactly one <code>FIXED_DT</code> stays banked. Now set the
+            frame delta to 0 ms and press Advance twice. The first press runs 1 step, the second runs 0.
+          </p>
+          <p>
+            The loop on L370 does not look at the frame's time directly. It looks at <code>accumulatorS</code>, the bank, which holds this frame's scaled time plus whatever earlier frames left. A 0 ms frame adds nothing on
+            L367, but the bank still holds the <code>FIXED_DT</code> that the trim on L376 kept from the 250 ms frame, and
+            <code>FIXED_DT &gt;= FIXED_DT</code> is true. So one step runs and subtracts exactly <code>FIXED_DT</code>, leaving 0. The second
+            0 ms frame finds an empty bank and runs nothing, so L378 skips <code>syncSnapshot()</code> too.
+          </p>
+          <p>
+            In the browser, the first frame after <code>play()</code> always arrives with 0 s elapsed (L313). That frame never runs a step,
+            because <code>play()</code> empties the bank first (L331). A 0-time frame runs a step only when earlier frames left time
+            in the bank.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="try-title">
+          <h2 id="try-title">3. Things to try</h2>
+          <ul>
+            <li>After Reset, at ×1, press Advance three times at 16 ms. The first frame runs no step, because 16 ms is less than one <code>FIXED_DT</code>.</li>
+            <li>At ×1, try 250 ms. The clamp on L366 cuts it to about 133.3 ms, so the rest of the real time is never simulated. Is the trim on L376 needed this time?</li>
+            <li>At ×0.05, how many 16 ms frames does it take before the first step runs?</li>
+          </ul>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-03">← Previous: Slice 03 · Seam-First Unit Testing</a>
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-05">Next: Slice 05 · Rendering Primitives →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 04 widget. Hand port of src/physics/simulationStore.ts L364-380 (advance) @ d8e397b,
+      // with constants from L45-52 and clamp/finiteOr from src/physics/math.ts L11-14, L52-54.
+      // The TypeScript is the source of truth.
+      (function () {
+        'use strict';
+        var FIXED_DT = 1 / 60; // simulationStore.ts L46
+        var MAX_STEPS_PER_ADVANCE = 8; // L50
+
+        function clamp(value, min, max) { // math.ts L11-14
+          if (!Number.isFinite(value)) return min;
+          return value < min ? min : value > max ? max : value;
+        }
+        function finiteOr(value, fallback) { return Number.isFinite(value) ? value : fallback; } // math.ts L52-54
+
+        // The bank. Like the store's accumulatorS, it persists between frames; Reset sets it to 0 (play() does the same, L331).
+        var accumulatorS = 0;
+        var frames = 0;
+
+        // simulationStore.ts L364-380, for a store that is playing. Returns every intermediate value at full precision.
+        function advance(realElapsedS, timeScale) {
+          var t = { raw: realElapsedS, bankStart: accumulatorS };
+          var elapsed = clamp(finiteOr(realElapsedS, 0), 0, MAX_STEPS_PER_ADVANCE * FIXED_DT); // L366
+          t.elapsed = elapsed;
+          t.added = elapsed * timeScale;
+          accumulatorS += t.added; // L367
+          t.bankIn = accumulatorS;
+          var steps = 0; // L368
+          while (accumulatorS >= FIXED_DT && steps < MAX_STEPS_PER_ADVANCE) { // L370 (isPlaying is always true here)
+            accumulatorS -= FIXED_DT; // L372
+            steps += 1; // L373
+          }
+          t.steps = steps;
+          t.bankLoop = accumulatorS;
+          t.trimmed = steps === MAX_STEPS_PER_ADVANCE;
+          if (t.trimmed) accumulatorS = Math.min(accumulatorS, FIXED_DT); // L376
+          t.bankOut = accumulatorS;
+          t.synced = steps > 0; // L378
+          return t;
+        }
+
+        function ms(s) { return (s * 1000).toFixed(3) + ' ms'; }
+        function worth(s) { return (s / FIXED_DT).toFixed(3) + ' steps’ worth'; }
+        function bank(s) {
+          if (s === FIXED_DT) return ms(s) + ' (exactly 1 FIXED_DT)';
+          if (s === 0) return '0 ms (empty)';
+          return ms(s) + ' (' + worth(s) + ')';
+        }
+        function scaleText(v) { return '×' + Number(v.toFixed(2)); }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var frameEl = document.getElementById('frame-ms');
+          var scaleEl = document.getElementById('time-scale');
+          var predictionEl = document.getElementById('prediction');
+          var statusEl = document.getElementById('frame-status');
+          var historyEl = document.getElementById('history');
+          var lines = Array.prototype.slice.call(document.querySelectorAll('.tracer pre .line'));
+          function set(id, text) { document.getElementById(id).textContent = text; }
+
+          function renderPrediction() {
+            predictionEl.textContent = 'Next frame: ' + Number(frameEl.value) + ' ms at ' + scaleText(Number(scaleEl.value)) +
+              '. Bank carried in: ' + bank(accumulatorS) + '. How many steps will it run, and what will be left in the bank?';
+          }
+
+          function highlight(t) {
+            var ran = { 364: true, 365: true, 366: true, 367: true, 368: true, 370: true, 376: true, 378: true, 379: true };
+            if (t.steps > 0) { ran[371] = true; ran[372] = true; ran[373] = true; ran[374] = true; }
+            lines.forEach(function (el) {
+              el.classList.toggle('current', Boolean(ran[el.getAttribute('data-line')]));
+            });
+          }
+
+          document.getElementById('advance-btn').addEventListener('click', function () {
+            var frameMs = Number(frameEl.value);
+            var timeScale = Number(scaleEl.value);
+            var t = advance(frameMs / 1000, timeScale);
+            frames += 1;
+            set('v-raw', ms(t.raw));
+            set('v-clamped', ms(t.elapsed) + (t.elapsed !== t.raw ? ' (clamped)' : ''));
+            set('v-added', ms(t.added) + ' at ' + scaleText(timeScale));
+            set('v-bank-in', bank(t.bankIn));
+            set('v-steps', String(t.steps) + (t.steps === MAX_STEPS_PER_ADVANCE ? ' (the cap)' : ''));
+            set('v-bank-loop', bank(t.bankLoop));
+            set('v-trim', t.trimmed ? (t.bankLoop > FIXED_DT ? 'yes: cut to FIXED_DT' : 'yes, but nothing to cut') : 'no: the cap was not reached');
+            set('v-bank-out', bank(t.bankOut));
+            set('v-sync', t.synced ? 'called' : 'skipped (no step ran)');
+            highlight(t);
+            var summary = 'Frame ' + frames + ': ' + frameMs + ' ms at ' + scaleText(timeScale) + ' ran ' + t.steps +
+              (t.steps === 1 ? ' step' : ' steps') + '; bank left: ' + bank(t.bankOut) + '.';
+            statusEl.textContent = summary;
+            var li = document.createElement('li');
+            li.textContent = summary;
+            historyEl.appendChild(li);
+            renderPrediction();
+          });
+
+          document.getElementById('reset-btn').addEventListener('click', function () {
+            accumulatorS = 0;
+            frames = 0;
+            historyEl.textContent = '';
+            ['v-raw', 'v-clamped', 'v-added', 'v-bank-in', 'v-steps', 'v-bank-loop', 'v-trim', 'v-bank-out', 'v-sync'].forEach(function (id) { set(id, '–'); });
+            lines.forEach(function (el) { el.classList.remove('current'); });
+            statusEl.textContent = 'Reset: the bank is empty.';
+            renderPrediction();
+          });
+
+          window.CourseKit.bindRange(frameEl, { format: function (v) { return v + ' ms'; }, onInput: renderPrediction });
+          window.CourseKit.bindRange(scaleEl, { format: function (v) { return scaleText(v); }, onInput: renderPrediction });
+        });
+      })();
+    </script>
+  </body>
+</html>
