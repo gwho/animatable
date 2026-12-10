@@ -53,4 +53,4 @@ Tabs and the overview, rAF gating with `useModuleActive`, and scenario runners w
 
 Three CI Gates, `npm ci`, least-privilege workflows and the Pages deploy.
 
-Coming soon · Issue #17
+[Tutorial](tutorials/07-ci-cd-review-gates.md) · [Lesson](lessons/0007-ci-cd-review-gates.html) · [Lab](labs/07-ci-cd-review-gates-lab.md) · Issue #17
