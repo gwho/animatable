@@ -8,7 +8,7 @@ The workbench draws with two primitives. **SVG** holds a few shapes that keep th
 
 **Prerequisites:** [Slice 04](../index.html#slice-04) (the live tier, read inside a `requestAnimationFrame` callback).
 
-**Related:** ADR [0002](../../docs/adr/0002-fixed-timestep-dual-tier-store.md) (why live values bypass React). Glossary: [Dual-Tier State Access](../../GLOSSARY.md#dual-tier-state-access).
+**Related:** ADR [0002](../../docs/adr/0002-fixed-timestep-dual-tier-store.md) (why live values bypass React). Glossary: [Dual-Tier State Access](../../GLOSSARY.md#dual-tier-state-access), [Mesh Phase Offset](../../GLOSSARY.md#mesh-phase-offset), [HiDPI Backing Store](../../GLOSSARY.md#hidpi-backing-store).
 
 ## Learning objectives
 
@@ -145,7 +145,7 @@ Predict before reading on. The motor canvas is 560 CSS pixels wide on a display 
    - `setTransform` replaces the matrix; `ctx.scale(dpr, dpr)` multiplies it. Calling `setTransform(2, …)` twice leaves a scale of 2. Calling `scale(2, 2)` twice without a resize in between leaves 4, and a third call 8.
 5. **Redraw the last frame** ([L280](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L280)), because a resize also clears the bitmap.
 
-Without the fit, the backing store would stay at 560 × 560. The browser would stretch each canvas pixel over 2 × 2 device pixels, The 1.5 px arc would be rasterised 1.5 pixels wide at the lower resolution, then upscaled: still about 3 device pixels wide, but soft at the edges, and so would every label.
+Without the fit, the backing store would stay at 560 × 560. The browser would stretch each canvas pixel over 2 × 2 device pixels. The 1.5 px arc would be rasterised 1.5 pixels wide at the lower resolution, then upscaled: still about 3 device pixels wide, but soft at the edges, and so would every label.
 
 ### When the fit runs, and when it stops
 
