@@ -41,7 +41,7 @@ The Fixed-Timestep Loop, Dual-Tier State Access and a stable `useSyncExternalSto
 
 Exact gear meshing, imperative updates by ref, and canvas backing stores scaled by `devicePixelRatio`.
 
-Coming soon · Issue #15
+[Tutorial](tutorials/05-svg-gears-hidpi-canvas.md) · [Lesson](lessons/0005-svg-gears-hidpi-canvas.html) · [Lab](labs/05-svg-gears-hidpi-canvas-lab.md) · Issue #15
 
 ## Slice 06: React Composition, Lifecycle Cleanup & Scenario Presets
 
