@@ -75,3 +75,40 @@ React re-renders the cutaway only for discrete changes, such as a new UI snapsho
 - **Phase.** For three contact angles, every forward pair and both EV stages, and five driver angles, the test finds where the contact point falls within one tooth pitch of each gear, with 0 at a tooth centre ([L34–45](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/drivetrain/__tests__/gearGeometry.test.ts#L34-L45)). The two positions must add up to half a pitch: one gear's tooth centre always meets the middle of the other's gap. This is the test that needs the offset.
 
 For first gear at the pose in §0, the driver's position is 0 (its tooth 0 is on the contact point) and the driven gear's is `frac((π − (π − π/38)) / (2π/38)) = frac(0.5) = 0.5`, the middle of a gap. They sum to one half, as the test requires.
+
+## 4. Chaining meshes: the reverse idler
+
+Module 4's gearbox has four gears, all from one pure model ([`reverseModel.ts` L5–17](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L5-L17)). A 16-tooth input gear turns clockwise. The output shaft carries a 24-tooth forward ring and a 12-tooth reverse ring. A 20-tooth idler slides in to reverse ([L23–36](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L23-L36)).
+
+**The forward ring is always in mesh.** Its centre is straight to the right of the input gear, at the pair's pitch distance, so its contact angle is 0. Every step derives its angle from the input angle, whether or not the dog collar locks it to the shaft ([L179–180](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L179-L180)):
+
+```ts
+s.forwardRingAngle = meshedAngle(s.inputAngle, TEETH.input, TEETH.forward, 0);
+```
+
+This is the same call as the Module 2 cutaway's, with a different pair.
+
+**Reverse chains two meshes.** The idler sits below and between the two shafts, so its contacts are not on a horizontal line. Measured clockwise from +x (y points down), the input-to-idler contact is at about 49.46° and the idler-to-reverse-ring contact at about −58.75° ([L51–52](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L51-L52)). While engaged, the idler's angle is derived from the input's, and the reverse ring's from the idler's, each with its own contact angle ([L219–222](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L219-L222), [L233–236](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L233-L236)). Each mesh flips the direction: input clockwise, idler counter-clockwise, reverse ring clockwise.
+
+**The drop-in needs a phase snap.** Before it slides in, the idler has an angle of its own, and the output shaft has coasted to a stop at some angle. Neither need be a meshing angle. `meshedAngle` gives one valid angle, but adding any whole number of tooth pitches, `2π/N`, gives another: the gear looks the same, and the test's phase sum changes by a whole number, so its fractional part stays at one half. At the moment of engagement the model picks the valid angle nearest each gear's current angle and stores the difference as a fixed offset ([L209–214](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L209-L214)):
+
+```ts
+const idlerMesh = meshedAngle(s.inputAngle, TEETH.input, TEETH.idler, CONTACT_IN_IDLER);
+s.idlerPhaseOffset = alignToNearest(idlerMesh, s.idlerAngle, (2 * Math.PI) / TEETH.idler) - idlerMesh;
+```
+
+`alignToNearest` shifts its target by whole periods to land as close as possible to the current angle ([L166–169](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L166-L169)), so neither gear jumps by more than half a tooth. The reverse ring is snapped the same way, against the already-aligned idler ([L213–215](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L213-L215)). From then on, the stored offsets are added on every step (L221 and L235). The SVG draws these model angles as they are, with the same `rotate(…)` writes by ref as Module 2 ([`IdlerGearTrain.tsx` L80–85](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/IdlerGearTrain.tsx#L80-L85)).
+
+Here is that moment in the default model, with R selected from the start and 60 steps per second:
+
+| | Idler (20 teeth, pitch 18°) | Reverse ring (12 teeth, pitch 30°) |
+| --- | --- | --- |
+| Angle just before engagement | 0.000° (it never turned) | 120.799° (coasted to a stop) |
+| `meshedAngle` result | −39.975° | 14.954° |
+| Stored offset | +36° (2 pitches) | +120° (4 pitches) |
+| Angle drawn after engagement | −3.975° | 134.954° |
+| Visible snap | 3.975°, under half a pitch (9°) | 14.155°, under half a pitch (15°) |
+
+The fork reaches neutral after 0.4 s. The interlock holds it there until the output shaft stops ([L187–191](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L187-L191)), which takes until about 1.683 s, and the idler engages on step 125, at about 2.083 s.
+
+The model's test steps through reverse and checks both contacts with the same half-pitch phase sum as §3, at 20 sample times ([`reverseModel.test.ts` L95–109](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/__tests__/reverseModel.test.ts#L95-L109)). The snap cannot hide a wrong formula: it moves a gear by whole pitches only. Without the `π/N₂` term every mesh is off by half a pitch, and this test fails along with the three phase cases in §3.
