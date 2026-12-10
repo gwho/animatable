@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 06 · React Composition, Lifecycle &amp; Scenarios</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+    <style>
+      /* Slice 06 widget layout only; shared styles live in ../assets/course.css. */
+      fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0.75rem 0; padding: 0.5rem 1rem 0.75rem; }
+      legend { font-weight: 600; padding: 0 0.25rem; }
+      fieldset label { display: inline-block; font-weight: 400; margin: 0.4rem 1.25rem 0 0; }
+      .check { font-weight: 400; }
+      .mock-viewport { height: 260px; overflow-y: auto; border: 2px solid var(--border-strong); border-radius: 8px; padding: 0 12px; margin-top: 1rem; background: var(--bg); }
+      .mock-module { min-height: 380px; margin: 12px 0 20px; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+      .mock-module h3 { margin-top: 0; }
+      .running { color: var(--ok); }
+      .paused { color: var(--muted); }
+      .frames { font: 600 1.5rem/1.2 var(--mono); color: #fff; }
+      table.state { border-collapse: collapse; margin-top: 1rem; width: 100%; }
+      table.state th, table.state td { text-align: left; border-bottom: 1px solid var(--border); padding: 0.25rem 0.75rem 0.25rem 0; font-size: 0.9rem; }
+      .log { font: 0.85rem/1.5 var(--mono); color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/06-composition-lifecycle-scenarios.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 06 · Lesson 0006</p>
+        <h1>React Composition, Lifecycle Cleanup &amp; Scenario Presets</h1>
+        <p>
+          A module you cannot see must not burn a frame callback. The workbench decides that in one pure function,
+          <code>isModuleAnimating(view, module, inViewport)</code>, fed by the tab you chose and, in the overview, by an
+          <code>IntersectionObserver</code>. Pick a view, scroll the mock app below, and watch which animation loops run.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel" aria-labelledby="sim-title">
+          <h2 id="sim-title">1. Lifecycle simulator</h2>
+          <p>
+            Each mock module runs a real <code>requestAnimationFrame</code> loop while it is animating, and its frame counter climbs.
+            When the loop is cancelled the counter stops. A fresh mount starts a new instance at 0 frames.
+          </p>
+
+          <fieldset>
+            <legend>View (the five tabs)</legend>
+            <label><input type="radio" name="view" value="drag-strip" checked> 1. Drag Strip</label>
+            <label><input type="radio" name="view" value="drivetrain"> 2. Drivetrain</label>
+            <label><input type="radio" name="view" value="magnetic-field"> 3. Magnetic Field</label>
+            <label><input type="radio" name="view" value="reverse"> 4. Reverse</label>
+            <label><input type="radio" name="view" value="overview"> All-in-One Overview</label>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="drawer"> Takeaways drawer open (mounted in every view; its loop runs only while it is open)</label>
+
+          <section id="viewport" class="mock-viewport" tabindex="0" aria-label="Mock app viewport. Scroll it in the overview."></section>
+          <p class="muted">The viewport's observer margin is <code>120px 0px</code>, as in the app, so a module starts animating 120 px before it scrolls in.</p>
+
+          <table class="state">
+            <caption class="visually-hidden">Lifecycle state of each mock module and the takeaways drawer</caption>
+            <thead>
+              <tr>
+                <th scope="col">Loop owner</th>
+                <th scope="col">Mounted</th>
+                <th scope="col"><code>inViewport</code></th>
+                <th scope="col">Animating</th>
+                <th scope="col">Frames this instance</th>
+              </tr>
+            </thead>
+            <tbody id="state-rows"></tbody>
+          </table>
+          <p id="loop-count"></p>
+          <p id="sim-status" aria-live="polite"></p>
+
+          <h3>Lifecycle events, newest first</h3>
+          <ol id="sim-log" class="log" reversed></ol>
+
+          <p class="muted">
+            Hand port of <code>isModuleAnimating</code> (<code>src/components/shared/moduleActivity.tsx</code> L12–15), the
+            <code>ModuleFrame</code> effect (L27–42) and the tab panel's two branches (<code>src/app/App.tsx</code> L130–150), at commit
+            <code>d8e397b</code>. The real Module 1 runs two loops behind one gate; the mock runs one per module. Check the port against
+            the real function with the lab's Exercise 1.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="timer-title">
+          <h2 id="timer-title">2. Scenario steps on a fake clock</h2>
+          <p>
+            The scenario runner records every delayed step in <code>pending</code>, and only <code>run</code> cancels them. This clock moves
+            only when you press <strong>Advance</strong>, like <code>vi.advanceTimersByTime</code> in the tests.
+          </p>
+          <div class="choices">
+            <button type="button" id="run-c">Run Scenario C</button>
+            <button type="button" id="run-d">Run Scenario D</button>
+            <button type="button" id="switch-tab">Click the Module 1 tab</button>
+            <button type="button" id="advance">Advance 500 ms</button>
+            <button type="button" id="timer-reset">Reset</button>
+          </div>
+          <p id="timer-status" aria-live="polite"></p>
+          <dl class="readout">
+            <div><dt>Fake clock</dt><dd id="t-clock">0 ms</dd></div>
+            <div><dt>View</dt><dd id="t-view">drag-strip</dd></div>
+            <div><dt>Selector</dt><dd id="t-gear">D</dd></div>
+            <div><dt>Motor target</dt><dd id="t-rpm">0 rpm</dd></div>
+            <div><dt>Field weakening</dt><dd id="t-fw">on</dd></div>
+          </dl>
+          <table class="state">
+            <caption class="visually-hidden">Timers the scenario runner has scheduled</caption>
+            <thead>
+              <tr><th scope="col">Step</th><th scope="col">Due at</th><th scope="col">Status</th></tr>
+            </thead>
+            <tbody id="timer-rows"></tbody>
+          </table>
+          <p class="muted">
+            Hand port of <code>createScenarioRunner</code>'s <code>later</code>/<code>cancel</code> (<code>src/app/scenarios.ts</code> L65–78) and
+            of Scenarios C (L110–125) and D (L126–132) at <code>d8e397b</code>, reduced to the fields shown. Try: run C, advance twice, then
+            run D before 4,200 ms. Then run D and click the Module 1 tab before 1,500 ms.
+          </p>
+        </section>
+
+        <section class="panel" data-quiz aria-labelledby="quiz-title">
+          <h2 id="quiz-title">3. Check yourself</h2>
+
+          <div class="question" data-answer="b">
+            <p>In the overview, Module 2's section starts 200 px below the bottom of the window. Is its loop running?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Yes: in the overview every module is mounted</button>
+              <button type="button" data-choice="b">No: 200 px is outside the 120 px observer margin</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Mounted is not the same as animating. In the overview, <code>isModuleAnimating</code> returns <code>inViewport</code>, and the observer counts a section only within 120 px of the window (<code>moduleActivity.tsx</code> L36–39).</p>
+          </div>
+
+          <div class="question" data-answer="b">
+            <p>Which value should a module pass as <code>active</code> to <code>useAnimationFrame</code>?</p>
+            <div class="choices">
+              <button type="button" data-choice="a"><code>ui.activeModule === 'drivetrain'</code></button>
+              <button type="button" data-choice="b"><code>useModuleActive()</code></button>
+              <button type="button" data-choice="c"><code>true</code>, and let unmounting stop it</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>In the overview <code>activeModule</code> is <code>'overview'</code>, so the first would pause every module. <code>true</code> would run all four overview loops off screen. <code>useModuleActive()</code> reads the answer of the module's own <code>ModuleFrame</code>.</p>
+          </div>
+
+          <div class="question" data-answer="a">
+            <p>Module 2 has four registered renderers. While it is animating, how many <code>requestAnimationFrame</code> callbacks does it run per frame?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">One, which calls every registered renderer</button>
+              <button type="button" data-choice="b">Four, one per renderer</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The renderers join a registry with <code>useFrameRenderer</code>; one loop reads the state and advances the display kinematics once, then calls them all (<code>DrivetrainSimulator.tsx</code> L72–85).</p>
+          </div>
+
+          <div class="question" data-answer="b">
+            <p>Scenario C is running, and its "field weakening on" step is due at 4,200 ms. At 1,000 ms you click Scenario D. What happens to C's step?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">It still fires at 4,200 ms</button>
+              <button type="button" data-choice="b">It is cancelled when D starts</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden><code>run</code> calls <code>cancel()</code> before anything else (<code>scenarios.ts</code> L78), and <code>cancel</code> clears every handle recorded by <code>later</code>. A tab click does not cancel anything.</p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-05">← Previous: Slice 05 · Rendering Primitives</a>
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-07">Next: Slice 07 · CI/CD Pipelines →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 06 widgets. Hand ports, at d8e397b, of:
+      //   src/components/shared/moduleActivity.tsx L12-15 (isModuleAnimating) and L27-42 (ModuleFrame's observer effect),
+      //   src/app/App.tsx L130-150 (overview mounts all four modules, single view mounts one),
+      //   src/app/scenarios.ts L65-78 (later / cancel / run) and L110-132 (Scenarios C and D, reduced).
+      // The TypeScript is the source of truth.
+      (function () {
+        'use strict';
+
+        var MODULES = [
+          { id: 'drag-strip', label: '1. Drag Strip & Torque Curves' },
+          { id: 'drivetrain', label: '2. Drivetrain Cutaway & Stall' },
+          { id: 'magnetic-field', label: '3. Magnetic Field & Field Weakening' },
+          { id: 'reverse', label: '4. Mechanical vs. Electronic Reverse' },
+        ];
+
+        function isModuleAnimating(view, module, inViewport) { // moduleActivity.tsx L12-15
+          if (view === 'overview') return inViewport;
+          return view === module;
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          // ---------- 1. Lifecycle simulator ----------
+          var viewportEl = document.getElementById('viewport');
+          var rowsEl = document.getElementById('state-rows');
+          var loopCountEl = document.getElementById('loop-count');
+          var statusEl = document.getElementById('sim-status');
+          var logEl = document.getElementById('sim-log');
+          var drawerEl = document.getElementById('drawer');
+
+          var view = 'drag-strip';
+          var instances = {}; // module id -> count of mounts so far
+          var mounted = {}; // module id -> { instance, inViewport, frames, handle, observer, el, framesEl, stateEl }
+          var drawer = { frames: 0, handle: 0 };
+
+          function log(text) {
+            var li = document.createElement('li');
+            li.textContent = text;
+            logEl.insertBefore(li, logEl.firstChild);
+            while (logEl.children.length > 14) logEl.removeChild(logEl.lastChild);
+            statusEl.textContent = text;
+          }
+
+          function startLoop(m) {
+            var loop = function () {
+              m.frames += 1;
+              m.framesEl.textContent = String(m.frames);
+              var cell = document.getElementById('frames-' + m.id);
+              if (cell) cell.textContent = String(m.frames);
+              m.handle = window.requestAnimationFrame(loop);
+            };
+            m.handle = window.requestAnimationFrame(loop);
+          }
+
+          // useAnimationFrame's effect, keyed on `active`: start when it turns true, cancel when it turns false or on unmount.
+          function syncModule(m) {
+            var animating = isModuleAnimating(view, m.id, m.inViewport);
+            if (animating && !m.handle) {
+              startLoop(m);
+              log(m.label + ' #' + m.instance + ': loop started');
+            } else if (!animating && m.handle) {
+              window.cancelAnimationFrame(m.handle);
+              m.handle = 0;
+              log(m.label + ' #' + m.instance + ': loop cancelled');
+            }
+            m.stateEl.textContent = animating ? 'Loop running' : 'Loop paused';
+            m.stateEl.className = animating ? 'running' : 'paused';
+            renderTable();
+          }
+
+          function unmountAll() {
+            Object.keys(mounted).forEach(function (id) {
+              var m = mounted[id];
+              if (m.observer) m.observer.disconnect(); // ModuleFrame cleanup, L41
+              if (m.handle) window.cancelAnimationFrame(m.handle); // useAnimationFrame cleanup
+              log(m.label + ' #' + m.instance + ': unmounted' + (m.handle ? ', loop cancelled' : ''));
+            });
+            mounted = {};
+            viewportEl.textContent = '';
+          }
+
+          function mount(mod) {
+            instances[mod.id] = (instances[mod.id] || 0) + 1;
+            var el = document.createElement('section');
+            el.className = 'mock-module';
+            el.setAttribute('aria-label', mod.label);
+            var h = document.createElement('h3');
+            h.textContent = mod.label + ' · instance #' + instances[mod.id];
+            var stateP = document.createElement('p');
+            var framesP = document.createElement('p');
+            framesP.className = 'frames';
+            framesP.textContent = '0';
+            var hint = document.createElement('p');
+            hint.className = 'muted';
+            hint.textContent = 'frames drawn by this instance';
+            el.appendChild(h);
+            el.appendChild(stateP);
+            el.appendChild(framesP);
+            el.appendChild(hint);
+            viewportEl.appendChild(el);
+            var m = { id: mod.id, label: mod.label, instance: instances[mod.id], inViewport: false, frames: 0, handle: 0, observer: null, el: el, framesEl: framesP, stateEl: stateP };
+            mounted[mod.id] = m;
+            log(mod.label + ' #' + m.instance + ': mounted, inViewport = false');
+            return m;
+          }
+
+          // ModuleFrame's effect (L29-42): only the overview observes.
+          function observe(m) {
+            if (view !== 'overview') return;
+            if (typeof IntersectionObserver === 'undefined') { m.inViewport = true; syncModule(m); return; } // L32-35
+            m.observer = new IntersectionObserver(function (entries) {
+              var visible = Boolean(entries[0] && entries[0].isIntersecting);
+              if (visible === m.inViewport) return;
+              m.inViewport = visible;
+              log(m.label + ' #' + m.instance + ': observer reports inViewport = ' + visible);
+              syncModule(m);
+            }, { root: viewportEl, rootMargin: '120px 0px' }); // L36-39 (the app observes the window; here, the mock viewport)
+            m.observer.observe(m.el);
+          }
+
+          // App.tsx L130-150: a change of view swaps the whole branch, so every module on screen remounts.
+          function setView(next) {
+            if (next === view) return;
+            log('View changed: ' + view + ' → ' + next);
+            unmountAll();
+            view = next;
+            var list = view === 'overview' ? MODULES : MODULES.filter(function (m) { return m.id === view; });
+            var made = list.map(mount);
+            viewportEl.scrollTop = 0;
+            made.forEach(function (m) { syncModule(m); observe(m); });
+            renderTable();
+          }
+
+          function cell(text, id) {
+            var td = document.createElement('td');
+            td.textContent = text;
+            if (id) td.id = id;
+            return td;
+          }
+
+          function renderTable() {
+            rowsEl.textContent = '';
+            var running = 0;
+            MODULES.forEach(function (mod) {
+              var m = mounted[mod.id];
+              var tr = document.createElement('tr');
+              var th = document.createElement('th');
+              th.scope = 'row';
+              th.textContent = mod.label;
+              tr.appendChild(th);
+              if (!m) {
+                tr.appendChild(cell('no'));
+                tr.appendChild(cell('–'));
+                tr.appendChild(cell('no'));
+                tr.appendChild(cell('–'));
+              } else {
+                var animating = isModuleAnimating(view, m.id, m.inViewport);
+                if (animating) running += 1;
+                tr.appendChild(cell('yes, instance #' + m.instance));
+                tr.appendChild(cell(String(m.inViewport) + (view === 'overview' ? '' : ' (not observed)')));
+                tr.appendChild(cell(animating ? 'yes' : 'no'));
+                tr.appendChild(cell(String(m.frames), 'frames-' + m.id));
+              }
+              rowsEl.appendChild(tr);
+            });
+            var dr = document.createElement('tr');
+            var dth = document.createElement('th');
+            dth.scope = 'row';
+            dth.textContent = 'Takeaways drawer';
+            dr.appendChild(dth);
+            dr.appendChild(cell('yes, always'));
+            dr.appendChild(cell('–'));
+            dr.appendChild(cell(drawerEl.checked ? 'yes (open)' : 'no (closed)'));
+            dr.appendChild(cell(String(drawer.frames), 'frames-drawer'));
+            rowsEl.appendChild(dr);
+            if (drawerEl.checked) running += 1;
+            loopCountEl.textContent = 'Loops running now: ' + running + '.';
+          }
+
+          drawerEl.addEventListener('change', function () {
+            if (drawerEl.checked && !drawer.handle) {
+              var loop = function () {
+                drawer.frames += 1;
+                var c = document.getElementById('frames-drawer');
+                if (c) c.textContent = String(drawer.frames);
+                drawer.handle = window.requestAnimationFrame(loop);
+              };
+              drawer.handle = window.requestAnimationFrame(loop);
+              log('Takeaways drawer: opened, loop started');
+            } else if (!drawerEl.checked && drawer.handle) {
+              window.cancelAnimationFrame(drawer.handle);
+              drawer.handle = 0;
+              log('Takeaways drawer: closed, loop cancelled');
+            }
+            renderTable();
+          });
+
+          Array.prototype.forEach.call(document.querySelectorAll('input[name="view"]'), function (r) {
+            r.addEventListener('change', function () { if (r.checked) setView(r.value); });
+          });
+
+          // Initial state: the app opens on Module 1's single view.
+          var first = mount(MODULES[0]);
+          syncModule(first);
+
+          // ---------- 2. Scenario steps on a fake clock ----------
+          var REVERSE_DELAY_MS = 1500; // scenarios.ts L52
+          var FW_ENABLE_DELAY_MS = 4200; // L50
+          var SWEEP_TARGET_RPM = 16000; // L48
+          var clock = 0;
+          var nextHandle = 1;
+          var queue = []; // fake timer queue: { handle, due, label, fn, status }
+          var app;
+          var pending; // the runner's list of handles, scenarios.ts L66
+
+          var timers = { // the TimerApi Seam, faked like vi.useFakeTimers()
+            setTimeout: function (fn, ms, label) {
+              var t = { handle: nextHandle++, due: clock + ms, label: label, fn: fn, status: 'pending' };
+              queue.push(t);
+              return t.handle;
+            },
+            clearTimeout: function (h) {
+              queue.forEach(function (t) { if (t.handle === h && t.status === 'pending') t.status = 'cancelled by run'; });
+            },
+          };
+          function later(ms, label, fn) { pending.push(timers.setTimeout(fn, ms, label)); } // L67-69
+          function cancel() { pending.forEach(function (h) { timers.clearTimeout(h); }); pending = []; } // L70-73
+
+          function run(id) { // L77-78, then the case bodies, reduced to the fields shown
+            cancel();
+            if (id === 'C') {
+              app.fieldWeakening = false; // L112
+              app.motorTargetRpm = 0; // L115-120
+              app.view = 'magnetic-field'; // L121
+              later(0, 'C: motor target 16,000 rpm', function () { app.motorTargetRpm = SWEEP_TARGET_RPM; }); // L123
+              later(FW_ENABLE_DELAY_MS, 'C: field weakening on', function () { app.fieldWeakening = true; }); // L124
+            } else {
+              app.gearSelector = 'D'; // L128
+              app.view = 'reverse'; // L130
+              later(REVERSE_DELAY_MS, 'D: selector to R', function () { app.gearSelector = 'R'; }); // L131
+            }
+          }
+
+          var tStatus = document.getElementById('timer-status');
+          var timerRows = document.getElementById('timer-rows');
+          function renderTimers() {
+            document.getElementById('t-clock').textContent = clock + ' ms';
+            document.getElementById('t-view').textContent = app.view;
+            document.getElementById('t-gear').textContent = app.gearSelector;
+            document.getElementById('t-rpm').textContent = app.motorTargetRpm.toLocaleString('en-US') + ' rpm';
+            document.getElementById('t-fw').textContent = app.fieldWeakening ? 'on' : 'off';
+            timerRows.textContent = '';
+            if (queue.length === 0) {
+              var empty = document.createElement('tr');
+              empty.appendChild(cell('No timers scheduled'));
+              empty.appendChild(cell('–'));
+              empty.appendChild(cell('–'));
+              timerRows.appendChild(empty);
+            }
+            queue.forEach(function (t) {
+              var tr = document.createElement('tr');
+              tr.appendChild(cell(t.label));
+              tr.appendChild(cell(t.due + ' ms'));
+              tr.appendChild(cell(t.status));
+              timerRows.appendChild(tr);
+            });
+          }
+          function resetTimers() {
+            clock = 0;
+            queue = [];
+            pending = [];
+            app = { view: 'drag-strip', gearSelector: 'D', motorTargetRpm: 0, fieldWeakening: true };
+          }
+
+          document.getElementById('run-c').addEventListener('click', function () {
+            run('C');
+            tStatus.textContent = 'At ' + clock + ' ms: Scenario C started. Earlier pending steps were cancelled.';
+            renderTimers();
+          });
+          document.getElementById('run-d').addEventListener('click', function () {
+            run('D');
+            tStatus.textContent = 'At ' + clock + ' ms: Scenario D started. Earlier pending steps were cancelled.';
+            renderTimers();
+          });
+          document.getElementById('switch-tab').addEventListener('click', function () {
+            app.view = 'drag-strip'; // App.tsx L112: setActiveModule only; nothing is cancelled
+            tStatus.textContent = 'At ' + clock + ' ms: switched to Module 1. Pending steps are untouched.';
+            renderTimers();
+          });
+          document.getElementById('advance').addEventListener('click', function () {
+            clock += 500;
+            var fired = [];
+            queue
+              .filter(function (t) { return t.status === 'pending' && t.due <= clock; })
+              .sort(function (a, b) { return a.due - b.due || a.handle - b.handle; })
+              .forEach(function (t) { t.fn(); t.status = 'fired'; fired.push(t.label); });
+            tStatus.textContent = 'Clock at ' + clock + ' ms. ' + (fired.length ? 'Fired: ' + fired.join('; ') + '.' : 'Nothing fired.');
+            renderTimers();
+          });
+          document.getElementById('timer-reset').addEventListener('click', function () {
+            resetTimers();
+            tStatus.textContent = 'Reset: clock at 0 ms, no timers.';
+            renderTimers();
+          });
+          resetTimers();
+          renderTimers();
+        });
+      })();
+    </script>
+  </body>
+</html>
