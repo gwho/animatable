@@ -112,3 +112,43 @@ Here is that moment in the default model, with R selected from the start and 60 
 The fork reaches neutral after 0.4 s. The interlock holds it there until the output shaft stops ([L187–191](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/reverseModel.ts#L187-L191)), which takes until about 1.683 s, and the idler engages on step 125, at about 2.083 s.
 
 The model's test steps through reverse and checks both contacts with the same half-pitch phase sum as §3, at 20 sample times ([`reverseModel.test.ts` L95–109](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/__tests__/reverseModel.test.ts#L95-L109)). The snap cannot hide a wrong formula: it moves a gear by whole pitches only. Without the `π/N₂` term every mesh is off by half a pitch, and this test fails along with the three phase cases in §3.
+
+## 5. The canvas side: a HiDPI backing store
+
+The motor cross-section in Module 3 and the oscilloscope in Module 4 are canvases. Every frame they wipe and repaint everything ([`MotorCrossSection.tsx` L85–87](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L85-L87)): field lines, current vectors and three scrolling traces, marks that have no identity from one frame to the next. A canvas is a bitmap with two sizes: the **CSS size** it takes up on the page, and the **backing store**, its `width` and `height` in actual pixels. The browser stretches the backing store over the CSS box. On a display with `devicePixelRatio` 2, one CSS pixel covers 2 × 2 device pixels.
+
+Predict before reading on. The motor canvas is 560 CSS pixels wide on a display with `devicePixelRatio` 2, and draws an arc with `ctx.lineWidth = 1.5`.
+
+1. How many pixels wide is its backing store?
+2. How many device pixels wide is that outline on screen?
+3. If the backing store were left at 560 × 560, what would you see?
+
+### The fit, step by step
+
+`MotorCrossSection` does all of it in one `fit` function inside an effect ([`MotorCrossSection.tsx` L253–296](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L253-L296)):
+
+1. **Measure.** The CSS size is the wrapper's width, floored, and at least 200. The ratio is `window.devicePixelRatio`, or 1 if the browser reports none ([L270–272](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L270-L272)).
+2. **Skip if nothing changed** ([L273](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L273)).
+3. **Set both sizes.** The style sets the CSS size. The `width` and `height` attributes set the backing store to the CSS size × the ratio, rounded ([L275–278](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L275-L278)). For the question above that is 1120 × 1120.
+4. **Normalise the transform** ([L279](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L279)): `ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`. Drawing code then works in CSS pixels: `drawMotor` gets the CSS size, and a 1.5 px line comes out 3 device pixels wide. Two details matter here, and both were checked in Chromium.
+   - Assigning `canvas.width` resets the whole context, transform and `lineWidth` included, even when the value is unchanged. So the transform must be set *after* the resize, every time.
+   - `setTransform` replaces the matrix; `ctx.scale(dpr, dpr)` multiplies it. Calling `setTransform(2, …)` twice leaves a scale of 2. Calling `scale(2, 2)` twice without a resize in between leaves 4, and a third call 8.
+5. **Redraw the last frame** ([L280](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L280)), because a resize also clears the bitmap.
+
+Without the fit, the backing store would stay at 560 × 560. The browser would stretch each canvas pixel over 2 × 2 device pixels, The 1.5 px arc would be rasterised 1.5 pixels wide at the lower resolution, then upscaled: still about 3 device pixels wide, but soft at the edges, and so would every label.
+
+### When the fit runs, and when it stops
+
+- **On mount**, once ([L282](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L282)).
+- **On resize**: a `ResizeObserver` watches the wrapper ([L283–284](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L283-L284)).
+- **On a ratio change**, checked on every frame before drawing ([L286–291](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L286-L291)). Moving the window to a monitor with another ratio changes `devicePixelRatio`, and the comment notes that this is why it is re-checked. The check costs one property read and one comparison per frame.
+- **Frames are pushed by the module.** The canvas has no loop of its own. Module 3's single `useAnimationFrame` loop calls `drawRef.current` each frame while the module is active ([`MagneticFieldExplorer.tsx` L81–104](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/MagneticFieldExplorer.tsx#L81-L104)).
+- **Cleanup** disconnects the observer and clears `drawRef`, so the module's loop stops drawing into a canvas that has gone ([L292–295](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/magneticField/MotorCrossSection.tsx#L292-L295)).
+
+### The same fit in the oscilloscope
+
+`InverterScope` repeats the logic with a fixed height of 210 CSS pixels and a minimum width of 240 ([`InverterScope.tsx` L110–124](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/InverterScope.tsx#L110-L124)). It re-checks the ratio at the top of every pushed frame ([L179–180](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/InverterScope.tsx#L179-L180)), and its cleanup also disconnects the observer and clears its ref ([L199–202](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/InverterScope.tsx#L199-L202)). Its `fit` does not redraw, because every frame clears and repaints the whole scope anyway ([L131–133](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/components/modules/reverse/InverterScope.tsx#L131-L133)).
+
+The two 12-line `fit` functions differ only in the height rule, the minimum width and the redraw. The lab extracts them into one tested helper.
+
+So the answers: **1120 pixels**; **3 device pixels**, drawn at full resolution; and with a 560 × 560 store, **the whole picture upscaled 2×**, with soft lines and blurry text.
