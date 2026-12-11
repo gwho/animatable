@@ -79,7 +79,7 @@ The run prints:
 
 **(c) `rotate(136.15)`, 9.23° counter-clockwise.** One pinion tooth is `2π/13`. The ratio term scales it by 13/39 and flips its sign: `−2π/39`, exactly one wheel tooth (360°/39 ≈ 9.23°). Both phases are unchanged, because both gears moved by exactly one of their own pitches.
 
-**(d) π(1 − 1/6) ≈ 2.61799 rad, `rotate(150.00)`, phase sum 0.** The wheel is drawn 4.615° (`π/39`, half a wheel pitch) further on. Its phase moves from 0.75 to 0.25, and the sum becomes a whole number: wherever a pinion tooth centre would meet the contact point, a wheel tooth centre meets it too. Tooth on tooth, in every pose: the sum does not depend on the motor angle, because the ratio term moves both phases by the same amount in opposite directions.
+**(d) π(1 − 1/6) ≈ 2.61799 rad, `rotate(150.00)`, phase sum 0.** The wheel is drawn 4.615° (`π/39`, half a wheel pitch) further on. Its phase moves from 0.75 to 0.25, and the sum becomes a whole number. The contact point is not at a tooth centre in this pose, but the error is a constant half pitch: whenever a pinion tooth centre reaches the contact point, a wheel tooth centre meets it there, so the teeth clash instead of interleaving. The sum does not depend on the motor angle, because the ratio term moves both phases by the same amount in opposite directions.
 
 </details>
 
@@ -100,7 +100,7 @@ It passes: `Tests  18 passed (18)`.
 ```diff
 --- a/src/components/modules/drivetrain/gearGeometry.ts
 +++ b/src/components/modules/drivetrain/gearGeometry.ts
-@@ -68,7 +68,7 @@ export function moduleForCentreDistance(centreDistance: number, pair: GearPair):
+@@ -68,5 +68,5 @@ export function moduleForCentreDistance(centreDistance: number, pair: GearPair):
   * tooth sits on the line of centres, so teeth interleave and never clip.
   */
  export function meshedAngle(driverAngle: number, driverTeeth: number, drivenTeeth: number, contactAngle = 0): number {
@@ -207,20 +207,19 @@ The error is the same at every angle and for every pair: exactly half a pitch. A
 - A new file `src/components/shared/fitCanvasToDpr.ts` exports `fitCanvasToDpr(canvas: HTMLCanvasElement, cssW: number, cssH: number, dpr: number): void`.
 - It sets the canvas's CSS size to `cssW` × `cssH` px, its backing store to each size × `dpr`, rounded, and its 2D transform to `setTransform(dpr, 0, 0, dpr, 0, 0)`.
 - A new test file `src/components/shared/__tests__/fitCanvasToDpr.test.ts` tests it with a fake canvas whose `width` setter, like a real canvas's, resets the transform to the identity.
-- `npm test` and `npm run typecheck` pass. The whole edit is about 30 lines: 8 in `src/` and 22 of tests.
+- `npm test` and `npm run typecheck` pass. The whole edit stays within 10–25 lines.
 
-**The first test** is named `fitCanvasToDpr > sizes the backing store to the CSS size times the ratio`: `describe('fitCanvasToDpr')`, then `it('sizes the backing store to the CSS size times the ratio')`.
+**The first test** is named `fitCanvasToDpr sizes the backing store to the CSS size times the ratio`, a top-level `it` with no `describe`.
 
 **Step 1: write the first test and see it fail.** The fake needs only what the helper touches. Create the test file with this fake and the first test:
 
 ```ts
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { fitCanvasToDpr } from '../fitCanvasToDpr';
 
-// Like a real canvas: assigning width resets the context's transform to the identity.
 function fakeCanvas() {
   const ctx = { matrix: [1, 0, 0, 1, 0, 0], setTransform: (...m: number[]) => { ctx.matrix = m; } };
-  let w = 300;
+  let w = 300; // like a real canvas, assigning width resets the transform
   const canvas = { height: 150, style: { width: '', height: '' }, getContext: () => ctx,
     get width() { return w; }, set width(v: number) { w = v; ctx.matrix = [1, 0, 0, 1, 0, 0]; } };
   return { canvas: canvas as unknown as HTMLCanvasElement, ctx };
@@ -235,9 +234,9 @@ npx vitest run src/components/shared/__tests__/fitCanvasToDpr.test.ts
 
 Before you run it, predict the four values you expect, and how the run fails right now.
 
-**Step 2: make it pass with the sizes only.** Write the helper with the four size assignments and nothing else. Run the same command.
+**Step 2: make it pass with the sizes only.** Write the helper so it sets the CSS size and the backing store, and nothing else. (`Object.assign(canvas.style, { … })` sets both CSS sizes in one line.) Run the same command.
 
-**Step 3: the second test, red.** Add `sets the transform after the resize, so drawing stays in CSS pixels`: fit a 300 × 150 canvas at ratio 2 and check the fake's `matrix`. Run it against the Step 2 helper. Then try the transform line *before* the four size lines, and run it again.
+**Step 3: the second test, red.** Add `fitCanvasToDpr sets the transform after the resize, so drawing stays in CSS pixels`: fit a 300 × 150 canvas at ratio 2 and check the fake's `matrix`. Run it against the Step 2 helper. Then try the transform line *before* the sizing lines, and run it again.
 
 **Step 4: green.** Move the transform line after the resize and run the file once more, then the whole suite.
 
@@ -248,13 +247,11 @@ Before you run it, predict the four values you expect, and how the run fails rig
 <details>
 <summary>Answers</summary>
 
-**A solution.** The helper, 8 lines:
+**A solution, 25 lines: 6 in `src/` and 19 of tests.** The helper:
 
 ```ts
-/** Sizes the backing store to CSS size × dpr, then sets the transform so drawing stays in CSS pixels. */
 export function fitCanvasToDpr(canvas: HTMLCanvasElement, cssW: number, cssH: number, dpr: number): void {
-  canvas.style.width = `${cssW}px`;
-  canvas.style.height = `${cssH}px`;
+  Object.assign(canvas.style, { width: `${cssW}px`, height: `${cssH}px` });
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   canvas.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -264,18 +261,16 @@ export function fitCanvasToDpr(canvas: HTMLCanvasElement, cssW: number, cssH: nu
 The two tests, after the fake:
 
 ```ts
-describe('fitCanvasToDpr', () => {
-  it('sizes the backing store to the CSS size times the ratio', () => {
-    const { canvas } = fakeCanvas();
-    fitCanvasToDpr(canvas, 560, 210, 1.5);
-    expect([canvas.width, canvas.height, canvas.style.width, canvas.style.height]).toEqual([840, 315, '560px', '210px']);
-  });
+it('fitCanvasToDpr sizes the backing store to the CSS size times the ratio', () => {
+  const { canvas } = fakeCanvas();
+  fitCanvasToDpr(canvas, 560, 210, 1.5);
+  expect([canvas.width, canvas.height, canvas.style.width, canvas.style.height]).toEqual([840, 315, '560px', '210px']);
+});
 
-  it('sets the transform after the resize, so drawing stays in CSS pixels', () => {
-    const { canvas, ctx } = fakeCanvas();
-    fitCanvasToDpr(canvas, 300, 150, 2);
-    expect(ctx.matrix).toEqual([2, 0, 0, 2, 0, 0]);
-  });
+it('fitCanvasToDpr sets the transform after the resize, so drawing stays in CSS pixels', () => {
+  const { canvas, ctx } = fakeCanvas();
+  fitCanvasToDpr(canvas, 300, 150, 2);
+  expect(ctx.matrix).toEqual([2, 0, 0, 2, 0, 0]);
 });
 ```
 
@@ -293,7 +288,7 @@ Error: Cannot find module '../fitCanvasToDpr' imported from …/src/components/s
 **Step 3, red, both times:**
 
 ```text
- FAIL  src/components/shared/__tests__/fitCanvasToDpr.test.ts > fitCanvasToDpr > sets the transform after the resize, so drawing stays in CSS pixels
+ FAIL  src/components/shared/__tests__/fitCanvasToDpr.test.ts > fitCanvasToDpr sets the transform after the resize, so drawing stays in CSS pixels
 AssertionError: expected [ 1, +0, +0, 1, +0, +0 ] to deeply equal [ 2, +0, +0, 2, +0, +0 ]
       Tests  1 failed | 1 passed (2)
 ```
