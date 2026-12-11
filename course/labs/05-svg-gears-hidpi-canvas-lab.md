@@ -117,7 +117,7 @@ It passes: `Tests  18 passed (18)`.
 
 **Step 4: run the same command again.** It now fails. Read which tests fail, and which pass, before you open the answers.
 
-**User-visible symptom.** Every gear still turns at the right speed and in the right direction, so a glance at a running module shows nothing wrong. Look at the line of centres: in every meshing pair in Modules 2 and 4, a tooth tip sits on a tooth tip and the two outlines overlap. For first gear, the tutorial's §1 measured the overlap along the line of centres at about 11.7 units, two whole modules.
+**User-visible symptom.** Every gear still turns at the right speed and in the right direction, so a glance at a running module shows nothing wrong. Look at the line of centres: in every meshing pair in Modules 2 and 4, whenever a driver tooth reaches it, a driven tooth is there instead of a gap, and the two outlines overlap. For first gear, the tutorial's §1 measured the overlap along the line of centres at about 11.7 units, two whole modules.
 
 **Diagnostic question.** The speed test calls the sabotaged function too. Why does it still pass, and what does that tell you about which part of `meshedAngle` is wrong?
 
