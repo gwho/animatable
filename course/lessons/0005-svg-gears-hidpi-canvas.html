@@ -321,8 +321,10 @@
           function onFrame(t) {
             var dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0;
             lastT = t;
-            theta1 = (theta1 + dt * (Math.PI / 6)) % (2 * Math.PI);
-            angleEl.value = String(Math.round((theta1 * 180) / Math.PI) % 360);
+            // theta1 stays continuous: wrapping it would jump the driven gear by 2π·N₁/N₂, a whole number of its
+            // teeth but not of its turns, so its tooth-0 marker would leap. Only the slider's value is wrapped.
+            theta1 += dt * (Math.PI / 6);
+            angleEl.value = String(((Math.round((theta1 * 180) / Math.PI) % 360) + 360) % 360);
             angleEl.setAttribute('aria-valuetext', angleEl.value + '°');
             var out = document.querySelector('output[for="driver-angle"]');
             if (out) out.textContent = angleEl.value + '°';
@@ -350,7 +352,11 @@
             format: function (v) { return v + '°'; },
             onInput: function (v) {
               if (spinHandle) stopSpin();
-              theta1 = (v * Math.PI) / 180;
+              // The slider shows 0-360°: move to the angle with that reading nearest the current one, so dragging
+              // after a few spun turns does not jump the driven gear by whole driver turns.
+              var turn = 2 * Math.PI;
+              var target = (v * Math.PI) / 180;
+              theta1 = target + turn * Math.round((theta1 - target) / turn);
               announce();
             },
           });
