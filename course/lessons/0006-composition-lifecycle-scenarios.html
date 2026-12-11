@@ -289,6 +289,8 @@
             if (view !== 'overview') return;
             if (typeof IntersectionObserver === 'undefined') { m.inViewport = true; syncModule(m); return; } // L32-35
             m.observer = new IntersectionObserver(function (entries) {
+              // disconnect() does not recall a notification already queued: ignore one for an instance that has since unmounted.
+              if (mounted[m.id] !== m) return;
               var visible = Boolean(entries[0] && entries[0].isIntersecting);
               if (visible === m.inViewport) return;
               m.inViewport = visible;
