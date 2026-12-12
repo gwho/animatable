@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 07 · CI/CD Pipelines &amp; PR Review Gates</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/07-ci-cd-review-gates.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 07 · Lesson 0007</p>
+        <h1>CI/CD Pipelines, Lockfile Determinism &amp; PR Review Gates</h1>
+        <p>
+          Every pull request runs three CI Gates. Two start together; the build waits for both through <code>needs:</code>. Pick what breaks,
+          step the pipeline forward, and watch which jobs fail, which are skipped, and whether the PR can merge under the branch protection
+          you choose.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel tracer" aria-labelledby="dag-title">
+          <h2 id="dag-title">1. Step the pipeline</h2>
+          <p>
+            Choose a failure, predict the three job results, then press <strong>Next tick</strong>. On each tick every running job finishes
+            one step. Choosing another failure starts the run over; changing the required checks only re-evaluates the merge.
+          </p>
+
+          <label for="failure">What breaks in this PR?</label>
+          <select id="failure">
+            <option value="none">Nothing: a clean PR</option>
+            <option value="lockfile">package.json bumped without the lockfile (npm ci)</option>
+            <option value="typecheck">A type error (typecheck)</option>
+            <option value="lint">An oxlint warning (lint)</option>
+            <option value="docs" selected>A heading that skips a level in a tutorial (lint:docs)</option>
+            <option value="html">A lesson that fails html-validate (lint:html)</option>
+            <option value="tests">A failing unit test (test:coverage)</option>
+            <option value="build">A Vite build error (build)</option>
+          </select>
+
+          <fieldset>
+            <legend>Branch protection: which checks are required?</legend>
+            <label><input type="radio" name="required" value="all" checked> All three gates (what ADR 0004 intends)</label>
+            <label><input type="radio" name="required" value="build"> Only Production build</label>
+            <label><input type="radio" name="required" value="none"> None</label>
+          </fieldset>
+
+          <div class="choices">
+            <button type="button" id="tick-btn">Next tick</button>
+            <button type="button" id="run-btn">Run to the end</button>
+            <button type="button" id="reset-btn">Reset</button>
+          </div>
+          <p id="dag-status" aria-live="polite"></p>
+
+          <table>
+            <caption class="visually-hidden">Job results and merge verdict</caption>
+            <thead>
+              <tr><th scope="col">Job (check name)</th><th scope="col">needs</th><th scope="col">Result</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>static-checks</code> (Static checks)</th><td>none</td><td id="job-0">–</td></tr>
+              <tr><th scope="row"><code>physics-unit-tests</code> (Physics unit tests)</th><td>none</td><td id="job-1">–</td></tr>
+              <tr><th scope="row"><code>production-build</code> (Production build)</th><td>both above</td><td id="job-2">–</td></tr>
+              <tr><th scope="row">Can the PR merge?</th><td>required checks</td><td id="verdict">–</td></tr>
+              <tr><th scope="row"><code>deploy.yml</code></th><td>push to master</td><td>Does not run on a pull request. It runs after the merge.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Steps, job by job</h3>
+          <div id="jobs"></div>
+
+          <p class="muted">
+            Steps and conditions from <code>.github/workflows/ci.yml</code> L21–113 at <code>4aaf1b4</code>. A step with no <code>if:</code> runs
+            only after every earlier step of its job succeeded. The coverage summary (L85–87) runs whenever the run was not cancelled and the
+            coverage file exists, so it still runs after failing tests. A job whose <code>needs:</code> failed is skipped, and GitHub's
+            troubleshooting page for required status checks says a skipped job does not report a failure, so it may not block a PR that requires it.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="quiz-title">
+          <h2 id="quiz-title">2. Check yourself</h2>
+          <section data-quiz>
+            <div class="question" data-answer="b">
+              <p>A failing unit test is the only problem in a PR. What happens to <code>static-checks</code>?</p>
+              <div class="choices">
+                <button type="button" data-choice="a">It is cancelled</button>
+                <button type="button" data-choice="b">It runs and succeeds</button>
+                <button type="button" data-choice="c">It is skipped</button>
+              </div>
+              <p class="feedback" aria-live="polite"></p>
+              <p class="explain" hidden>The two first gates have no <code>needs:</code> and no matrix, so neither waits for nor cancels the other. Only <code>production-build</code> depends on them.</p>
+            </div>
+            <div class="question" data-answer="c">
+              <p>A PR changes <code>package.json</code> but not <code>package-lock.json</code>. The author's <code>npm test</code> passed. Which jobs fail?</p>
+              <div class="choices">
+                <button type="button" data-choice="a">None: the tests pass</button>
+                <button type="button" data-choice="b">Only static-checks</button>
+                <button type="button" data-choice="c">static-checks and physics-unit-tests, at npm ci</button>
+              </div>
+              <p class="feedback" aria-live="polite"></p>
+              <p class="explain" hidden><code>npm ci</code> refuses a lockfile that does not satisfy <code>package.json</code> and exits 1 with <code>EUSAGE</code>. Both independent gates run it as their install step; the build is skipped. Locally the old <code>node_modules</code> made the tests pass.</p>
+            </div>
+            <div class="question" data-answer="a">
+              <p>Why does <code>production-build</code> set <code>PAGES_BASE</code> even though CI never deploys?</p>
+              <div class="choices">
+                <button type="button" data-choice="a">To catch hard-coded absolute paths in the PR</button>
+                <button type="button" data-choice="b">Because Vite fails without it</button>
+                <button type="button" data-choice="c">So the deploy can reuse the CI build</button>
+              </div>
+              <p class="feedback" aria-live="polite"></p>
+              <p class="explain" hidden><code>vite.config.ts</code> defaults the base to <code>/</code>. Building with <code>/animatable/</code>, as the deploy does, makes the PR build the same URLs the live site will serve. The deploy builds again in its own workflow.</p>
+            </div>
+            <div class="question" data-answer="b">
+              <p>Which job in either workflow holds <code>pages: write</code>?</p>
+              <div class="choices">
+                <button type="button" data-choice="a">production-build in ci.yml</button>
+                <button type="button" data-choice="b">deploy in deploy.yml, which runs no repository code</button>
+                <button type="button" data-choice="c">build in deploy.yml, which runs npm ci</button>
+              </div>
+              <p class="feedback" aria-live="polite"></p>
+              <p class="explain" hidden>Both workflows default to <code>contents: read</code>. Only <code>deploy.yml</code>'s <code>deploy</code> job raises it, to <code>pages: write</code> and <code>id-token: write</code>, and it only runs <code>actions/deploy-pages</code>.</p>
+            </div>
+            <p class="score" data-score aria-live="polite"></p>
+            <button type="button" data-quiz-reset>Try again</button>
+          </section>
+        </section>
+
+        <section class="panel" aria-labelledby="try-title">
+          <h2 id="try-title">3. Things to try</h2>
+          <ul>
+            <li>Choose the lesson that fails html-validate and run to the end. Then choose the tutorial heading. Why does the second hide whether the first would also fail?</li>
+            <li>Keep the tutorial heading and switch the required checks to <em>Only Production build</em>. What does the verdict say, and what would you change in the repository settings?</li>
+            <li>Choose the type error. <code>npm run build</code> also runs <code>tsc</code>, so the build would fail too. Does that matter here?</li>
+          </ul>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-06">← Previous: Slice 06 · React Composition</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 07 widget: a model of .github/workflows/ci.yml L21-113 @ 4aaf1b4 (jobs, steps, needs, the L86 condition).
+      // The YAML is the source of truth.
+      (function () {
+        'use strict';
+        var JOBS = [
+          { id: 'static-checks', steps: ['Checkout (persist-credentials: false)', 'Set up Node 22 (npm cache)', 'npm ci', 'typecheck', 'lint (oxlint)', 'lint:docs', 'lint:html'] },
+          { id: 'physics-unit-tests', steps: ['Checkout (persist-credentials: false)', 'Set up Node 22 (npm cache)', 'npm ci', 'test:coverage', 'Write coverage summary'] },
+          { id: 'production-build', needs: [0, 1], steps: ['Checkout (persist-credentials: false)', 'Set up Node 22 (npm cache)', 'npm ci', 'build (PAGES_BASE=/animatable/)'] },
+        ];
+        var COVERAGE_SUMMARY = 4; // physics-unit-tests step index with if: !cancelled() && hashFiles(...) (ci.yml L86)
+        var FAILS = { // failure -> "job:step" keys that fail
+          none: [], lockfile: ['0:2', '1:2', '2:2'], typecheck: ['0:3', '2:3'], lint: ['0:4'],
+          docs: ['0:5'], html: ['0:6'], tests: ['1:3'], build: ['2:3'],
+        };
+        var LABEL = { queued: 'queued', waiting: 'waiting on needs', running: 'running', success: '✓ success', failure: '✗ failure', skipped: '– skipped' };
+
+        var run;
+        function fresh(failure) {
+          return {
+            failure: failure, tick: 0,
+            jobs: JOBS.map(function (j) {
+              return { status: j.needs ? 'waiting' : 'queued', next: 0, failed: false, steps: j.steps.map(function () { return 'queued'; }) };
+            }),
+          };
+        }
+        function done(job) { return job.status === 'success' || job.status === 'failure' || job.status === 'skipped'; }
+
+        // One step of one job. A step runs only if no earlier step failed, except the coverage summary,
+        // which runs if the coverage file exists, i.e. if test:coverage itself ran.
+        function stepJob(ji) {
+          var job = run.jobs[ji];
+          var si = job.next;
+          var runs = !job.failed;
+          if (ji === 1 && si === COVERAGE_SUMMARY) runs = job.steps[3] === 'success' || job.steps[3] === 'failure';
+          if (!runs) job.steps[si] = 'skipped';
+          else if (FAILS[run.failure].indexOf(ji + ':' + si) !== -1) { job.steps[si] = 'failure'; job.failed = true; }
+          else job.steps[si] = 'success';
+          job.next += 1;
+          if (job.next === job.steps.length) job.status = job.failed ? 'failure' : 'success';
+        }
+
+        function tick() {
+          if (run.jobs.every(done)) return false;
+          run.tick += 1;
+          var startable = [];
+          run.jobs.forEach(function (job, ji) {
+            if (done(job)) return;
+            if (job.status === 'waiting') {
+              var needs = JOBS[ji].needs.map(function (n) { return run.jobs[n]; });
+              if (!needs.every(done)) return;
+              if (needs.some(function (n) { return n.status !== 'success'; })) {
+                job.status = 'skipped';
+                job.steps = job.steps.map(function () { return 'skipped'; });
+                return;
+              }
+              startable.push(ji); // starts on the next tick, like a job picked up after its needs finish
+              return;
+            }
+            job.status = 'running';
+            stepJob(ji);
+          });
+          startable.forEach(function (ji) { run.jobs[ji].status = 'queued'; });
+          return true;
+        }
+
+        function required() {
+          var v = document.querySelector('input[name="required"]:checked').value;
+          return v === 'all' ? [0, 1, 2] : v === 'build' ? [2] : [];
+        }
+        function verdict() {
+          var req = required();
+          if (req.length === 0) return 'Yes: nothing is required, so every red X is advice.';
+          var jobs = req.map(function (i) { return run.jobs[i]; });
+          var failed = req.filter(function (i) { return run.jobs[i].status === 'failure'; });
+          if (failed.length) return 'No: required ' + (failed.length > 1 ? 'checks ' : 'check ') + failed.map(function (i) { return JOBS[i].id; }).join(' and ') + ' failed.';
+          if (!jobs.every(done)) return 'Not yet: a required check is still pending.';
+          var skipped = req.filter(function (i) { return run.jobs[i].status === 'skipped'; });
+          var anyFailure = run.jobs.some(function (j) { return j.status === 'failure'; });
+          if (skipped.length && anyFailure) return 'Yes, despite a failure: the required ' + skipped.map(function (i) { return JOBS[i].id; }).join(', ') + ' was skipped, and a skip does not block.';
+          return anyFailure ? 'Yes, despite a failure: the failing job is not required.' : 'Yes: every required check passed.';
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var failureEl = document.getElementById('failure');
+          var statusEl = document.getElementById('dag-status');
+          var jobsEl = document.getElementById('jobs');
+
+          function render() {
+            run.jobs.forEach(function (job, ji) {
+              document.getElementById('job-' + ji).textContent = LABEL[job.status];
+              var rows = jobsEl.querySelectorAll('tbody')[ji].querySelectorAll('td');
+              job.steps.forEach(function (s, si) { rows[si].textContent = LABEL[s]; });
+            });
+            document.getElementById('verdict').textContent = verdict();
+          }
+          function summary() {
+            return 'Tick ' + run.tick + ': ' + run.jobs.map(function (j, i) { return JOBS[i].id + ' ' + LABEL[j.status]; }).join('; ') + '. Merge: ' + verdict();
+          }
+          function reset(note) {
+            run = fresh(failureEl.value);
+            render();
+            statusEl.textContent = note;
+          }
+
+          // Build one steps table per job.
+          JOBS.forEach(function (j) {
+            var h = document.createElement('h4');
+            h.textContent = j.id + (j.needs ? ' (needs: static-checks, physics-unit-tests)' : '');
+            var table = document.createElement('table');
+            var head = table.createTHead().insertRow();
+            ['Step', 'Result'].forEach(function (t) { var th = document.createElement('th'); th.scope = 'col'; th.textContent = t; head.appendChild(th); });
+            var body = table.createTBody();
+            j.steps.forEach(function (s) {
+              var tr = body.insertRow();
+              var th = document.createElement('th'); th.scope = 'row'; th.textContent = s; tr.appendChild(th);
+              tr.insertCell();
+            });
+            jobsEl.appendChild(h);
+            jobsEl.appendChild(table);
+          });
+
+          document.getElementById('tick-btn').addEventListener('click', function () {
+            statusEl.textContent = tick() ? summary() : 'The run is finished. ' + summary().replace(/^Tick \d+: /, '');
+            render();
+          });
+          document.getElementById('run-btn').addEventListener('click', function () {
+            while (tick()) { /* run to completion */ }
+            render();
+            statusEl.textContent = summary();
+          });
+          document.getElementById('reset-btn').addEventListener('click', function () { reset('Reset: every job is queued.'); });
+          failureEl.addEventListener('change', function () { reset('New failure chosen; the run starts over.'); });
+          Array.prototype.forEach.call(document.querySelectorAll('input[name="required"]'), function (el) {
+            el.addEventListener('change', function () { render(); statusEl.textContent = 'Required checks changed. Merge: ' + verdict(); });
+          });
+          reset('Ready. Predict each job, then press Next tick.');
+        });
+      })();
+    </script>
+  </body>
+</html>

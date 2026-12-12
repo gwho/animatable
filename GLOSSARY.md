@@ -115,3 +115,11 @@ One module-level animation loop that fans out to many imperative renderers. In M
 ## Scenario Runner
 
 The object `createScenarioRunner(store, prefs, timers)` returns (`src/app/scenarios.ts`). It configures the simulation store and `uiPrefs` for a guided scenario, records every delayed step's timer handle, and cancels them all when another scenario starts. Its timers are a Seam, so tests drive it with fake timers. Taught in Slice 06.
+
+## Lockfile Drift
+
+`package.json` and `package-lock.json` disagree: a range in `package.json` changed, and the locked version no longer satisfies it. Local tests still pass against the installed `node_modules`, but `npm ci`, the install step of every CI Gate, exits 1 with `EUSAGE` before installing anything. Fix it by committing both files together. Taught in Slice 07.
+
+## Merge Danger
+
+The `pr` template's risk section (`CLAUDE.md`, Slices & Pull Requests). It is classified bottom-up: each changed file group gets its own rating (🟢 low, 🟡 medium, 🔴 high), and the overall rating is the maximum, never a gut feel. A change that no CI Gate exercises, such as a `deploy.yml` step, rates at least 🟡. Taught in Slice 07.
