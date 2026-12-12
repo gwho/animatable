@@ -103,3 +103,15 @@ The constant `π − π/N₂` in `meshedAngle` (`gearGeometry.ts` L70–72), add
 ## HiDPI Backing Store
 
 A canvas's bitmap, sized by its `width` and `height` attributes, as distinct from its CSS size on the page. The workbench sizes it to the CSS size × `devicePixelRatio`, then calls `setTransform(dpr, 0, 0, dpr, 0, 0)` so drawing code keeps working in CSS pixels (`MotorCrossSection.tsx` L270–279). Assigning `width` resets the context, so the transform is set again after every resize, and the ratio is re-checked every frame in case the window moved to another display. Taught in Slice 05.
+
+## Module Activity Gating
+
+The rule that decides whether a module's `requestAnimationFrame` loops may run: `isModuleAnimating(view, module, inViewport)` (`moduleActivity.tsx` L12–15). In a single view only the selected module is mounted, and it animates. In the overview all four are mounted, and each animates only while its `ModuleFrame`'s `IntersectionObserver` reports it within 120 px of the viewport. Modules read the result with `useModuleActive()`, never from `activeModule`. Taught in Slice 06.
+
+## Renderer Registry
+
+One module-level animation loop that fans out to many imperative renderers. In Module 2, renderers join a `Set` through `useFrameRenderer` and `FrameRegistryContext`, and the module's single gated loop reads the state once per frame and calls each of them (`DrivetrainSimulator.tsx` L72–85). Taught in Slice 06.
+
+## Scenario Runner
+
+The object `createScenarioRunner(store, prefs, timers)` returns (`src/app/scenarios.ts`). It configures the simulation store and `uiPrefs` for a guided scenario, records every delayed step's timer handle, and cancels them all when another scenario starts. Its timers are a Seam, so tests drive it with fake timers. Taught in Slice 06.

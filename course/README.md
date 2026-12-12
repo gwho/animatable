@@ -47,7 +47,7 @@ Exact gear meshing, imperative updates by ref, and canvas backing stores scaled 
 
 Tabs and the overview, rAF gating with `useModuleActive`, and scenario runners with injected timers.
 
-Coming soon · Issue #16
+[Tutorial](tutorials/06-composition-lifecycle-scenarios.md) · [Lesson](lessons/0006-composition-lifecycle-scenarios.html) · [Lab](labs/06-composition-lifecycle-scenarios-lab.md) · Issue #16
 
 ## Slice 07: CI/CD Pipelines, Lockfile Determinism & PR Review Gates
 
