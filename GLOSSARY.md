@@ -96,6 +96,14 @@ A test double for the store's `FrameScheduler` Seam: a `Map` of pending frame ca
 
 React-free logic kept beside a component, with its own `__tests__/` folder, so it is tested in Node and the component that remains only draws. It takes two shapes: pure functions of numbers, such as `gearGeometry.ts` and `motorView.ts`, and a mutable model advanced by an explicit step, such as `reverseModel.ts`, whose `stepReverseModel` updates its state in place. `isModuleAnimating` is a pure function too, but it lives in `moduleActivity.tsx` beside React code, so its module is not React-free. Taught in Slice 03.
 
+## Mesh Phase Offset
+
+The constant `π − π/N₂` in `meshedAngle` (`gearGeometry.ts` L70–72), added to the ratio term `−θ₁·N₁/N₂`. It turns the driven gear so that the middle of one of its gaps faces the contact point whenever a driver tooth centre is there, so the teeth interleave instead of overlapping. Without the `π/N₂` part every pair is drawn tooth on tooth, half a pitch out. The speed test cannot see it, because subtracting two angles cancels any constant; only the phase tests pin it. Taught in Slice 05.
+
+## HiDPI Backing Store
+
+A canvas's bitmap, sized by its `width` and `height` attributes, as distinct from its CSS size on the page. The workbench sizes it to the CSS size × `devicePixelRatio`, then calls `setTransform(dpr, 0, 0, dpr, 0, 0)` so drawing code keeps working in CSS pixels (`MotorCrossSection.tsx` L270–279). Assigning `width` resets the context, so the transform is set again after every resize, and the ratio is re-checked every frame in case the window moved to another display. Taught in Slice 05.
+
 ## Module Activity Gating
 
 The rule that decides whether a module's `requestAnimationFrame` loops may run: `isModuleAnimating(view, module, inViewport)` (`moduleActivity.tsx` L12–15). In a single view only the selected module is mounted, and it animates. In the overview all four are mounted, and each animates only while its `ModuleFrame`'s `IntersectionObserver` reports it within 120 px of the viewport. Modules read the result with `useModuleActive()`, never from `activeModule`. Taught in Slice 06.
