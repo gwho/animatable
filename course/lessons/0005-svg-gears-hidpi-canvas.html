@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 05 · Rendering Primitives: SVG Gears vs. HiDPI Canvas</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/05-svg-gears-hidpi-canvas.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 05 · Lesson 0005</p>
+        <h1>Rendering Primitives: SVG Gears vs. HiDPI Canvas</h1>
+        <p>
+          SVG keeps a few long-lived shapes and moves them by rewriting one attribute; canvas repaints many short-lived marks into a
+          bitmap every frame. Mesh two SVG gears and watch what one missing term does to their teeth, then size a canvas backing store
+          and look at its actual pixels.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel" aria-labelledby="gears-title">
+          <h2 id="gears-title">1. Mesh two gears</h2>
+          <p>
+            The left gear drives the right one. Its angle is the only one the widget keeps; the right gear's angle is derived from it on
+            every change with <code>meshedAngle</code>, and both are written to an SVG <code>transform</code> by reference, the way
+            Module 2's renderers do it. Change the tooth counts, turn the driver, then tick <strong>Naive offset</strong> and look at the
+            line of centres.
+          </p>
+
+          <label for="driver-teeth">Driver teeth, N₁</label>
+          <input id="driver-teeth" type="range" min="8" max="60" step="1" value="10">
+          <p class="muted">Driver: <output for="driver-teeth">10 teeth</output></p>
+          <label for="driven-teeth">Driven teeth, N₂</label>
+          <input id="driven-teeth" type="range" min="8" max="60" step="1" value="38">
+          <p class="muted">Driven: <output for="driven-teeth">38 teeth</output></p>
+          <label for="driver-angle">Driver angle, θ₁</label>
+          <input id="driver-angle" type="range" min="0" max="360" step="1" value="0">
+          <p class="muted">Driver angle: <output for="driver-angle">0°</output></p>
+          <label><input id="naive" type="checkbox"> Naive offset: <code>+ π</code> only, without <code>− π/N₂</code></label>
+          <div class="choices">
+            <button type="button" id="spin-btn" aria-pressed="false">Turn the driver</button>
+          </div>
+
+          <svg id="gears" viewBox="0 0 440 300" role="img" aria-labelledby="gears-svg-title gears-svg-desc">
+            <title id="gears-svg-title">Two meshing spur gears</title>
+            <desc id="gears-svg-desc">The driver gear on the left, the driven gear on the right, 140 units apart, with a dashed line of centres and a marker at the contact point.</desc>
+            <line x1="150" y1="150" x2="290" y2="150" stroke="#475569" stroke-dasharray="4 4"></line>
+            <g transform="translate(150 150)">
+              <g id="driver-rot">
+                <path id="driver-path" fill="#22d3ee" fill-opacity="0.18" stroke="#22d3ee" stroke-width="1.5"></path>
+                <line x1="0" y1="0" x2="18" y2="0" stroke="#22d3ee" stroke-width="2"></line>
+              </g>
+              <circle r="3" fill="#22d3ee"></circle>
+            </g>
+            <g transform="translate(290 150)">
+              <g id="driven-rot">
+                <path id="driven-path" fill="#fb923c" fill-opacity="0.18" stroke="#fb923c" stroke-width="1.5"></path>
+                <line x1="0" y1="0" x2="18" y2="0" stroke="#fb923c" stroke-width="2"></line>
+              </g>
+              <circle r="3" fill="#fb923c"></circle>
+            </g>
+            <circle id="contact" r="4" fill="none" stroke="#f8fafc" stroke-width="1.5"></circle>
+          </svg>
+          <p class="muted">The short line on each gear marks its tooth 0. Cyan is the driver, orange the driven gear.</p>
+
+          <dl class="readout">
+            <div>
+              <dt>Driver <code>transform</code></dt>
+              <dd class="ev" id="driver-rotate">rotate(0.00)</dd>
+            </div>
+            <div>
+              <dt>Driven <code>transform</code></dt>
+              <dd class="ice" id="driven-rotate">rotate(175.26)</dd>
+            </div>
+            <div>
+              <dt>Phase sum (the test wants 0.5)</dt>
+              <dd id="phase-sum">0.500</dd>
+            </div>
+            <div>
+              <dt>On the line of centres</dt>
+              <dd id="verdict">tooth into gap</dd>
+            </div>
+          </dl>
+          <p id="gear-status" aria-live="polite"></p>
+
+          <p class="muted">
+            Hand port of <code>meshedAngle</code> and <code>gearPath</code> (<code>src/components/modules/drivetrain/gearGeometry.ts</code>
+            L62–72 and L74–91), <code>moduleForCentreDistance</code> (L57–60) and <code>toDeg</code> (L93–96), at commit <code>d8e397b</code>.
+            The phase sum is the expression in <code>gearGeometry.test.ts</code> L39–42. Check the port against the real function: set 13 and
+            39 teeth and a driver angle of 90°, and compare the driven <code>transform</code> with the lab's Exercise 1 answer,
+            <code>rotate(145.38)</code>.
+          </p>
+          <pre tabindex="0"><code>70  export function meshedAngle(driverAngle, driverTeeth, drivenTeeth, contactAngle = 0) {
+71    return -(driverAngle - contactAngle) * (driverTeeth / drivenTeeth) + contactAngle + Math.PI - Math.PI / drivenTeeth;
+72  }</code></pre>
+        </section>
+
+        <section class="panel" aria-labelledby="canvas-title">
+          <h2 id="canvas-title">2. Size a canvas backing store</h2>
+          <p>
+            The canvas below is always 300 × 150 CSS pixels on the page. What changes is its backing store, the bitmap behind it. The
+            magnifier copies a 50 × 25 CSS pixel patch of it, around the label, without smoothing, so each square you see there is one
+            backing-store pixel, whatever your own screen's ratio is.
+          </p>
+
+          <label><input id="scale-dpr" type="checkbox" checked> Scale the backing store by the ratio, as <code>fit</code> does</label>
+          <label for="ratio">Ratio to size for</label>
+          <input id="ratio" type="range" min="1" max="3" step="0.25" value="2">
+          <p class="muted">Ratio: <output for="ratio">2</output> · <span id="real-dpr"></span></p>
+          <label><input id="skip-transform" type="checkbox"> Skip <code>setTransform</code> after the resize</label>
+          <p class="muted">Canvas, 300 × 150 CSS px:</p>
+
+          <canvas id="scene" role="img" aria-label="A gauge arc, a thin diagonal line and the label delta 37 degrees, drawn on a canvas"></canvas>
+          <p class="muted">Magnifier, 6×:</p>
+          <canvas id="magnifier" role="img" aria-label="The patch around the label, enlarged six times without smoothing, one square per backing-store pixel"></canvas>
+
+          <dl class="readout">
+            <div>
+              <dt>CSS size</dt>
+              <dd id="css-size">300 × 150</dd>
+            </div>
+            <div>
+              <dt>Backing store</dt>
+              <dd id="store-size">600 × 300</dd>
+            </div>
+            <div>
+              <dt>Transform scale</dt>
+              <dd id="transform-scale">2</dd>
+            </div>
+            <div>
+              <dt>A 1.5 px line spans</dt>
+              <dd id="line-pixels">3 store px</dd>
+            </div>
+          </dl>
+          <p id="canvas-status" aria-live="polite"></p>
+
+          <p class="muted">
+            The sizing follows <code>fit</code> in <code>src/components/modules/magneticField/MotorCrossSection.tsx</code> L270–279 at commit
+            <code>d8e397b</code>. Every fit assigns <code>canvas.width</code>, which also resets the context, so the transform has to be set
+            again after it. The magnifier is itself fitted to your screen's real <code>devicePixelRatio</code>, read again on every redraw.
+          </p>
+        </section>
+
+        <section class="panel" data-quiz aria-labelledby="recall-title">
+          <h2 id="recall-title">3. Check yourself</h2>
+
+          <div class="question" data-answer="a">
+            <p>A 13-tooth driver turns by one tooth, 2π/13. How does the 39-tooth gear it drives move?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">By one of its own teeth, 9.23°, the other way</button>
+              <button type="button" data-choice="b">By 27.69°, the other way</button>
+              <button type="button" data-choice="c">By one of its own teeth, 9.23°, the same way</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The ratio term scales the turn by N₁/N₂ = 13/39 and flips its sign: −2π/39. One driver tooth past the contact point moves exactly one driven tooth past it.</p>
+          </div>
+
+          <div class="question" data-answer="b">
+            <p>Delete <code>- Math.PI / drivenTeeth</code>. Which test in <code>gearGeometry.test.ts</code> stays green?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The phase test, because the gears still turn at the right speed</button>
+              <button type="button" data-choice="b">The speed test, because it subtracts <code>meshedAngle(0, …)</code></button>
+              <button type="button" data-choice="c">Neither: every test that calls <code>meshedAngle</code> fails</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The speed test measures a difference of two angles, so any constant offset cancels. The three phase cases fail, and so does the reverse model's mesh test: 4 of 74.</p>
+          </div>
+
+          <div class="question" data-answer="c">
+            <p>A canvas is 300 × 150 CSS pixels on a display with <code>devicePixelRatio</code> 2. Its backing store should be:</p>
+            <div class="choices">
+              <button type="button" data-choice="a">300 × 150, with <code>ctx.scale(2, 2)</code></button>
+              <button type="button" data-choice="b">150 × 75</button>
+              <button type="button" data-choice="c">600 × 300, then <code>setTransform(2, 0, 0, 2, 0, 0)</code></button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>One backing-store pixel per device pixel: the CSS size times the ratio. The transform then lets drawing code keep working in CSS pixels.</p>
+          </div>
+
+          <div class="question" data-answer="a">
+            <p>Why does <code>fit</code> call <code>setTransform</code> after every resize, instead of <code>ctx.scale(dpr, dpr)</code> once on mount?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Assigning <code>canvas.width</code> resets the transform, and <code>setTransform</code> replaces it rather than multiplying</button>
+              <button type="button" data-choice="b"><code>ctx.scale</code> is slower than <code>setTransform</code></button>
+              <button type="button" data-choice="c">A <code>ResizeObserver</code> clears the transform when it fires</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>After a resize, a transform set once on mount is gone, and the drawing shrinks into the top-left corner. Calling <code>scale</code> again without a resize would compound instead: 2, then 4, then 8.</p>
+          </div>
+
+          <div class="question" data-answer="b">
+            <p>Module 3's field lines are recomputed from the rotor angle every frame, and whole families come and go as the field weakens. Which primitive fits them?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">SVG: one <code>&lt;path&gt;</code> per line, updated by ref</button>
+              <button type="button" data-choice="b">Canvas: clear and repaint every frame</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Marks with no identity from one frame to the next belong on a canvas. In SVG, every frame would rewrite every path's <code>d</code> and add or remove elements. A gear is the opposite: one fixed path that only turns.</p>
+          </div>
+
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-04">← Previous: Slice 04 · The 60fps State Boundary</a>
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-06">Next: Slice 06 · React Composition →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 05 widgets. Hand port of src/components/modules/drivetrain/gearGeometry.ts L57-60, L62-72, L74-91 and L93-96 @ d8e397b,
+      // and of the canvas fit in src/components/modules/magneticField/MotorCrossSection.tsx L270-279 @ d8e397b.
+      // The TypeScript is the source of truth.
+      (function () {
+        'use strict';
+        var CENTRE_DISTANCE = 140; // the Module 2 cutaway's spacing, DrivetrainCutaway.tsx L35-37
+
+        function moduleForCentreDistance(c, n1, n2) { return (2 * c) / (n1 + n2); } // L57-60
+        function pitchRadius(m, n) { return (m * n) / 2; } // L53-55
+
+        // L70-72. With naive = true, the offset loses its - PI / drivenTeeth term.
+        function meshedAngle(driverAngle, driverTeeth, drivenTeeth, contactAngle, naive) {
+          var offset = naive ? Math.PI : Math.PI - Math.PI / drivenTeeth;
+          return -(driverAngle - contactAngle) * (driverTeeth / drivenTeeth) + contactAngle + offset;
+        }
+
+        function gearPath(teeth, m) { // L79-91
+          var rp = pitchRadius(m, teeth);
+          var ra = rp + m;
+          var rr = Math.max(rp - 1.25 * m, m * 0.5);
+          var quarter = Math.PI / (2 * teeth);
+          var pts = [];
+          function pt(r, a) { return (r * Math.cos(a)).toFixed(2) + ' ' + (r * Math.sin(a)).toFixed(2); }
+          for (var k = 0; k < teeth; k += 1) {
+            var c = (2 * Math.PI * k) / teeth;
+            pts.push(pt(rr, c - 1.4 * quarter), pt(ra, c - 0.6 * quarter), pt(ra, c + 0.6 * quarter), pt(rr, c + 1.4 * quarter));
+          }
+          return 'M' + pts.join(' L') + ' Z';
+        }
+
+        function toDeg(rad) { return ((rad * 180) / Math.PI).toFixed(2); } // L94-96
+        function frac(x) { return x - Math.floor(x); }
+
+        // Like setAttr in src/components/shared/format.ts L11-13: write only when the string changed.
+        function setAttr(el, name, value) { if (el.getAttribute(name) !== value) el.setAttribute(name, value); }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var kit = window.CourseKit;
+
+          // --- 1. Gears ---------------------------------------------------------
+          var n1El = document.getElementById('driver-teeth');
+          var n2El = document.getElementById('driven-teeth');
+          var angleEl = document.getElementById('driver-angle');
+          var naiveEl = document.getElementById('naive');
+          var spinBtn = document.getElementById('spin-btn');
+          var driverRot = document.getElementById('driver-rot');
+          var drivenRot = document.getElementById('driven-rot');
+          var contact = document.getElementById('contact');
+          var gearStatus = document.getElementById('gear-status');
+          var builtFor = '';
+          var theta1 = 0;
+          var spinHandle = 0;
+          var lastT = 0;
+
+          function rebuildPaths(n1, n2) {
+            var key = n1 + ':' + n2;
+            if (key === builtFor) return;
+            builtFor = key;
+            var m = moduleForCentreDistance(CENTRE_DISTANCE, n1, n2);
+            document.getElementById('driver-path').setAttribute('d', gearPath(n1, m));
+            document.getElementById('driven-path').setAttribute('d', gearPath(n2, m));
+            setAttr(contact, 'cx', (150 + pitchRadius(m, n1)).toFixed(2));
+            setAttr(contact, 'cy', '150');
+          }
+
+          // Returns the state shown, so the status line can describe it.
+          function renderGears() {
+            var n1 = Number(n1El.value);
+            var n2 = Number(n2El.value);
+            var naive = naiveEl.checked;
+            rebuildPaths(n1, n2);
+            var theta2 = meshedAngle(theta1, n1, n2, 0, naive);
+            setAttr(driverRot, 'transform', 'rotate(' + toDeg(theta1) + ')');
+            setAttr(drivenRot, 'transform', 'rotate(' + toDeg(theta2) + ')');
+            // gearGeometry.test.ts L39-42, with contact = 0.
+            var phase1 = frac((0 - theta1) / ((2 * Math.PI) / n1));
+            var phase2 = frac((0 + Math.PI - theta2) / ((2 * Math.PI) / n2));
+            var sum = frac(phase1 + phase2 + 1e-9);
+            var meshed = Math.abs(sum - 0.5) < 1e-6;
+            document.getElementById('driver-rotate').textContent = 'rotate(' + toDeg(theta1) + ')';
+            document.getElementById('driven-rotate').textContent = 'rotate(' + toDeg(theta2) + ')';
+            document.getElementById('phase-sum').textContent = (sum > 1 - 1e-6 ? 0 : sum).toFixed(3);
+            document.getElementById('verdict').textContent = meshed ? 'tooth into gap' : 'tooth on tooth';
+            setAttr(contact, 'stroke', meshed ? '#f8fafc' : '#f87171');
+            return { n1: n1, n2: n2, naive: naive, theta2: theta2, meshed: meshed };
+          }
+
+          function announce() {
+            var s = renderGears();
+            gearStatus.textContent = s.n1 + ' driving ' + s.n2 + (s.naive ? ', naive offset' : '') + ': driven gear at rotate(' +
+              toDeg(s.theta2) + '), ' + (s.meshed ? 'tooth into gap.' : 'tooth on tooth: the outlines overlap.');
+          }
+
+          function stopSpin() {
+            if (spinHandle) cancelAnimationFrame(spinHandle);
+            spinHandle = 0;
+            spinBtn.setAttribute('aria-pressed', 'false');
+            spinBtn.textContent = 'Turn the driver';
+          }
+
+          // One loop, started and stopped by the button, like a module's useAnimationFrame. 30°/s of driver rotation.
+          function onFrame(t) {
+            var dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0;
+            lastT = t;
+            // theta1 stays continuous: wrapping it would jump the driven gear by 2π·N₁/N₂, a whole number of its
+            // teeth but not of its turns, so its tooth-0 marker would leap. Only the slider's value is wrapped.
+            theta1 += dt * (Math.PI / 6);
+            angleEl.value = String(((Math.round((theta1 * 180) / Math.PI) % 360) + 360) % 360);
+            angleEl.setAttribute('aria-valuetext', angleEl.value + '°');
+            var out = document.querySelector('output[for="driver-angle"]');
+            if (out) out.textContent = angleEl.value + '°';
+            renderGears();
+            spinHandle = requestAnimationFrame(onFrame);
+          }
+
+          spinBtn.addEventListener('click', function () {
+            if (spinHandle) {
+              stopSpin();
+              announce();
+              return;
+            }
+            lastT = 0;
+            spinBtn.setAttribute('aria-pressed', 'true');
+            spinBtn.textContent = 'Stop';
+            spinHandle = requestAnimationFrame(onFrame);
+          });
+          // Like a module tab that becomes inactive: stop the loop when the page is hidden.
+          document.addEventListener('visibilitychange', function () { if (document.hidden) stopSpin(); });
+
+          kit.bindRange(n1El, { format: function (v) { return v + ' teeth'; }, onInput: announce });
+          kit.bindRange(n2El, { format: function (v) { return v + ' teeth'; }, onInput: announce });
+          kit.bindRange(angleEl, {
+            format: function (v) { return v + '°'; },
+            onInput: function (v) {
+              if (spinHandle) stopSpin();
+              // The slider shows 0-360°: move to the angle with that reading nearest the current one, so dragging
+              // after a few spun turns does not jump the driven gear by whole driver turns.
+              var turn = 2 * Math.PI;
+              var target = (v * Math.PI) / 180;
+              theta1 = target + turn * Math.round((theta1 - target) / turn);
+              announce();
+            },
+          });
+          naiveEl.addEventListener('change', announce);
+
+          // --- 2. Canvas --------------------------------------------------------
+          var CSS_W = 300;
+          var CSS_H = 150;
+          var CROP = { x: 30, y: 55, w: 50, h: 25 }; // CSS px around the label
+          var ZOOM = 6;
+          var scene = document.getElementById('scene');
+          var mag = document.getElementById('magnifier');
+          var sctx = scene.getContext('2d');
+          var mctx = mag.getContext('2d');
+          var scaleEl = document.getElementById('scale-dpr');
+          var ratioEl = document.getElementById('ratio');
+          var skipEl = document.getElementById('skip-transform');
+          var canvasStatus = document.getElementById('canvas-status');
+
+          var real = window.devicePixelRatio || 1;
+          // Default to at least 2, so the toggle shows a difference in the magnifier even on a ratio-1 screen.
+          ratioEl.value = String(Math.min(3, Math.max(2, Math.round(real * 4) / 4)));
+
+          function drawScene(ctx) {
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, CSS_W, CSS_H);
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(150, 140);
+            ctx.lineTo(290, 12);
+            ctx.stroke();
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(150, 140, 110, Math.PI * 1.08, Math.PI * 1.92);
+            ctx.stroke();
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '700 12px system-ui, sans-serif';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('δ 37°', 36, 68);
+          }
+
+          function renderCanvas() {
+            var scaled = scaleEl.checked;
+            var ratio = Number(ratioEl.value);
+            var dpr = scaled ? ratio : 1;
+            // fit(): CSS size, then backing store, then the transform. Assigning width resets the context.
+            scene.style.width = CSS_W + 'px';
+            scene.style.height = CSS_H + 'px';
+            scene.width = Math.round(CSS_W * dpr);
+            scene.height = Math.round(CSS_H * dpr);
+            if (!skipEl.checked) sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawScene(sctx);
+            var applied = sctx.getTransform().a;
+
+            // The magnifier is fitted to this screen's real ratio, read again on every redraw.
+            var realNow = window.devicePixelRatio || 1;
+            var mw = CROP.w * ZOOM;
+            var mh = CROP.h * ZOOM;
+            mag.style.width = mw + 'px';
+            mag.style.height = mh + 'px';
+            mag.width = Math.round(mw * realNow);
+            mag.height = Math.round(mh * realNow);
+            mctx.setTransform(realNow, 0, 0, realNow, 0, 0);
+            mctx.imageSmoothingEnabled = false;
+            mctx.drawImage(scene, CROP.x * dpr, CROP.y * dpr, CROP.w * dpr, CROP.h * dpr, 0, 0, mw, mh);
+
+            document.getElementById('real-dpr').textContent = 'your screen reports devicePixelRatio ' + Number(realNow.toFixed(2));
+            document.getElementById('css-size').textContent = CSS_W + ' × ' + CSS_H;
+            document.getElementById('store-size').textContent = scene.width + ' × ' + scene.height;
+            document.getElementById('transform-scale').textContent = String(Number(applied.toFixed(2)));
+            document.getElementById('line-pixels').textContent = Number((1.5 * applied).toFixed(2)) + ' store px';
+            var note;
+            if (!scaled) note = 'Unscaled: one store pixel per CSS pixel. On a screen with a ratio above 1, the browser stretches it and everything looks soft.';
+            else if (skipEl.checked && dpr !== 1) note = 'Resized without setTransform: the drawing uses CSS coordinates on a ' + dpr + '× store, so it shrinks into the top-left corner.';
+            else note = 'Scaled: each CSS pixel covers ' + dpr + ' × ' + dpr + ' store pixels, and drawing code still works in CSS pixels.';
+            canvasStatus.textContent = note;
+          }
+
+          kit.bindRange(ratioEl, { format: function (v) { return String(v); }, onInput: renderCanvas });
+          scaleEl.addEventListener('change', renderCanvas);
+          skipEl.addEventListener('change', renderCanvas);
+          window.addEventListener('resize', renderCanvas);
+        });
+      })();
+    </script>
+  </body>
+</html>
