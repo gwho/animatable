@@ -120,11 +120,49 @@ Unit conversions used: 1 km/h = 1/3.6 m/s; 1 mph = 1.609344 km/h (exact by defin
 
 ## 7. Worked numerical examples
 
-Pending.
+All inputs are production constants at the investigated SHA; every result is reproduced by the experiment (check IDs in brackets).
+
+**ICE, R selected at 100 km/h, full throttle, `auto-slip`.**
+
+1. Road speed $v_0 = 100/3.6 = 27.778$ m/s; wheel speed $\omega_w = 27.778/0.32 = 86.806$ rad/s.
+2. Slip speed target at throttle 1: 2,800 rpm, so $\omega_e = 2800 \cdot 2\pi/60 = 293.22$ rad/s.
+3. Engine torque at 2,800 rpm: $x = (2800-800)/(3800-800) = 2/3$, smoothstep $= 3x^2 - 2x^3 = 20/27$, $\tau_c = 180 + 180 \cdot 20/27 = 313.33$ N·m [I1].
+4. Wheel torque: $\tau_w = -313.33 \times 11.9 \times 0.88 = -3{,}281.2$ N·m [I2].
+5. Forces: tractive $-3281.2/0.32 = -10{,}253.8$ N; drag $0.5 \cdot 1.225 \cdot 0.28 \cdot 2.3 \cdot 27.778^2 = 304.4$ N; rolling $0.012 \cdot 1650 \cdot 9.81 = 194.2$ N. Net $-10{,}752.4$ N, so $a_0 = -6.517$ m/s² [I3].
+6. True input-shaft speed: $\omega_\text{in} = -86.806 \times 11.9 = -1{,}033.0$ rad/s ($-9{,}864$ rpm).
+7. Slip power reported: $313.33 \times 293.22 = 91.9$ kW [I4]. True: $313.33 \times (293.22 + 1033.0) = 415.5$ kW [I5]. Ratio 4.52.
+
+**EV, R selected at 100 km/h, full throttle, field weakening on.**
+
+1. Rotor speed $\omega_m = 86.806 \times 9 = 781.25$ rad/s = 7,460.4 rpm [E1], above the 4,500 rpm base speed.
+2. Base power $P_\text{base} = 400 \times (4500 \cdot 2\pi/60) = 188.50$ kW; torque magnitude $188{,}496/781.25 = 241.27$ N·m [E2].
+3. Wheel torque $-241.27 \times 9 \times 0.95 = -2{,}062.9$ N·m [E3]; net force $-6{,}446.5 - 304.4 - 194.2 = -6{,}945.1$ N; $a_0 = -4.209$ m/s² [E4].
+4. Shaft power $\tau\omega_m = -241.27 \times 781.25 = -188.5$ kW [E5]: generating (regeneration by sign), not plugging [E6].
+
+**Recommended behaviour (neutral while inhibited).** Wheel torque 0; initial coast deceleration $-(194.2 + 304.4)/1650 = -0.302$ m/s². Closed-form coast time from 100 km/h to 8 km/h is 150.2 s and to 0.5 m/s is 164.8 s (no brakes are modelled) [C1, C2].
 
 ## 8. Current vs expected behaviour
 
-Pending.
+"Expected" is the behaviour recommended in section 12 (R inhibited, car in neutral until below the threshold). Relative difference is undefined where the expected value is zero.
+
+| Case | Current (SHA `960fbb1`) | Expected | Abs. diff | Rel. diff |
+| --- | --- | --- | --- | --- |
+| ICE wheel torque, first step | −3,281.2 N·m | 0 N·m | 3,281.2 N·m | n/a (expected 0) |
+| ICE initial acceleration | −6.517 m/s² | −0.302 m/s² | 6.214 m/s² | +2,057 % |
+| ICE clutch state | `slipping`, engine 2,800 rpm | `open`, engine free-revs (N path) | — | — |
+| ICE slip power reported (current) vs true (current) | 91.9 kW | 415.5 kW | 323.7 kW | −77.9 % (B1) |
+| ICE slip power under recommendation | 91.9 kW | 0 W | 91.9 kW | n/a (expected 0) |
+| ICE time to stop / distance | 4.350 s / 60.05 m (RK4 reference 4.345 s / 60.06 m) | coasts; 164.8 s to reach 0.5 m/s | — | — |
+| ICE after stopping | reverses, −68.5 km/h at t = 8 s | stays in N until $v \le v_\text{th}$, then engages R | — | — |
+| EV wheel torque, first step | −2,062.9 N·m | 0 N·m | 2,062.9 N·m | n/a (expected 0) |
+| EV initial acceleration | −4.209 m/s² | −0.302 m/s² | 3.907 m/s² | +1,293 % |
+| EV shaft power | −188.5 kW (regeneration by sign) | 0 W | 188.5 kW | n/a (expected 0) |
+| EV phase sequence | `ACB` immediately | `ABC` until engaged | — | — |
+| EV time to stop / distance (FW on) | 4.700 s / 70.02 m (RK4 4.682 s / 69.94 m) | coasts; 150.2 s to reach 8 km/h | — | — |
+| EV after stopping | reverses, −73.6 km/h at t = 8 s | engages R only below $v_\text{th}$ | — | — |
+| EV, field weakening off | 0 N·m above 4,500 rpm (coasts 100 → 60.3 km/h), then −400 N·m; stops at 49.67 s after 1,049 m | 0 N·m (N) | — | — |
+
+The F02 numbers are re-verified: −3,281 N·m and the reversal through zero reproduce exactly, and so do the B1 figures 91.9 kW versus ≈415.5 kW [I2, I4, I5, I8].
 
 ## 9. Supporting evidence and primary references
 
@@ -156,7 +194,64 @@ Pending.
 
 ## Reproduction
 
-Pending.
+- **Command:** `node docs/research/experiments/R3-reverse-at-speed.mjs` (from the repository root; exit code 0 means every self-check passed)
+- **Inputs, expected results, actual results, tolerances:** as printed by the experiment (pasted below)
+- **Software:** Node v22.23.5, TypeScript 7.0.2 (`npx tsc`), Linux 6.18 (x86_64)
+- **Production comparison:** the script builds `src/physics` read-only into a fresh temporary directory with `npx tsc src/physics/index.ts --ignoreConfig --outDir <tmpdir> --module commonjs --target es2022` and `require()`s the output from there; nothing is written into `src/`. `R3_BUILD_DIR=<dir>` reuses a directory built with the same command.
+
+Output at the investigated SHA:
+
+```text
+R3 reverse-at-speed experiment
+Node v22.23.5; production build dir <tmpdir>
+Inputs: v0 = 27.7778 m/s (100 km/h), throttle = 1, grade = 0 %, iceGearMode = auto, iceClutchMode = auto-slip,
+        selector D -> R before the first step, dt = FIXED_DT = 0.016667 s, horizon 90 s; fieldWeakening on (EV-off case separate)
+
+PASS  K1    VEHICLE_PARAMS.massKg                                      expected     1650.0000  actual     1650.0000  tol 0 kg
+PASS  K2    ICE_REVERSE_RATIO * ICE_FINAL_DRIVE                        expected       11.9000  actual       11.9000  tol 0 -
+PASS  K3    EV_REDUCTION_RATIO                                         expected        9.0000  actual        9.0000  tol 0 -
+PASS  I1    ICE engine torque at slip speed 2800 rpm                   expected      313.3333  actual      313.3333  tol 0.01 N·m
+PASS  I2    ICE wheel torque in R at 100 km/h                          expected    -3281.2267  actual    -3281.2267  tol 0.05 N·m
+PASS  I3    ICE initial acceleration                                   expected       -6.5166  actual       -6.5166  tol 0.001 m/s²
+PASS  I4    ICE clutch slip power REPORTED (T·ω_e, Δω ignores ω_in<0)  expected    91874.1318  actual    91874.1318  tol 1 W
+PASS  I5    ICE clutch slip power TRUE |T·(ω_e − ω_in)|                expected   415543.1133  actual   415543.1133  tol 1 W
+PASS  I6    ICE time to stop (prod dt=1/60 vs RK4 1e-4)                expected        4.3449  actual        4.3500  tol 0.03333 s
+PASS  I7    ICE distance to stop                                       expected       60.0569  actual       60.0526  tol 0.6006 m
+PASS  I8    ICE reverses after stopping (v < 0 at t = 8 s)             expected          true  actual          true  tol - 
+INFO        ICE clutchState / engineRpm / inputShaftRpm reported: slipping / 2800.0 rpm / 0.0 rpm
+INFO        ICE input-shaft speed a rigid reverse train would impose: -9864.3 rpm
+INFO        ICE slip power reported / true (first step): 91.9 kW / 415.5 kW (ratio 4.52)
+INFO        ICE clutch energy until stop reported / true: 398.1 kJ / 1095.2 kJ (kinetic energy at 100 km/h = 636.6 kJ)
+INFO        ICE velocity at t = 8 s: -19.037 m/s (-68.53 km/h)
+
+PASS  E1    EV motor speed at 100 km/h                                 expected     7460.3880  actual     7460.3880  tol 0.01 rpm
+PASS  E2    EV motor torque magnitude (field weakening, τ = P_base/ω)  expected      241.2743  actual      241.2743  tol 0.01 N·m
+PASS  E3    EV wheel torque in R at 100 km/h                           expected    -2062.8954  actual    -2062.8954  tol 0.05 N·m
+PASS  E4    EV initial acceleration                                    expected       -4.2092  actual       -4.2092  tol 0.001 m/s²
+PASS  E5    EV shaft mechanical power τ·ω (negative = generating)      expected  -188495.5592  actual  -188495.5592  tol 1 W
+PASS  E6    EV implied electrical power is generating, not plugging    expected          true  actual          true  tol - 
+PASS  E7    EV time to stop (FW on)                                    expected        4.6822  actual        4.7000  tol 0.03333 s
+PASS  E8    EV distance to stop (FW on)                                expected       69.9406  actual       70.0227  tol 0.6994 m
+PASS  E9    EV reverses after stopping (v < 0 at t = 8 s)              expected          true  actual          true  tol - 
+PASS  E10   EV time to stop (FW off: 0 N·m above 4500 rpm)             expected       49.6619  actual       49.6667  tol 0.03333 s
+PASS  E11   EV distance to stop (FW off)                               expected     1049.3103  actual     1049.3411  tol 10.49 m
+INFO        EV phaseSequence after selecting R: ACB
+INFO        EV mechanical power at first step: -188.5 kW
+INFO        EV velocity at t = 8 s: -20.459 m/s (-73.65 km/h)
+
+PASS  C1    Coast 100 km/h -> 8 km/h (EV threshold option), closed form vs RK4 expected      150.2262  actual      150.2262  tol 0.01 s
+PASS  C2    Coast 100 km/h -> 0.5 m/s (ICE threshold option), closed form vs RK4 expected      164.7940  actual      164.7940  tol 0.01 s
+INFO        Initial coast deceleration at 100 km/h in N: -0.3022 m/s²
+INFO        Coast-down time 100 km/h -> 8 km/h / -> 0.5 m/s (no brakes): 150.23 s / 164.79 s
+
+Summary (production, dt = 1/60 s):
+  ICE: wheel torque -3281.2 N·m, a0 -6.517 m/s², stop at 4.350 s after 60.05 m, then reverses
+  EV (FW on):  wheel torque -2062.9 N·m, a0 -4.209 m/s², stop at 4.700 s after 70.02 m, then reverses
+  EV (FW off): stop at 49.667 s after 1049.34 m
+  Reference (RK4, 1e-4 s): ICE 4.345 s / 60.06 m; EV FW on 4.682 s / 69.94 m; EV FW off 49.662 s / 1049.31 m
+
+ALL CHECKS PASS
+```
 
 ## Independent review
 
