@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MathML reference set for Phase 2 lessons</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+  <main class="page">
+    <p class="crumbs"><a href="../index.html">Course map</a></p>
+    <h1>MathML reference set for Phase 2 lessons</h1>
+    <p>Phase 2 lessons write equations in native MathML, styled by <code>assets/course.css</code>. Each block below is one structure a Phase 2 lesson needs. Copy the markup when you author a lesson, and open this page in a new browser to check that the structures render: stretched brackets wrap their contents, fractions stack, and no glyph shows as an empty box.</p>
+    <p class="muted">Not a lesson. It is the visual acceptance set for the course's maths rendering and the fixture for the MathML structure check.</p>
+
+    <section aria-labelledby="h1">
+      <h2 id="h1">A1. Nested fractions (equivalent mass)</h2>
+      <div class="eq" id="a1" role="group" aria-label="Equation A1, equivalent mass"><math display="block">
+        <msub><mi>m</mi><mtext>eq</mtext></msub><mo>=</mo><mi>m</mi><mo>+</mo>
+        <mfrac><mrow><msub><mi>J</mi><mtext>w</mtext></msub><mo>+</mo><mfrac><mrow><msup><mi>G</mi><mn>2</mn></msup><msub><mi>J</mi><mtext>m</mtext></msub></mrow><mi>η</mi></mfrac></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h2">
+      <h2 id="h2">A2. Super- and subscripts (aero drag, rolling resistance)</h2>
+      <div class="eq" id="a2" tabindex="0" role="group" aria-label="Equation A2, road load force"><math display="block">
+        <msub><mi>F</mi><mtext>road</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>ρ</mi><msub><mi>C</mi><mi>d</mi></msub><mi>A</mi><msup><mi>v</mi><mn>2</mn></msup><mo>+</mo><msub><mi>C</mi><mtext>rr</mtext></msub><mi>m</mi><mi>g</mi><mi>cos</mi><mo>⁡</mo><mi>θ</mi><mo>+</mo><mi>m</mi><mi>g</mi><mi>sin</mi><mo>⁡</mo><mi>θ</mi>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h3">
+      <h2 id="h3">A3. Stretchable parentheses and brackets</h2>
+      <div class="eq" id="a3" tabindex="0" role="group" aria-label="Equation A3, dq power and torque"><math display="block">
+        <mi>P</mi><mo>=</mo><mfrac><mn>3</mn><mn>2</mn></mfrac>
+        <mrow><mo>(</mo><msub><mi>v</mi><mi>d</mi></msub><msub><mi>i</mi><mi>d</mi></msub><mo>+</mo><msub><mi>v</mi><mi>q</mi></msub><msub><mi>i</mi><mi>q</mi></msub><mo>)</mo></mrow><mo>,</mo><mspace width="1em"></mspace>
+        <mi>τ</mi><mo>=</mo><mfrac><mn>3</mn><mn>2</mn></mfrac><mi>p</mi>
+        <mrow><mo>[</mo><msub><mi>λ</mi><mtext>m</mtext></msub><msub><mi>i</mi><mi>q</mi></msub><mo>+</mo><mrow><mo>(</mo><msub><mi>L</mi><mi>d</mi></msub><mo>−</mo><msub><mi>L</mi><mi>q</mi></msub><mo>)</mo></mrow><msub><mi>i</mi><mi>d</mi></msub><msub><mi>i</mi><mi>q</mi></msub><mo>]</mo></mrow>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h4">
+      <h2 id="h4">A4. Square roots (current magnitude, voltage limit)</h2>
+      <div class="eq" id="a4" tabindex="0" role="group" aria-label="Equation A4, current magnitude and voltage limit"><math display="block">
+        <mrow><mo>|</mo><mi>I</mi><mo>|</mo></mrow><mo>=</mo><msqrt><msubsup><mi>i</mi><mi>d</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>i</mi><mi>q</mi><mn>2</mn></msubsup></msqrt><mo>≤</mo><msub><mi>I</mi><mtext>max</mtext></msub><mo>,</mo><mspace width="1em"></mspace>
+        <msub><mi>V</mi><mtext>max</mtext></msub><mo>=</mo><mfrac><msub><mi>V</mi><mtext>dc</mtext></msub><msqrt><mn>3</mn></msqrt></mfrac>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h5">
+      <h2 id="h5">A5. Summation (discrete energy ledger)</h2>
+      <div class="eq" id="a5" role="group" aria-label="Equation A5, discrete work sum"><math display="block">
+        <msub><mi>W</mi><mi>N</mi></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>N</mi><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>F</mi><mi>k</mi></msub><mspace width="0.17em"></mspace><mrow><mo>(</mo><msub><mi>x</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>x</mi><mi>k</mi></msub><mo>)</mo></mrow>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h6">
+      <h2 id="h6">A6. Definite integrals (work and PI control)</h2>
+      <div class="eq" id="a6" role="group" aria-label="Equation A6, PI control law"><math display="block">
+        <mi>u</mi><mrow><mo>(</mo><mi>t</mi><mo>)</mo></mrow><mo>=</mo><msub><mi>K</mi><mi>p</mi></msub><mi>e</mi><mrow><mo>(</mo><mi>t</mi><mo>)</mo></mrow><mo>+</mo><msub><mi>K</mi><mi>i</mi></msub><msubsup><mo>∫</mo><mn>0</mn><mi>t</mi></msubsup><mi>e</mi><mrow><mo>(</mo><mi>τ</mi><mo>)</mo></mrow><mspace width="0.17em"></mspace><mi mathvariant="normal">d</mi><mi>τ</mi>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h7">
+      <h2 id="h7">A7. Partial derivatives (sensitivity)</h2>
+      <div class="eq" id="a7" role="group" aria-label="Equation A7, sensitivity and mixed partial derivative"><math display="block">
+        <msub><mi>S</mi><mi>p</mi></msub><mo>=</mo><mfrac><mi>p</mi><msub><mi>t</mi><mn>100</mn></msub></mfrac><mfrac><mrow><mo>∂</mo><msub><mi>t</mi><mn>100</mn></msub></mrow><mrow><mo>∂</mo><mi>p</mi></mrow></mfrac><mo>,</mo><mspace width="1em"></mspace>
+        <mfrac><mrow><msup><mo>∂</mo><mn>2</mn></msup><mi>f</mi></mrow><mrow><mo>∂</mo><mi>x</mi><mspace width="0.17em"></mspace><mo>∂</mo><mi>y</mi></mrow></mfrac>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h8">
+      <h2 id="h8">A8. Greek symbols</h2>
+      <div class="eq" id="a8" tabindex="0" role="group" aria-label="Equation A8, Greek symbols"><math display="block">
+        <mi>α</mi><mo>,</mo><mi>β</mi><mo>,</mo><mi>γ</mi><mo>,</mo><mi>δ</mi><mo>,</mo><mi>ε</mi><mo>,</mo><mi>η</mi><mo>,</mo><mi>θ</mi><mo>,</mo><mi>λ</mi><mo>,</mo><mi>μ</mi><mo>,</mo><mi>ρ</mi><mo>,</mo><mi>σ</mi><mo>,</mo><mi>τ</mi><mo>,</mo><mi>φ</mi><mo>,</mo><mi>ψ</mi><mo>,</mo><mi>ω</mi><mo>,</mo><mi mathvariant="normal">Δ</mi><mo>,</mo><mi mathvariant="normal">Ω</mi><mo>,</mo><mi mathvariant="normal">Φ</mi>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h9">
+      <h2 id="h9">A9. 2×2 matrix (Park transform)</h2>
+      <div class="eq" id="a9" role="group" aria-label="Equation A9, Park transform"><math display="block">
+        <mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>i</mi><mi>d</mi></msub></mtd></mtr><mtr><mtd><msub><mi>i</mi><mi>q</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo>
+        <mrow><mo>[</mo><mtable>
+          <mtr><mtd><mrow><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow></mtd><mtd><mrow><mi>sin</mi><mo>⁡</mo><mi>θ</mi></mrow></mtd></mtr>
+          <mtr><mtd><mrow><mo>−</mo><mi>sin</mi><mo>⁡</mo><mi>θ</mi></mrow></mtd><mtd><mrow><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow></mtd></mtr>
+        </mtable><mo>]</mo></mrow>
+        <mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>i</mi><mi>α</mi></msub></mtd></mtr><mtr><mtd><msub><mi>i</mi><mi>β</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h10">
+      <h2 id="h10">A10. 3×3 matrix (amplitude-invariant Clarke transform)</h2>
+      <div class="eq" id="a10" role="group" aria-label="Equation A10, Clarke transform"><math display="block">
+        <mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>i</mi><mi>α</mi></msub></mtd></mtr><mtr><mtd><msub><mi>i</mi><mi>β</mi></msub></mtd></mtr><mtr><mtd><msub><mi>i</mi><mn>0</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo>
+        <mfrac><mn>2</mn><mn>3</mn></mfrac>
+        <mrow><mo>[</mo><mtable>
+          <mtr><mtd><mn>1</mn></mtd><mtd><mrow><mo>−</mo><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow></mtd><mtd><mrow><mo>−</mo><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow></mtd></mtr>
+          <mtr><mtd><mn>0</mn></mtd><mtd><mfrac><msqrt><mn>3</mn></msqrt><mn>2</mn></mfrac></mtd><mtd><mrow><mo>−</mo><mfrac><msqrt><mn>3</mn></msqrt><mn>2</mn></mfrac></mrow></mtd></mtr>
+          <mtr><mtd><mfrac><mn>1</mn><mn>2</mn></mfrac></mtd><mtd><mfrac><mn>1</mn><mn>2</mn></mfrac></mtd><mtd><mfrac><mn>1</mn><mn>2</mn></mfrac></mtd></mtr>
+        </mtable><mo>]</mo></mrow>
+        <mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>i</mi><mi>a</mi></msub></mtd></mtr><mtr><mtd><msub><mi>i</mi><mi>b</mi></msub></mtd></mtr><mtr><mtd><msub><mi>i</mi><mi>c</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow>
+      </math></div>
+    </section>
+
+    <section aria-labelledby="h11">
+      <h2 id="h11">A11. Multi-line equations (state space and RK4)</h2>
+      <div class="eq" id="a11" tabindex="0" role="group" aria-label="Equation A11, state space and Runge-Kutta 4"><math display="block">
+        <mtable class="align">
+          <mtr><mtd><mover><mi>𝐱</mi><mo>˙</mo></mover></mtd><mtd><mrow><mo>=</mo><mi>𝐀</mi><mi>𝐱</mi><mo>+</mo><mi>𝐁</mi><mi>𝐮</mi></mrow></mtd></mtr>
+          <mtr><mtd><mi>𝐲</mi></mtd><mtd><mrow><mo>=</mo><mi>𝐂</mi><mi>𝐱</mi><mo>+</mo><mi>𝐃</mi><mi>𝐮</mi></mrow></mtd></mtr>
+        </mtable>
+      </math>
+      <math display="block">
+        <mtable class="align">
+          <mtr><mtd><msub><mi>k</mi><mn>1</mn></msub></mtd><mtd><mrow><mo>=</mo><mi>f</mi><mrow><mo>(</mo><msub><mi>t</mi><mi>n</mi></msub><mo>,</mo><msub><mi>y</mi><mi>n</mi></msub><mo>)</mo></mrow></mrow></mtd></mtr>
+          <mtr><mtd><msub><mi>k</mi><mn>2</mn></msub></mtd><mtd><mrow><mo>=</mo><mi>f</mi><mrow><mo>(</mo><msub><mi>t</mi><mi>n</mi></msub><mo>+</mo><mfrac><mi>h</mi><mn>2</mn></mfrac><mo>,</mo><msub><mi>y</mi><mi>n</mi></msub><mo>+</mo><mfrac><mi>h</mi><mn>2</mn></mfrac><msub><mi>k</mi><mn>1</mn></msub><mo>)</mo></mrow></mrow></mtd></mtr>
+          <mtr><mtd><msub><mi>k</mi><mn>3</mn></msub></mtd><mtd><mrow><mo>=</mo><mi>f</mi><mrow><mo>(</mo><msub><mi>t</mi><mi>n</mi></msub><mo>+</mo><mfrac><mi>h</mi><mn>2</mn></mfrac><mo>,</mo><msub><mi>y</mi><mi>n</mi></msub><mo>+</mo><mfrac><mi>h</mi><mn>2</mn></mfrac><msub><mi>k</mi><mn>2</mn></msub><mo>)</mo></mrow></mrow></mtd></mtr>
+          <mtr><mtd><msub><mi>k</mi><mn>4</mn></msub></mtd><mtd><mrow><mo>=</mo><mi>f</mi><mrow><mo>(</mo><msub><mi>t</mi><mi>n</mi></msub><mo>+</mo><mi>h</mi><mo>,</mo><msub><mi>y</mi><mi>n</mi></msub><mo>+</mo><mi>h</mi><msub><mi>k</mi><mn>3</mn></msub><mo>)</mo></mrow></mrow></mtd></mtr>
+          <mtr><mtd><msub><mi>y</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub></mtd><mtd><mrow><mo>=</mo><msub><mi>y</mi><mi>n</mi></msub><mo>+</mo><mfrac><mi>h</mi><mn>6</mn></mfrac><mrow><mo>(</mo><msub><mi>k</mi><mn>1</mn></msub><mo>+</mo><mn>2</mn><msub><mi>k</mi><mn>2</mn></msub><mo>+</mo><mn>2</mn><msub><mi>k</mi><mn>3</mn></msub><mo>+</mo><msub><mi>k</mi><mn>4</mn></msub><mo>)</mo></mrow></mrow></mtd></mtr>
+        </mtable>
+      </math></div>
+    </section>
+  </main>
+</body>
+</html>

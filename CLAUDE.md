@@ -32,7 +32,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `src/components/modules/MagneticFieldExplorer.tsx` (+ `magneticField/`) — Module 3. HiDPI canvas PMSM cross-section (`MotorCrossSection`) and voltage-headroom telemetry fed by one rAF loop via refs; `motorView.ts` (tooth layout, phase currents, dipole field lines, √-compressed visual speed) is pure TS with tests. Motor operating point lives in `src/physics/pmsm.ts`.
 - `src/components/modules/ReverseComparison.tsx` (+ `reverse/`) — Module 4. `reverseModel.ts` is a pure kinematic model (constant-mesh forward pair + dog collar, sliding reverse idler with stop interlock, EV rotor/phase-sequence dynamics) with tests; `IdlerGearTrain` (SVG) and `InverterScope` (SVG motor + HiDPI canvas oscilloscope) render it by ref from one rAF loop. The selector is the store's shared `gearSelector`.
 - `docs/adr/` — Architecture Decision Records (why the codebase is shaped this way); `docs/agents/` — issue-tracker and domain context for agents; `GLOSSARY.md` — canonical domain terms (use them verbatim)
-- `scripts/` — CI helpers (`validate-html.mjs`, `coverage-summary.mjs`)
+- `scripts/` — CI helpers (`validate-html.mjs`, `validate-mathml.mjs`, `coverage-summary.mjs`), with `node --test` tests in `scripts/__tests__/`
 - `workbench.html` — Vite entry. The root `index.html`/`index.js`/`style.css` are the legacy "Animatable" demo; leave them alone.
 
 ## Critical Architectural Invariants
@@ -56,19 +56,19 @@ An interactive engineering learning application comparing the torque curves, dri
 - **ICE Shift Interrupt:** Upshifts occur at `6,200 RPM` and trigger a `300 ms` `isShifting` window where engine torque transmitted to the wheels drops to `0 Nm`.
 - **EV Constant Torque vs. Field Weakening:** Delivers `400 Nm` flat from `0` to `4,500 RPM` (base speed). Above `4,500 RPM`:
   - If `fieldWeakening === true`: Injects negative d-axis current ($-I_d$), weakening net rotor flux so torque decays hyperbolically ($\tau = P_{\text{base}} / \omega$) up to `18,000 RPM` while holding Back-EMF under the `800 V` DC bus ceiling.
-  - If `fieldWeakening === false`: Back-EMF hits `800 V` at `4,500 RPM`, collapsing stator current and dropping torque to `0 Nm`.
+  - If `fieldWeakening === false`: Back-EMF hits `800 V` at `4,500 RPM`, collapsing stator current and dropping torque to `0 Nm`. This cliff is an *idealised model behaviour* (the R = L = 0 limit, back-EMF compared directly with the bus); real machines fade gradually. Teach it as a model limitation, not as motor physics.
 
 ## Verification Commands
 - `npm run verify` — typecheck + tests + build in one go; must exit 0 before pushing
 - `npm test` — Run Vitest physics unit tests (must pass 100% before UI integration); `npm run test:coverage` adds v8 coverage
 - `npm run typecheck` — Run `tsc --noEmit` with zero errors
-- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`
+- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`, then `validate-mathml.mjs` for the MathML inside them (html-validate stops at `<math>`); `npm run test:scripts` — `node --test` for `scripts/__tests__/`
 - `npm run build` — Verify production bundle builds cleanly
 - `npm run dev` — Dev server (opens `/workbench.html`)
 
 ## Continuous Integration
 `.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as three gated jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`):
-- `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`
+- `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`, `test:scripts`
 - `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`
 - `production-build` — `needs: [static-checks, physics-unit-tests]`; builds with the Pages base
 

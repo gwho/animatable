@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Phase 2 lesson helpers: reference page</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+        </nav>
+        <p class="tag">Reference · not a lesson</p>
+        <h1>Phase 2 lesson helpers</h1>
+        <p>
+          A working example of every helper in <code>assets/phase2.js</code>, for lesson authors. The model is deliberately not
+          from the workbench: exponential decay, <code>dx/dt = −x/τ</code>, stepped with forward Euler and compared with the exact
+          solution <code>x(t) = e^(−t/τ)</code>.
+        </p>
+      </header>
+
+      <main>
+        <section class="panel" aria-labelledby="demo-title">
+          <h2 id="demo-title">Euler step size against the exact curve</h2>
+          <label for="dt">Time step Δt</label>
+          <input id="dt" type="range" min="0.05" max="2.5" step="0.05" value="0.5">
+          <p class="muted">Δt: <output for="dt">0.50 s</output></p>
+          <label for="tau">Time constant τ</label>
+          <input id="tau" type="range" min="0.5" max="4" step="0.1" value="2">
+          <p class="muted">τ: <output for="tau">2.0 s</output></p>
+          <p><button type="button" id="reset">Reset</button></p>
+
+          <svg id="plot" width="560" height="300" role="img" aria-labelledby="plot-title plot-desc">
+            <title id="plot-title">x against time: exact decay and the forward Euler approximation</title>
+            <desc id="plot-desc">The numbers are in the summary below the chart.</desc>
+          </svg>
+
+          <dl class="readout">
+            <dt>Exact x(6 s)</dt>
+            <dd id="exact">—</dd>
+            <dt>Euler x(6 s)</dt>
+            <dd id="euler">—</dd>
+            <dt>Error</dt>
+            <dd id="error">—</dd>
+          </dl>
+          <p id="summary" class="muted" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="api-title">
+          <h2 id="api-title">What each helper does here</h2>
+          <ul>
+            <li><code>CourseKit.bindRange</code> (frozen, from <code>quiz.js</code>) drives both sliders; <code>Phase2.formatNumber</code> formats their values.</li>
+            <li><code>Phase2.plot</code> draws both series with axes, ticks and a legend; the chart is decorative for screen readers, and the readout and summary carry the numbers.</li>
+            <li><code>Phase2.bindReset</code> restores the sliders' HTML defaults.</li>
+            <li><code>Phase2.announcer</code> updates the polite summary on <code>change</code> only, so dragging announces just the slider value.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      // Reference example for assets/phase2.js. Toy model: dx/dt = -x / tau, x(0) = 1.
+      document.addEventListener('DOMContentLoaded', function () {
+        'use strict';
+        var P = window.Phase2;
+        var T_END = 6;
+        var dtEl = document.getElementById('dt');
+        var tauEl = document.getElementById('tau');
+        var chart = P.plot(document.getElementById('plot'), { series: [] });
+        var announce = P.announcer(document.getElementById('summary'));
+        var last = null;
+
+        function simulate(dt, tau) {
+          var exact = [];
+          for (var i = 0; i <= 120; i += 1) {
+            var t = (T_END * i) / 120;
+            exact.push([t, Math.exp(-t / tau)]);
+          }
+          var euler = [[0, 1]];
+          var x = 1;
+          var t = 0;
+          while (t < T_END - 1e-12) {
+            var h = Math.min(dt, T_END - t);
+            x = x + h * (-x / tau);
+            t += h;
+            euler.push([t, x]);
+          }
+          return { exact: exact, euler: euler, xExact: Math.exp(-T_END / tau), xEuler: x };
+        }
+
+        function render() {
+          var dt = Number(dtEl.value);
+          var tau = Number(tauEl.value);
+          last = simulate(dt, tau);
+          chart.update({
+            xLabel: 'time t (s)',
+            yLabel: 'x',
+            x: [0, T_END],
+            series: [
+              { label: 'exact', points: last.exact },
+              { label: 'Euler', points: last.euler },
+            ],
+          });
+          document.getElementById('exact').textContent = P.formatNumber(last.xExact, 4);
+          document.getElementById('euler').textContent = P.formatNumber(last.xEuler, 4);
+          document.getElementById('error').textContent = P.formatNumber(last.xEuler - last.xExact, 4, { sci: true });
+        }
+
+        function summarise() {
+          announce('With Δt ' + P.formatNumber(Number(dtEl.value), 2) + ' s, Euler gives ' + P.formatNumber(last.xEuler, 4) +
+            ' at 6 s against ' + P.formatNumber(last.xExact, 4) + ' exact.');
+        }
+
+        window.CourseKit.bindRange(dtEl, { format: function (v) { return P.formatNumber(v, 2) + ' s'; }, onInput: render });
+        window.CourseKit.bindRange(tauEl, { format: function (v) { return P.formatNumber(v, 1) + ' s'; }, onInput: render });
+        dtEl.addEventListener('change', summarise);
+        tauEl.addEventListener('change', summarise);
+        P.bindReset(document.getElementById('reset'), [dtEl, tauEl]);
+        summarise();
+      });
+    </script>
+  </body>
+</html>

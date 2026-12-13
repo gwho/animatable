@@ -1,0 +1,50 @@
+# Research reports
+
+Each report answers one engineering question that a physics change or a course slice depends on. Reports are findings, not decisions: the "Recommended engineering decision" section is accepted or rejected on the report's pull request, and the dependent implementation spec summarises the report and cites it by an immutable commit SHA.
+
+- Structure: [TEMPLATE.md](TEMPLATE.md) (15 sections, Reproduction, Independent review).
+- Experiments: `experiments/RN-*.mjs`, standalone Node scripts that never modify `src/`. They print inputs, expected values, actual values, tolerance and PASS/FAIL. They are not CI-gated.
+- One report per pull request, labels `docs` and `research`, branch `research/rN-slug`.
+
+## Index
+
+Each report owns exactly one block below and edits only its own block, so parallel report PRs do not conflict.
+
+<!-- R1 block start -->
+
+### R1: Self-consistent PMSM parameter set for the 800 V class
+
+- **Status:** Draft
+- **Issue:** [#31](https://github.com/gwho/animatable/issues/31)
+- **Report:** `R1-pmsm-parameter-set.md`
+- **Investigated SHA:** `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`
+- **Merged SHA:** pending
+- **Feeds:** Motor v2 spec (P8), D2 follow-up wording, Slices 22–23
+
+<!-- R1 block end -->
+
+<!-- R2 block start -->
+
+### R2: Sources and ranges for vehicle and powertrain constants
+
+- **Status:** Draft
+- **Issue:** [#32](https://github.com/gwho/animatable/issues/32)
+- **Report:** `R2-vehicle-parameter-provenance.md`
+- **Investigated SHA:** `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`
+- **Merged SHA:** pending
+- **Feeds:** Validation fixtures (V1), constant corrections, Slices 13 and 17
+
+<!-- R2 block end -->
+
+<!-- R3 block start -->
+
+### R3: How production transmissions inhibit reverse at speed
+
+- **Status:** Draft
+- **Issue:** [#33](https://github.com/gwho/animatable/issues/33)
+- **Report:** `R3-reverse-inhibit-at-speed.md`
+- **Investigated SHA:** `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`
+- **Merged SHA:** pending
+- **Feeds:** B2 behaviour decision and spec (#41), Slice 18
+
+<!-- R3 block end -->
