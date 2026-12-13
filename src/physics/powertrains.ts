@@ -121,7 +121,9 @@ export function getEvElectromagnetics(
   const torqueNm = getEvTorque(speed, t, fieldWeakening);
   const aboveBase = speed > EV_BASE_RPM;
 
-  if (aboveBase && fieldWeakening && speed <= EV_MAX_RPM) {
+  // Above the 18,000 rpm limit torque is cut (getEvTorque returns 0), but the
+  // inverter keeps weakening the field, so back-EMF stays at the bus (B4, #29).
+  if (aboveBase && fieldWeakening) {
     const netFluxRatio = EV_BASE_RPM / speed;
     return {
       backEmfV: EV_DC_BUS_VOLTAGE_V,
