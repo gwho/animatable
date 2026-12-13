@@ -94,9 +94,18 @@ export interface LongitudinalState {
 }
 
 /**
- * Semi-implicit Euler step. If the velocity would change sign in one step
- * the vehicle is brought to an exact stop; the next step then re-evaluates
- * from rest using the static-friction rule above.
+ * One fixed time step. Velocity uses an explicit (forward) Euler update with
+ * the acceleration evaluated at the start of the step; distance uses the
+ * trapezoid of the old and new velocities, which is exact while the
+ * acceleration is constant across the step. Because the acceleration is not
+ * re-evaluated, the scheme is first order overall (global error O(dt)); it is
+ * not the semi-implicit (symplectic) Euler method, which would advance
+ * position with the new velocity alone (Hairer, Lubich & Wanner, Geometric
+ * Numerical Integration, 2nd ed., Springer 2006, §I.1.2).
+ *
+ * If the velocity would change sign in one step the vehicle is brought to an
+ * exact stop; the next step then re-evaluates from rest using the
+ * static-friction rule above.
  */
 export function integrateLongitudinal(
   state: LongitudinalState,
