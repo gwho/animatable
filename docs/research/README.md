@@ -27,10 +27,10 @@ Each report owns exactly one block below and edits only its own block, so parall
 
 ### R2: Sources and ranges for vehicle and powertrain constants
 
-- **Status:** In progress
+- **Status:** Draft
 - **Issue:** [#32](https://github.com/gwho/animatable/issues/32)
 - **Report:** `R2-vehicle-parameter-provenance.md`
-- **Investigated SHA:** pending
+- **Investigated SHA:** `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`
 - **Merged SHA:** pending
 - **Feeds:** Validation fixtures (V1), constant corrections, Slices 13 and 17
 

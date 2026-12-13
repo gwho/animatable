@@ -27,7 +27,12 @@ A reference gives a DOI, ISBN, standard number or URL, plus the access date and 
 
 ## 1. Executive summary
 
-*Pending: written in the final commit, once the evidence is in.*
+- **Class.** The constants describe a ~190 kW, 1.6–2.2 t compact-executive car or hot hatch [DERIVED, section 7]: the ICE matches a 2.0 L turbo four-cylinder (VW GTI, BMW 330i, Mercedes C 300, Mazda3 2.5 Turbo), and the EV matches a single-motor rear-drive sedan (Tesla Model 3 RWD, Hyundai Ioniq 6 Long Range RWD, BMW i4 eDrive35, Polestar 2 Single Motor). The model's power-to-mass ratio, 114 W/kg, sits at the top of the ICE references (99–113 W/kg) and above every EV reference (82–102 W/kg) [DERIVED from EPA rated power and test weight].
+- **ICE: validated in class.** 0–100 km/h (+0.2 %), 0–60 mph (+1.7 %), quarter-mile time (+0.6 %) and trap speed (−0.1 %) all fall within ±2 % of the reference median. Road-load force at 50, 80 and 110 km/h is within ±10 % of the EPA references [DERIVED, experiment section 3b]. The reference performance figures are search records only, so this is a provisional pass.
+- **EV: not validated in class.** The EV reaches 100 km/h 18 % sooner than the class median (5.03 s against 6.15 s). The cause is the shared mass: 1,650 kg is 14 % below the lightest EV reference test weight (1,928 kg). At the median EV test weight (2,098 kg) the same powertrain gives 6.43 s (+4.5 %) [DERIVED, experiment section 3c].
+- **Coast-down: outside the band for the EVs, borderline for the ICE cars.** $C_{rr} = 0.012$ gives 194 N of speed-independent drag. The EPA references have 107–229 N (a median of about 140 N), at higher masses. Over the SAE J2263 speed window (115 → 15 km/h), the model coasts down 36 % sooner than the EV references and 10 % sooner than the ICE references. The full 30 m/s → 0 coast, which the T0 oracle uses, is 35 % shorter than the EV references and 7 % shorter than the ICE references, and its coast time is 38 % and 15 % shorter [DERIVED, experiment section 3b].
+- **Sourced vs illustrative.** Sourced from the EPA file read in full: mass range, combined road load ($C_{rr}$, $C_dA$ as effective values), final-drive range, EV reduction range. Sourced from search records only (low confidence): rated torque and power, 0–100 km/h and quarter-mile figures. Illustrative (no source found): the separate $C_d$ and $A$, both driveline efficiencies, all six ICE gear ratios, the ICE torque-curve shape, the clutch heat capacity and cooling time constant, the 18,000 rpm motor limit and the 300 ms shift time.
+- **Recommendation.** Define "validated in class" per metric, against the median of at least three references, as follows: 0–100 km/h within ±10 %, quarter-mile time and trap speed within ±5 % each, and the J2263-window coast time (115 → 15 km/h) within ±10 %. The quarter-mile distance should be 402.336 m, or the 400 m figure should be labelled as metric. Changing the mass or $C_{rr}$ is a separate owner decision (section 12). Equal mass for both cars is a teaching choice that cannot be validated in class for both powertrains at once.
 
 ## 2. Research question and motivation
 
@@ -176,39 +181,240 @@ $E_{t_{100},m} = 1.02$, $E_{ET,m} = 0.38$ and $E_{trap,m} = -0.30$. A ±10 % ban
 
 ## 8. Current vs expected behaviour
 
-*Pending: added in a later commit of this pull request.*
+"Expected" is the median of the class references for the same powertrain (n in brackets). It is a class value, not a target for one specific car. Current values are from 960fbb1 at 60 Hz. Relative difference = (current − expected) / expected. Source: experiment section 3b.
+
+| Case | Current (960fbb1) | Expected (class median) | Abs. diff | Rel. diff |
+| --- | --- | --- | --- | --- |
+| EV 0–100 km/h | 5.025 s | 6.15 s (n = 4, 6.0–7.4) | −1.125 s | −18.3 % |
+| EV 0–60 mph | 4.766 s | 5.90 s (n = 3, 5.8–6.2) | −1.134 s | −19.2 % |
+| EV quarter mile (402.336 m), elapsed time | 13.393 s | 14.8 s (n = 1) | −1.407 s | −9.5 % |
+| EV quarter mile (402.336 m), trap speed | 47.55 m/s | 42.47 m/s (n = 1) | +5.08 m/s | +12.0 % |
+| EV coast 115 → 15 km/h | 146.7 s | 230.5 s (n = 4, 211–252) | −83.9 s | −36.4 % |
+| EV road load at 80 km/h | 389.0 N | 322.1 N (n = 4) | +66.9 N | +20.8 % |
+| ICE 0–100 km/h | 6.011 s | 6.00 s (n = 3, 5.8–6.4) | +0.011 s | +0.2 % |
+| ICE 0–60 mph | 5.692 s | 5.60 s (n = 4, 5.3–6.5) | +0.097 s | +1.7 % |
+| ICE quarter mile (402.336 m), elapsed time | 14.213 s | 14.135 s (n = 4, 14.0–14.6) | +0.078 s | +0.6 % |
+| ICE quarter mile (402.336 m), trap speed | 44.24 m/s | 44.30 m/s (n = 3, 43.8–44.4) | −0.06 m/s | −0.1 % |
+| ICE coast 115 → 15 km/h | 146.7 s | 162.2 s (n = 4, 142–191) | −15.6 s | −9.6 % |
+| ICE road load at 80 km/h | 389.0 N | 389.8 N (n = 4) | −0.8 N | −0.2 % |
+| Coast 30 m/s → 0, distance (both cars) | 2,173.9 m | EV 3,362 m; ICE 2,328 m | −1,188 m; −154 m | −35.3 %; −6.6 % |
+| Quarter-mile distance constant | 400 m | 402.336 m (¼ international mile) | −2.336 m | −0.58 % |
+
+**Reading the table.** The ICE is in class on every acceleration metric. The EV is about 18 % too quick to 100 km/h. Its single quarter-mile reference sits just inside 10 % on elapsed time but outside on trap speed. The shared road load is in class for the ICE above 50 km/h, but 16–26 % too high for the EVs, which are slipperier and have lower $f_0$ for their mass. The 400 m constant shortens the run by 0.58 %, which shifts the EV elapsed time by 0.049 s and the ICE by 0.053 s [DERIVED, section 3 table].
 
 ## 9. Supporting evidence and primary references
 
-*Pending: added in a later commit of this pull request.*
+### 9.1 Class definition
+
+[RECOMMENDATION, based on the DERIVED power-to-mass figures in Example 5] **Class: ~170–220 kW, 1.6–2.2 t (ETW) compact-executive sedan or hot hatch, MY2024.**
+
+- **ICE:** a 2.0–2.5 L turbocharged four-cylinder, 227–255 rated hp (169–190 kW), with a 6–9 speed manual, dual-clutch or torque-converter gearbox and ETW 1,588–1,928 kg (power-to-mass 99–113 W/kg).
+- **EV:** a single-motor, single-speed car, 225–295 rated hp (168–220 kW), ETW 1,928–2,155 kg (82–102 W/kg).
+
+The workbench, at 114 W/kg for both cars, sits at the top edge of the ICE class and above the EV class.
+
+### 9.2 Constants: value, source, range, confidence, tag
+
+Confidence: **H** = read in full from a primary or mirrored primary file; **M** = derived from H inputs with a stated assumption; **L** = search record only; **I** = illustrative (no source found).
+
+| Constant | Value | Source | Plausible range for the class | Confidence | Tag |
+| --- | --- | --- | --- | --- | --- |
+| Mass $m$ | 1,650 kg | EPA ETW of the 8 references | 1,588–2,155 kg (ICE 1,588–1,928; EV 1,928–2,155) | H (range); whether 1,650 kg is curb or test mass is unknown | [EMPIRICAL] |
+| Drag coefficient $C_d$ | 0.28 | None found for the split; Model 3 RWD "0.23" is a spec-database search record | 0.23–0.30 | I | [UNVERIFIED] |
+| Frontal area $A$ | 2.3 m² | None found | 2.1–2.4 m² | I | [UNVERIFIED] |
+| $C_dA$ (effective, from $f_2$ at 1.225 kg/m³) | 0.644 m² | EPA $C$ coefficients | 0.443–0.704 m² (EV 0.443–0.608; ICE 0.607–0.704) | M (all of $f_2$ treated as aerodynamic) | [DERIVED] |
+| Rolling resistance $C_{rr}$ | 0.012 | EPA $A$ coefficients as $f_0/(m g)$ | 0.0053–0.0133 (EV 0.0053–0.0075; ICE 0.0073–0.0133); an upper bound on tyre $C_{rr}$ because $f_0$ includes driveline drag | M | [DERIVED] |
+| Air density $\rho$ | 1.225 kg/m³ | Ideal gas law at 101.325 kPa, 15 °C | 1.164–1.292 kg/m³ (30 °C … 0 °C); J2263 reference 1.167 | H (law); the J2263 condition is L | [LAW] |
+| Gravity $g$ | 9.81 m/s² | Standard gravity is 9.80665 m/s² (conventional value) | 9.78–9.83 m/s² with latitude (not sourced here) | H (standard value); range I | [APPROX] |
+| Wheel radius $r$ | 0.32 m | Tyre size codes (Example 7) | 0.30–0.34 m | M | [DERIVED] |
+| ICE driveline efficiency | 0.88 | Joachim, Börner and Kurz (Gear Technology): manual 92–97 %, automatic and DCT 90–95 %, hypoid axles lower (search record) | 0.85–0.95 | L | [EMPIRICAL] |
+| EV driveline efficiency | 0.95 | None found that could be read. One measured single-speed reducer for a utility vehicle reported about 50 % in the predominant areas of its driving cycles (Strojniški vestnik, search record), so the value depends strongly on load and design | 0.90–0.97 at full load | I | [UNVERIFIED] |
+| ICE torque anchors | 180 N·m at 800 rpm; 360 N·m at 3,800 rpm; 275 N·m at 6,500 rpm | Peak torque of the references: GTI 370 N·m at 1,600–4,300 rpm, 330i 400 N·m at 1,550–4,400 rpm, C 300 400 N·m (spec-database search records) | Peak 350–420 N·m; real turbo engines have a plateau from ~1,600 rpm, unlike the model's rise to 3,800 rpm | L (peak), I (shape) | [EMPIRICAL] (peak), [UNVERIFIED] (shape) |
+| ICE peak power | 187.2 kW at 6,500 rpm | Derived from the curve | 169–190 kW (EPA rated hp of the references) | H | [DERIVED] |
+| ICE gear ratios | 3.8, 2.4, 1.7, 1.3, 1.0, 0.8 | None found | – | I | [UNVERIFIED] |
+| ICE final drive | 3.5 | EPA "Axle Ratio" column | 2.65–3.58 (C 300 2.65, 330i 2.81, GTI 6MT 3.45, Mazda3 3.58) | H (column values); the column's exact meaning for each gearbox is [UNVERIFIED] | [EMPIRICAL] |
+| EV reduction $G$ | 9.0 | EPA "Axle Ratio" column | 8.67–9.99 (Polestar 2 SM 8.77, Dual Motor 8.67; i4 M50 9.34, eDrive40 9.99); the Tesla entries read 1.00 and Ioniq 6 reads 4.47, so the column is not a reliable overall ratio for every EV | M | [EMPIRICAL] |
+| EV peak torque | 400 N·m | i4 eDrive35 400 N·m (BMW Malaysia, search record); Ioniq 6 LR RWD 350 N·m (Hyundai Norway sheet, search record); Polestar 2 SM 490 N·m (Notebookcheck, search record) | 350–490 N·m | L | [EMPIRICAL] |
+| EV corner power $P_{base}$ | 188.5 kW | Derived; references 168–220 kW (EPA rated hp) | 168–220 kW | H | [DERIVED] |
+| EV base speed | 4,500 rpm | $P/\tau$ of three references (Example 6) | 4,287–5,013 rpm | M | [DERIVED] |
+| EV maximum speed | 18,000 rpm | None found; it maps to 241 km/h at $G$ = 9 and $r$ = 0.32 m | – | I | [UNVERIFIED] |
+| Clutch heat capacity | 2,500 J/K | None found. It equals about 5.4 kg of steel at an assumed $c \approx 460$ J/(kg·K), which is not sourced here | – | I | [UNVERIFIED] |
+| Clutch cooling $\tau$ | 30 s | None found | – | I | [UNVERIFIED] |
+| Shift interrupt | 0.3 s | None found (project rule in CLAUDE.md) | – | I | [UNVERIFIED] |
+| Upshift point | 6,200 rpm | Project rule; it lies below the 6,500 rpm redline anchor | – | I | [UNVERIFIED] |
+
+### 9.3 Reference vehicles: EPA road load (read in full)
+
+Source: US EPA *Test Car List*, model year 2024, file `24-testcar-2025-05.xlsx` (4,277 rows, all "Model Year" = 2024). Read from the third-party mirror `https://raw.githubusercontent.com/Lyquifyy/Senior-Project/d7937bf2d37d08a0c87b102a644665858014356e/EPA%20Data%20Cleaning/Raw%20Data/Excel/24-testcar-2025-05.xlsx`, SHA-256 `e3a5378fa5e6820861d705e36fd2f2046234be8d050026bcfde29f0b8e63a6f9`, accessed 2026-12-13. The EPA landing page (`https://www.epa.gov/compliance-and-fuel-economy-data/data-cars-used-testing-fuel-economy`) was unreachable, so the mirror could not be compared with the original [UNVERIFIED authenticity]. Test conditions: certification dynamometer targets, derived by the manufacturer from coast-down tests and reported at ETW [EMPIRICAL]. Where a model has several rows, the first row with a standard procedure is used (codes 21 "Federal fuel 2-day exhaust", 81 "Charge Depleting UDDS", 86 "Charge Depleting 20 °F FTP"). Rows with code 11 (Cold CO) carry about 10 % higher coefficients and were excluded.
+
+| Vehicle (EPA name) | Powertrain (EPA) | Rated hp | ETW lb (kg) | $A$ lbf | $B$ lbf/mph | $C$ lbf/mph² | Proc. | Coast 115 → 15 km/h |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tesla Model 3 RWD | EV, 1-speed | 257 | 4,250 (1,928) | 27.02 | 0.2873 | 0.0122 | 81 | 221.8 s |
+| Hyundai Ioniq 6 Long range RWD (18'' Wheels) | EV, 1-speed | 225 | 4,500 (2,041) | 23.958 | 0.15007 | 0.015929 | 86 | 252.0 s |
+| BMW i4 eDrive 35 Gran Coupe (18'' Wheels) | EV, 1-speed | 282 | 4,750 (2,155) | 31.9 | 0.030 | 0.01618 | 81 | 239.3 s |
+| Polestar 2 Single Motor (EPA drive code: AWD) | EV, 1-speed | 295 | 4,750 (2,155) | 35.69 | 0.1104 | 0.01673 | 81 | 211.0 s |
+| Volkswagen GTI | ICE, 6-speed manual | 241 | 3,500 (1,588) | 25.68 | 0.4243 | 0.01716 | 21 | 158.4 s |
+| BMW 330i Sedan | ICE, 8-speed semi-automatic | 255 | 3,875 (1,758) | 51.5 | −0.103 | 0.01938 | 21 | 141.6 s |
+| Mercedes-Benz C 300 | ICE, 9-speed automatic | 255 | 4,250 (1,928) | 34.84 | 0.0543 | 0.01839 | 21 | 191.2 s |
+| Mazda MAZDA3 (2.5 L, 227 hp, 2WD front; identification as the 2.5 Turbo is [UNVERIFIED]) | ICE, 6-speed automatic | 227 | 3,750 (1,701) | 31.377 | 0.26945 | 0.016717 | 21 | 166.1 s |
+
+The last column comes from this report's experiment (ETW mass, same integrator).
+
+### 9.4 Reference vehicles: acceleration (search records only)
+
+All of the following were seen as web-search summaries. The original pages were not read [EMPIRICAL, confidence L]. Test conditions are as stated in the record, and none mention rollout.
+
+| Vehicle | Metric | Value | Kind and conditions | Source URL (from the search record) |
+| --- | --- | --- | --- | --- |
+| Tesla Model 3 RWD (Highland, EU) | 0–100 km/h | 6.1 s | Spec database; 208 kW, kerb 1,760–1,765 kg | `https://www.evspecifications.com/en/model/f3743d7`; `https://www.auto-data.net/en/tesla-model-3-highland-facelift-2023-60-kwh-283hp-49902` |
+| Tesla Model 3 RWD (2024, US) | 0–60 mph | 5.8 s | Spec database | `https://www.evspecifications.com/en/model/5f1c3d0` |
+| Hyundai Ioniq 6 LR RWD | 0–100 km/h | 7.4 s | Hyundai Norway technical sheet; 168 kW, 350 N·m | `https://dmassets.hyundai.com/is/content/hyundaiautoever/IONIQ-6_Teknisk_09-23pdf` |
+| Hyundai Ioniq 6 SE LR (18 in) | 0–60 mph; ¼ mile | 6.2 s; 14.8 s at 95 mph | Car and Driver instrumented test, via an aggregator; the drivetrain was inferred as RWD | `https://www.0-60specs.com/hyundai/ioniq-6-0-60-times` |
+| BMW i4 eDrive35 | 0–100 km/h | 6.0 s | BMW technical data (Malaysia); 210 kW, 400 N·m | `https://www.bmw.com.my/en/all-models/bmw-i/i4/bmw-i4-gran-coupe-technical-data.html` |
+| BMW i4 eDrive35 | 0–62 mph | 6.0 s | evo instrumented test | `https://www.evo.co.uk/bmw/i4/206675/bmw-i4-edrive35-review-does-less-equal-more` |
+| Polestar 2 Long Range Single Motor (MY2024, RWD) | 0–100 km/h; 0–60 mph | 6.2 s; 5.9 s | Manufacturer figures as reported; 220 kW, 490 N·m | `https://www.notebookcheck.net/2024-Polestar-2-EV-unveiled-with-longer-range-of-up-to-635-km-and-new-220-kW-motors.686463.0.html`; `https://www.slashgear.com/1642696/2024-polestar-2-rwd-single-motor-review-price-specs` |
+| VW Golf GTI Mk8, 6MT | 0–100 km/h | 6.4 s (database); 6.3 s (dpa launch report) | 180 kW, 370 N·m | `https://www.auto-data.net/en/volkswagen-golf-viii-gti-2.0-tsi-245hp-43364`; `https://www.t-online.de/auto/id_88456902/start-im-september-neuer-vw-golf-gti-mit-245-ps.html` |
+| VW GTI 2022, 6MT | 0–60 mph; ¼ mile | 6.5 s; 14.6 s at 99.1 mph | Edmunds instrumented test, test weight 3,192 lb | `https://edmunds.com/car-news/tested-2022-volkswagen-golf-gti.html` |
+| BMW 330i (G20) | 0–100 km/h | 5.8 s (database); 5.91 s (GPS test) | 258 hp, 400 N·m | `https://www.auto-data.net/en/compare&carId1=34421&carId2=&carId3=`; `https://otodriver.com/berita/2022/uji-akselerasi-0-100-kmjam-bmw-330i-lebih-baik-mana-dibandingkan-mercedes-benz-c-class-ujicjgifass` |
+| BMW 330i xDrive 2019 | 0–60 mph; ¼ mile | 5.59 s; 14.17 s at 99.41 mph | Cars.com test, launch control, 3,670 lb as tested; the record does not say which page | `https://www.cars.com/articles/genesis-g70-vs-bmw-3-series-battle-of-the-best-411942` (attribution not confirmed) |
+| Mercedes C 300 (W206) | 0–100 km/h | 6.0 s (database, quoted 0–62 mph); 6.15 s (GPS test) | 400 N·m | `https://www.encycarpedia.com/mercedes/21-c-300-sedan`; otodriver URL above |
+| Mercedes C 300 4Matic 2022 | 0–60 mph; ¼ mile | 5.3 s; 14.0 s at 98 mph | Car and Driver test via an aggregator. MotorWeek: 14.2 s at 97 mph | `https://www.0-60specs.com/mercedes-benz/c300-0-60-times`; `https://motorweek.org/road_tests/2022-mercedes-benz-c300/` |
+| Mazda3 2.5 Turbo (AWD) | 0–60 mph; ¼ mile | 5.6 s; 14.1 s | Car and Driver, as quoted by secondary sites | `https://www.motorbiscuit.com/refinement-vs-rally-is-the-2021-mazda3-turbo-faster-than-the-subaru-wrx`; `https://www.slashgear.com/1773890/mazda-3-turbo-0-60-time-how-fast-quick-sedan/` |
+
+**Caveats** [APPROX]. Several tested variants are AWD (330i xDrive, C 300 4Matic, Mazda3 Turbo) while the EPA rows used are RWD/FWD. The C 300 database entry is labelled 2021, which may be the previous generation. The Ioniq 6 quarter mile is the only EV quarter-mile figure found, so the EV quarter-mile comparison has n = 1, below the three-reference target.
+
+### 9.5 Standards and books
+
+- **US EPA, Test Car List data files and column definitions.** The definitions PDF (`https://19january2021snapshot.epa.gov/sites/static/files/2016-07/documents/test-car-list-definitions.pdf`) was seen only as a search record. The column headers quoted in this report were read from the data file itself.
+- **40 CFR 1066.805** (equivalent test weight and inertia classes) and **40 CFR 86.129-00** (2008 edition: "loaded vehicle weight … vehicle weight plus 300 pounds"). Search records only: `https://www.ecfr.gov/current/title-40/chapter-I/subchapter-U/part-1066/subpart-I/section-1066.805`, `https://www.gpo.gov/fdsys/pkg/CFR-2008-title40-vol18/pdf/CFR-2008-title40-vol18-sec86-129-00.pdf`. If the 300 lb rule still applies, ETW ≈ curb mass + 136 kg, rounded to an inertia class [UNVERIFIED].
+- **SAE J2263_202005**, *Road Load Measurement Using Onboard Anemometry and Coastdown Techniques*. Abstract only, as a search record (`https://saemobilus.sae.org/standards/j2263_202005-road-load-measurement-using-onboard-anemometry-coastdown-techniques`): 115 → 15 km/h, a three-term road-load equation, reference conditions of 20 °C and 98.21 kPa with no wind, and the transmission in neutral.
+- **SAE J1263**, the companion coast-down procedure for low-wind conditions. Known only through the J2263 abstract.
+- **SAE J1540**, *Manual Transmission and Transaxle Efficiency and Parasitic Loss Measurement*. Record only: `https://saemobilus.sae.org/standards/j1540_199204-manual-transmission-transaxle-efficiency-parasitic-loss-measurement`.
+- **UN GTR No. 15 (WLTP), Annex 4, Road and dynamometer load.** Document listings only: `https://globalautoregs.com/rules/140/documents?year=2017`.
+- **Gillespie, T. D., *Fundamentals of Vehicle Dynamics*, SAE, 1992, ISBN 978-1-56091-199-9** (SAE lists ISBN 978-0-7680-2333-6, R-114). Catalogue record only. No value in this report comes from it.
+- **Guzzella, L. and Sciarretta, A., *Vehicle Propulsion Systems*, 3rd ed., Springer, 2013, ISBN 978-3-642-35912-5** (eBook 978-3-642-35913-2). Catalogue record only. No value in this report comes from it.
+- **Joachim, Börner and Kurz, Gear Technology article** (the article title was not seen; the file is named `minimize-power-losses.pdf`): `https://ik.imagekit.io/agmamedia/gt/issues/0912x/minimize-power-losses.pdf`. Search record only. The authors are as named in the search summary, and the full citation is [UNVERIFIED].
+- **"Measuring the Efficiency of Reduction Gearboxes for Electric Utility Vehicles during Specific Driving Cycles", *Strojniški vestnik – Journal of Mechanical Engineering*, 2022** (the search summary names the first author "Petr"; the author list was not seen). `https://ojs30.sv-jme.eu/index.php/sv-jme/article/view/125`. Search record only. It concerns a utility-vehicle reducer, not a passenger EV.
 
 ### Unavailable evidence
 
-*Pending.*
+- **epa.gov, arb.ca.gov** (CARB appendix with EPA coefficients for six vehicles), **saemobilus.sae.org, unece.org, manufacturer sites (tesla.com, bmw.*, polestar.com, vw.*), caranddriver.com, edmunds.com, motortrend.com**: these were blocked by the session's network policy (`ENOTFOUND` or proxy 403). Every number attributed to them above comes from search-engine summaries.
+- **Full text of SAE J2263, J1263, J1540 and of UN GTR No. 15 Annex 4.** These are paywalled or unreachable, so the procedure details (wind correction, speed range, mass definition) are taken only from abstracts.
+- **Wong, *Theory of Ground Vehicles*.** Not consulted.
+- **The EU tyre-label rolling-resistance class limits (Regulation (EU) 2020/740, Annex I).** The search did not return the thresholds, so no tyre-label $C_{rr}$ range is used.
+- **Instrumented quarter-mile tests of the Model 3 RWD, i4 eDrive35 and Polestar 2 Single Motor.** None were found, and a Motor Matchup "quarter mile" for the i4 is a simulation, so it was rejected.
+- **Official Tesla figures** for MY2024 Model 3 RWD torque and drag coefficient. Only spec-database values were found, and they conflict (for example 275 lb-ft from one database).
 
 ## 10. Alternative modelling approaches
 
-*Pending: added in a later commit of this pull request.*
+| Option | What changes | Effect on the class comparison | Cost and risk |
+| --- | --- | --- | --- |
+| **A. Keep the constants and validate the ICE only** | Nothing in `src/`. The EV is documented as a "hypothetical EV at ICE mass". | ICE in class on every acceleration metric. EV 0–100 km/h stays at −18 % | None in code. Slice 17 must explain why the EV is outside the class |
+| **B. Per-powertrain mass** | $m_{EV}$ ≈ 2,100 kg, $m_{ICE}$ ≈ 1,650–1,730 kg | EV 0–100 km/h becomes 6.43 s, +4.5 % (experiment 3c). EV trap speed 44.1 m/s | Breaks the equal-mass teaching comparison, so it needs an ADR. Every EV baseline changes |
+| **C. Three-term road load $f_0 + f_1 v + f_2 v^2$ per car, as an opt-in model version** | New $f_1$ term; parameters taken straight from EPA or WLTP data | Coast-down reproduces a chosen reference by construction | New model version under the policy (spec, TDD, default unchanged). $f_1$ has no clean physical meaning |
+| **D. Two-term fit to class medians** ($C_{rr}$ = median $f_0/(mg)$, $C_dA$ = median $f_2$) | Lower $C_{rr}$ (EV 0.0065, ICE 0.0083) | EV coast 115 → 15 km/h +6.8 % (inside). ICE +17.3 % (outside), because dropping the ICE references' positive $f_1$ under-predicts their mid-speed drag (experiment 3d) | Cheap. Shows that a median of parameters is not a median of outputs |
+| **E. Calibrate to one named vehicle per powertrain** (for example GTI 6MT and Model 3 RWD) | All constants from one car | "Validated against vehicle X" rather than "in class" | Needs that car's full primary data, which was not reachable here |
+| **F. Add rotating inertia and a traction limit** | Effective mass $m(1+\delta)$; wheel force capped at $\mu$·axle load | Slower launches; the size is not quantified here | New physics. Out of scope for R2 |
 
 ## 11. Uncertainty and sensitivity analysis
 
-*Pending: added in a later commit of this pull request.*
+**Parameter sensitivity** (one at a time, experiment section 2; E is the elasticity at the 960fbb1 operating point):
+
+| Constant (band) | EV 0–100 km/h | EV 400 m ET | Coast 115 → 15 km/h | Dominant on |
+| --- | --- | --- | --- | --- |
+| $m$ (1,588–2,155 kg) | −3.8 … +31.5 % (E = 1.02) | −1.4 … +10.9 % (E = 0.38) | −1.2 … +8.2 % (E = 0.32) | Acceleration |
+| $\tau_{EV}$ (350–490 N·m) | +14.9 … −18.9 % (E = −1.04) | +5.5 … −7.7 % | 0 | Acceleration |
+| $\eta_{EV}$ (0.90–0.97) | +5.8 … −2.1 % (E = −1.04) | +2.2 … −0.8 % | 0 | Acceleration |
+| $G_{EV}$ (8.67–9.99) | +2.1 … −5.1 % (E = −0.54) | +0.6 … −1.6 % | 0 | Acceleration |
+| $r$ (0.30–0.34 m) | −3.3 … +3.5 % (E = 0.54) | −1.0 … +1.1 % | 0 | Acceleration |
+| $n_{base}$ (4,288–5,013 rpm) | +2.5 … −4.8 % (E = −0.50) | +1.1 … −2.4 % | 0 | Acceleration |
+| $C_{rr}$ (0.005–0.013) | −1.3 … +0.2 % | −0.6 … +0.1 % | +72.5 … −5.4 % (E = −0.69) | **Coast-down** |
+| $C_d$ (0.23–0.30) | −0.3 … +0.1 % | −0.3 … +0.1 % | +6.1 … −2.2 % (E = −0.32) | Coast-down |
+| $A$ (2.1–2.4 m²) | −0.1 … +0.1 % | −0.1 … +0.1 % | +2.9 … −1.3 % | Coast-down |
+| $\rho$ (1.164–1.292 kg/m³) | ±0.1 % | ±0.1 % | +1.6 … −1.7 % | Coast-down (minor) |
+| $g$ (9.78–9.83 m/s²) | 0.0 % | 0.0 % | +0.2 … −0.1 % | Negligible |
+
+Observations [DERIVED from the experiment]:
+
+1. $\tau$ and $\eta$ have identical elasticities on every output (gated check), and so do $C_d$ and $A$. Only the products $\tau\eta$ and $C_dA$ are identifiable from these metrics.
+2. The drivetrain constants do not affect the coast-down at all (gated check), because no driveline drag is modelled. Real EPA $f_0$ values include it.
+3. Mass is the only constant that moves acceleration **and** coast-down together.
+4. $\tau_{EV}$ and $m$ have opposite elasticities of about 1, so the power-to-mass (or torque-to-mass) ratio is what 0–100 km/h validates.
+
+**Numerical uncertainty** [DERIVED, gated]. Going from 60 Hz to 240 Hz changes the EV 0–100 km/h time by 0.0035 s (0.07 %) and the coast distance by 0.12 m (0.005 %). Both are two to three orders of magnitude below a 10 % tolerance, so discretisation does not affect any verdict.
+
+**Reference uncertainty** [EMPIRICAL, L].
+
+- Claim against test for the same car: 330i 5.8 s claimed against 5.91 s by GPS (+1.9 %); C 300 6.0 s against 6.15 s (+2.5 %).
+- 0–100 km/h spread across a powertrain group: EV 6.0–7.4 s, which is −2 % to +20 % around the median; ICE 5.8–6.4 s, −3 % to +7 %.
+- Coast 115 → 15 km/h spread: EV 211–252 s (−8.5 % to +9.3 %); ICE 142–191 s (−12.7 % to +17.8 %).
+
+A ±10 % tolerance is therefore comparable to the class's own spread. It cannot distinguish a model that is "in class" from one at the class edge.
 
 ## 12. Recommended engineering decision
 
-*Pending: added in a later commit of this pull request.*
+[RECOMMENDATION] Findings, for the owner to accept or reject on this PR:
+
+1. **Define "about 10 %" per metric.** Compare each metric with the median of at least three references of the same powertrain, and record each reference's provenance and conditions:
+
+   | Metric | Tolerance | Rationale |
+   | --- | --- | --- |
+   | 0–100 km/h (primary) | ±10 % | E ≈ 1 against mass and torque, so ±10 % on time ≈ ±10 % on power-to-mass. It matches the owner's figure |
+   | 0–60 mph | Report only | Rollout conventions differ between testers [UNVERIFIED per test]. Use it only as a cross-check |
+   | Quarter-mile ET at 402.336 m | ±5 % | E(ET, m) = 0.38: ±5 % ≈ ±13 % on mass. ±10 % would accept a 26 % mass error |
+   | Quarter-mile trap speed at 402.336 m | ±5 % | E(trap, m) = −0.30: ±5 % ≈ ±17 % on mass. The ICE references agree within ±1 % |
+   | Coast-down time 115 → 15 km/h (primary road-load metric) | ±10 % | This is the J2263 speed window, so the three-term fits are not extrapolated. The ICE class spread is −12.7 % to +17.8 % |
+   | Road-load force at 50, 80 and 110 km/h | ±10 % each | Separates the low-speed ($f_0$) error from the high-speed ($f_2$) error |
+   | Coast 30 m/s → rest | Do not use for class validation | Below 15 km/h the EPA fits are extrapolated, and the stop phase is dominated by $f_0$. It remains a valid **correctness** oracle (T0) |
+
+2. **Quarter-mile distance.** Either rename the 400 m mark in the UI and docs as "400 m", or change `QUARTER_MILE_M` to 402.336 m. The second option is a behaviour change: its own fix issue, re-baselining the T0 400 m numbers.
+3. **Provenance in code.** Annotate each constant in `src/physics/` as *sourced* (with a pointer to this report's section 9.2) or *illustrative*. This is a docs-level change with no numeric change.
+4. **Owner decisions this report does not make.**
+   - **(a) EV mass.** Keep equal mass, which keeps the EV outside the class at −18 % on 0–100 km/h (option A), or adopt per-powertrain masses (option B).
+   - **(b) Road load.** Keep $C_{rr}$ = 0.012 (ICE in class on 115 → 15 km/h at −9.6 %, EV outside at −36 %), lower it, or adopt the three-term opt-in model (option C).
+   Any numeric change follows the opt-in model-version policy: the default stays bit-identical until a feat PR says otherwise.
+5. **Before any number becomes a test fixture,** re-read every search-record value (section 9.4) at its primary source, and confirm the EPA mirror against epa.gov.
 
 ## 13. Proposed verification and validation tests
 
-*Pending: added in a later commit of this pull request.*
+Correctness tests (they verify the code against equations; tolerances justified):
+
+1. **Road-load force by hand.** `computeLongitudinalForces(0, v, 0)` aero + rolling at 50, 80 and 110 km/h gives 270.328 N, 389.028 N and 562.513 N. Tolerance 1e-6 N: one multiplication chain.
+2. **Coast window closed form.** The time from $v_1$ = 115 km/h to $v_2$ = 15 km/h is $\frac{m}{\sqrt{kf_0}}\left[\arctan\left(v_1\sqrt{k/f_0}\right) - \arctan\left(v_2\sqrt{k/f_0}\right)\right]$. Compare with the simulated value (146.657 s at 60 Hz). The tolerance follows from the measured O(dt) error, to be set when the test is written [UNVERIFIED value].
+3. **Elasticity regression.** $E_{t_{100}, m} \in [0.95, 1.10]$ at 960fbb1 (1.02 measured). This catches a change that silently decouples mass from acceleration.
+
+Validation tests (they compare the model with the world; never CI-blocking until the owner decides 12.4):
+
+1. **`validation: in-class` fixture (V1).** Store a JSON fixture with each reference: vehicle, metric, value, conditions, source URL, access date and confidence. The test computes the medians and asserts the section 12 tolerances. ICE metrics are expected to pass. EV 0–100 km/h and the EV road load are expected to fail at 960fbb1: mark them `it.fails` with a link to this report, so that a later fix flips them visibly.
+2. **Reference integrity.** Recompute $f_0, f_1, f_2$ from the fixture's lbf/mph values, and check against this report's SI values to 1e-3 relative. This guards against unit mistakes in the fixture.
+3. **Experiment as a cross-check.** Re-run `node docs/research/experiments/R2-parameter-bands.mjs`. Its self-checks must still reproduce production to 1e-6 after any refactor that is meant to be numerically neutral.
 
 ## 14. Implications for educational slices
 
-*Pending: added in a later commit of this pull request.*
+- **Slice 13 (sensitivity).**
+  - Central engineering question: *"Which constant matters most for which output?"*
+  - Use the section 11 table as a prediction exercise. Learners predict the ranking before running the bands: $C_{rr}$ dominates the coast-down, and mass and torque dominate 0–100 km/h.
+  - Primary math concept: the elasticity as a normalised derivative, estimated by a central difference.
+  - Discovery points: "only $\tau\eta$ and $C_dA$ are identifiable" and "the drivetrain does not touch the coast-down". Each makes a good spot-the-wrong-implementation item.
+  - Phase 3 bridge: parameter identifiability and least-squares fitting.
+- **Slice 17 (validation in class).**
+  - Central question: *"Is our car a real car?"*
+  - Teach the EPA $A/B/C$ coefficients and the exact unit conversions (Example 4), what ETW means, and claim against test against rollout.
+  - Teach why the 30 → 0 coast is a correctness oracle but a poor validation metric, and why 400 m ≠ ¼ mile.
+  - Worked example: the GTI. Partly completed: the Model 3 RWD. Independent: the C 300.
+  - Transfer task: benchmark a cash-flow or inventory model against published industry medians, with a tolerance derived from the output's elasticity rather than picked.
+- **Wording for both slices.** Present the EV mismatch honestly: equal mass is a teaching choice, and the slice should show what changes at 2,100 kg (experiment 3c).
+- **Required "Model Assumptions and Limitations" items:** no rotating inertia, no traction limit, constant $C_{rr}$, $f_1 = 0$, and illustrative clutch and gear constants.
 
 ## 15. Unresolved questions
 
-*Pending: added in a later commit of this pull request.*
+1. Is 1,650 kg meant as curb mass or test mass (curb plus driver)? The code does not say.
+2. Every search-record number (section 9.4) needs reading at its primary source. Instrumented quarter-mile data for at least two more single-motor EVs are missing (n = 1 today).
+3. The EPA file was read from a third-party mirror. Its authenticity against epa.gov is unchecked, and so is the meaning of the "Axle Ratio" column for EVs (1.00 for Tesla, 4.47 for the Ioniq 6).
+4. The EPA drive code for the Polestar 2 Single Motor reads "All Wheel Drive", while the manufacturer figures describe a rear-drive car. Which row matches which car?
+5. The ICE gear ratios, the torque-curve shape (the model's rise to 3,800 rpm is unlike a turbo plateau from ~1,600 rpm), the clutch heat capacity and cooling $\tau$, the 0.3 s shift and the 18,000 rpm limit have no source. Are they worth sourcing, or should they stay labelled "illustrative"?
+6. How large are the rotating-inertia and traction-limit effects on 0–100 km/h for this class? They are not quantified here.
+7. Should validation use the J2263 reference density (1.167 kg/m³) or ISA (1.225 kg/m³) when converting $f_2$ to $C_dA$? It is a 5 % difference [DERIVED].
 
 ## Reproduction
 
@@ -384,12 +590,12 @@ Inputs (workbench constants at 960fbb1):
       Volkswagen GTI 6MT                      1588  114.2     4.222   0.3820   113     2253    206.3     158.4
       BMW 330i Sedan (RWD)                    1758  229.1    -1.025   0.4314   108     2115    167.9     141.6
       Mercedes-Benz C 300 (RWD)               1928  155.0     0.540   0.4093    99     2782    235.3     191.2
-      Mazda3 2.5 Turbo (6AT)                  1701  139.6     2.681   0.3721   100     2403    208.6     166.1
+      Mazda3 2.5 L 227 hp (6AT)               1701  139.6     2.681   0.3721   100     2403    208.6     166.1
       Workbench model (both cars)             1650  194.2     0.000   0.3945   114     2174    176.1     146.7
 
   3b. Model vs class median (reference spread in brackets)
       EV 0-100 km/h (s)                            model    5.025  ref median    6.150 (n=4, 6.00..7.40)  diff  -18.3 %  tol +/-10 %  OUTSIDE
-      EV 0-60 mph (s)                              model    4.766  ref median    5.850 (n=4, 5.80..6.20)  diff  -18.5 %  tol +/-10 %  OUTSIDE
+      EV 0-60 mph (s)                              model    4.766  ref median    5.900 (n=3, 5.80..6.20)  diff  -19.2 %  tol +/-10 %  OUTSIDE
       EV 1/4 mile ET at 402.336 m (s) [n=1]        model   13.393  ref median   14.800 (n=1, 14.80..14.80)  diff   -9.5 %  tol +/-10 %  WITHIN
       EV 1/4 mile trap at 402.336 m (m/s) [n=1]    model   47.553  ref median   42.469 (n=1, 42.47..42.47)  diff   12.0 %  tol +/-10 %  OUTSIDE
       EV coast-down 30->0 distance (m)             model 2173.890  ref median 3362.062 (n=4, 3088.89..3599.95)  diff  -35.3 %  tol +/-10 %  OUTSIDE
@@ -412,6 +618,12 @@ Inputs (workbench constants at 960fbb1):
   3c. What-if: EV at the median EV reference ETW, other constants unchanged
       m = 2097.9 kg: 0-100 km/h 6.429 s, 0-60 mph 6.096 s, 402.336 m 14.693 s at 44.14 m/s
       EV 0-100 km/h at median EV ETW (s)           model    6.429  ref median    6.150 (n=4, 6.00..7.40)  diff    4.5 %  tol +/-10 %  WITHIN
+
+  3d. What-if: two-term road load fitted to the class medians (m = median ETW, Crr = median f0/(m g), k = median f2)
+      EV: m 2097.9 kg, Crr 0.00653, f2 0.3573 kg/m (Cd*A 0.583 m^2)
+      EV coast-down 115->15 km/h, class-median fit (s) model  246.165  ref median  230.526 (n=4, 211.01..252.00)  diff    6.8 %  tol +/-10 %  WITHIN
+      ICE: m 1729.3 kg, Crr 0.00828, f2 0.3956 kg/m (Cd*A 0.646 m^2)
+      ICE coast-down 115->15 km/h, class-median fit (s) model  190.269  ref median  162.249 (n=4, 141.58..191.24)  diff   17.3 %  tol +/-10 %  OUTSIDE
 
   Distances: workbench QUARTER_MILE_M = 400 m; US quarter mile = 402.336 m (diff -0.58 %).
   EV at 400 m: 13.344 s at 47.47 m/s; at 402.336 m: 13.393 s at 47.55 m/s.

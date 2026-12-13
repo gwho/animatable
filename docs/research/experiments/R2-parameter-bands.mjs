@@ -243,7 +243,7 @@ const EPA = [
   ['Volkswagen GTI 6MT', 'ICE', 3500, 25.68, 0.4243, 0.01716, 241, 21],
   ['BMW 330i Sedan (RWD)', 'ICE', 3875, 51.5, -0.103, 0.01938, 255, 21],
   ['Mercedes-Benz C 300 (RWD)', 'ICE', 4250, 34.84, 0.0543, 0.01839, 255, 21],
-  ['Mazda3 2.5 Turbo (6AT)', 'ICE', 3750, 31.377, 0.26945, 0.016717, 227, 21],
+  ['Mazda3 2.5 L 227 hp (6AT)', 'ICE', 3750, 31.377, 0.26945, 0.016717, 227, 21],
 ];
 
 console.log('\n3. Class comparison (NOT gated: findings for the report)');
@@ -264,12 +264,12 @@ console.log(`      ${'Workbench model (both cars)'.padEnd(38)} ${fmt(ml.m, 0).pa
 const PERF = {
   EV: {
     t100: [6.1, 7.4, 6.0, 6.2], // Model 3 RWD (EU), Ioniq 6 LR RWD, i4 eDrive35, Polestar 2 SM: manufacturer/spec-sheet claims
-    t60mph: [5.8, 6.2, 5.8, 5.9], // Model 3 RWD claim, Ioniq 6 SE LR (C/D test), i4 eDrive35 claim, Polestar 2 SM claim
+    t60mph: [5.8, 6.2, 5.9], // Model 3 RWD (spec database), Ioniq 6 SE LR (C/D test), Polestar 2 SM (Polestar estimate)
     tQm: [14.8], vQm: [95 * MPH], // Ioniq 6 SE LR 18 in, Car and Driver via 0-60specs
   },
   ICE: {
     t100: [6.4, 5.8, 6.0], // GTI 6MT (spec database), 330i (spec database), C 300 (spec database)
-    t60mph: [6.5, 5.59, 5.3, 5.6], // GTI 6MT Edmunds, 330i xDrive Cars.com, C 300 4Matic C/D, Mazda3 Turbo C/D
+    t60mph: [6.5, 5.59, 5.3, 5.6], // GTI 6MT Edmunds, 330i xDrive Cars.com, C 300 4Matic C/D, Mazda3 2.5 Turbo AWD C/D
     tQm: [14.6, 14.17, 14.0, 14.1], vQm: [99.1 * MPH, 99.41 * MPH, 98.0 * MPH],
   },
 };
@@ -313,6 +313,18 @@ const evMed = median(EPA.filter((e) => e[1] === 'EV').map((e) => e[2] * LB));
 const heavy = metrics({ ...BASE, m: evMed });
 console.log(`      m = ${fmt(evMed, 1)} kg: 0-100 km/h ${fmt(heavy.t100, 3)} s, 0-60 mph ${fmt(heavy.t60mph, 3)} s, 402.336 m ${fmt(heavy.t402, 3)} s at ${fmt(heavy.v402, 2)} m/s`);
 compare('EV 0-100 km/h at median EV ETW (s)', heavy.t100, PERF.EV.t100, TOL.t100);
+
+console.log('\n  3d. What-if: two-term road load fitted to the class medians (m = median ETW, Crr = median f0/(m g), k = median f2)');
+for (const pt of ['EV', 'ICE']) {
+  const rows = EPA.filter((e) => e[1] === pt).map(([, , etw, A, , C]) => ({ m: etw * LB, f0: A * LBF, f2: (C * LBF) / (MPH * MPH) }));
+  const mMed = median(rows.map((x) => x.m));
+  const crrMed = median(rows.map((x) => x.f0 / (x.m * BASE.g)));
+  const f2Med = median(rows.map((x) => x.f2));
+  const fit = { ...BASE, m: mMed, crr: crrMed, cd: (2 * f2Med) / (BASE.rho * BASE.area) };
+  const j = coastWindow(modelRoadLoad(fit));
+  console.log(`      ${pt}: m ${fmt(mMed, 1)} kg, Crr ${fmt(crrMed, 5)}, f2 ${fmt(f2Med, 4)} kg/m (Cd*A ${fmt((2 * f2Med) / BASE.rho, 3)} m^2)`);
+  compare(`${pt} coast-down 115->15 km/h, class-median fit (s)`, j, coastRefs[pt].map((c) => c.j), TOL.coastJ);
+}
 
 console.log(`\n  Distances: workbench QUARTER_MILE_M = ${QM_SIM} m; US quarter mile = ${QM_US} m (diff ${fmt(pct(QM_SIM, QM_US), 2)} %).`);
 console.log(`  EV at 400 m: ${fmt(base.t400, 3)} s at ${fmt(base.v400, 2)} m/s; at 402.336 m: ${fmt(base.t402, 3)} s at ${fmt(base.v402, 2)} m/s.`);
