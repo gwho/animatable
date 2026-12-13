@@ -403,3 +403,59 @@ mtable.align mtd:nth-child(even) {
   text-align: left;
   padding-inline-start: 0.2em;
 }
+
+/* ---------------------------------------------------------------------------
+   Phase 2 plots drawn by Phase2.plot (assets/phase2.js). Series colours reuse
+   the EV/ICE palette, and each series also has its own dash pattern, so the
+   lines never differ by colour alone.
+   ------------------------------------------------------------------------ */
+.p2-plot {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.p2-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.p2-axis {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.p2-tick,
+.p2-legend,
+.p2-label {
+  fill: var(--muted);
+  font: 12px var(--mono);
+}
+
+.p2-label {
+  fill: var(--text);
+}
+
+.p2-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.p2-series-0 {
+  stroke: var(--ev);
+}
+
+.p2-series-1 {
+  stroke: var(--ice);
+  stroke-dasharray: 10 4;
+}
+
+.p2-series-2 {
+  stroke: var(--text);
+  stroke-dasharray: 2 4;
+}
