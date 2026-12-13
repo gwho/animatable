@@ -131,3 +131,23 @@ The `pr` template's risk section (`CLAUDE.md`, Slices & Pull Requests). It is cl
 A tooth that locks the transmission output when `P` is selected. In this model it engages only below `PARK_PAWL_ENGAGE_MPS = 0.5 m/s` and then sets the velocity to exactly zero in one step. That removes the car's kinetic energy instantly, up to `½ · 1,650 kg · (0.5 m/s)² ≈ 206 J`, with no impulse or shock modelled: an idealisation for a held car, not a model of engaging the pawl while rolling.
 
 *Code:* `PARK_PAWL_ENGAGE_MPS` and the `gearSelector === 'P'` branch in `src/physics/simulationStore.ts`.
+
+## Characterisation Test
+
+A test that pins what the code does today (a Golden Baseline), whether or not it is physically right. Its job is to make any change in output visible. A justified physics fix may re-baseline it, stating the old value, the new value and why. Test names start with `characterisation:`.
+
+*Code:* `src/physics/__tests__/baselines.test.ts`.
+
+## Correctness Test
+
+A test that checks the code against what the physics says should happen, usually an Analytic Oracle or a hand calculation. A failure means the model is wrong, not merely different. Test names start with `correctness:`.
+
+*Code:* `src/physics/__tests__/oracles.test.ts`.
+
+## Analytic Oracle
+
+An expected value obtained from a closed-form solution, such as the tanh velocity of a car under constant force and quadratic drag, rather than from running the code. Its tolerance is justified by the known numerical error of the integrator, for example O(dt) for the explicit Euler velocity step.
+
+## Golden Baseline
+
+A number recorded from a known commit (for example the 60 Hz quarter-mile time at `960fbb1`) and asserted to a tight tolerance in a Characterisation Test. It never blocks a justified fix; it makes the fix's effect explicit.
