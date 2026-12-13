@@ -280,6 +280,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   function updateEvField(ev: EvVehicleState, dt: number): void {
     // Integrate with the post-step speed (semi-implicit, matches the wheel angle).
+    // Distance, by contrast, uses the trapezoid of the old and new speeds
+    // (integrateLongitudinal), so wheel arc and distance differ by O(dt).
     ev.rotorAngleRad = wrapAngle(ev.rotorAngleRad + rpmToRadPerS(evMotorRpm(ev.velocityMps)) * dt);
     ev.electricalAngleRad = wrapAngle(ev.rotorAngleRad * EV_POLE_PAIRS);
     const offset = (2 * Math.PI) / 3;
