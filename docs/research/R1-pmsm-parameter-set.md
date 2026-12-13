@@ -23,10 +23,10 @@ A reference gives a DOI, ISBN, standard number or URL, plus the access date and 
 ## 1. Executive summary
 
 - **[RECOMMENDATION]** Recommended parameter set **S1** (surface PMSM, the teaching default for a future opt-in "Motor v2"): `p = 4`, `λm = 0.1733 Wb`, `Ld = Lq = 0.450 mH`, `Rs = 10 mΩ`, `I_max = 385 A` peak, `V_dc = 800 V`, voltage limit `V_max = V_dc/√3 = 461.9 V` *phase peak* (amplitude-invariant dq, linear SVPWM), plus a `400 N·m` torque limit and a `188.5 kW` power limit. An IPM variant **I1** (`λm = 0.13592 Wb`, `Ld = 0.360 mH`, `Lq = 0.720 mH`, `I_max = 377.6 A`) is kept for Slice 23 (MTPA).
-- **[DERIVED]** From that one set: corner speed `4,501.6 rpm` (`Rs = 0`; `4,475–4,565 rpm` with `Rs = 10 mΩ`); capability `264.8 N·m` at `9,000 rpm` and `138.2 N·m` at `18,000 rpm`, so the commanded curve `min(400, P_base/ω, capability)` reproduces v1's torque curve exactly with field weakening on, while current stays inside `385 A` and voltage inside `461.9 V`. Open-circuit Back-EMF at the corner is `326.7 V` phase peak (`565.8 V` line-line); at `18,000 rpm` the commanded point is `i_d = −289.9 A`, `i_q = 96.2 A`.
-- **[DERIVED]** With field weakening off (`i_d = 0`) torque does not fall off a cliff at `4,500 rpm`: it fades from about `4,475 rpm` to zero at `6,362.7 rpm` (`232.9 N·m` at `5,500 rpm`).
+- **[DERIVED]** From that one set, with the two corner definitions of section 4.6: corner (`i_d = 0`) `4,501.6 rpm` at `Rs = 0` and `4,475.0 rpm` at `Rs = 10 mΩ`; corner (FW, end of `τ_lim`) `4,592.9 rpm` at `Rs = 0` and `4,565.3 rpm` at `Rs = 10 mΩ`. Capability `264.8 N·m` (`Rs = 0`) / `263.0 N·m` (`Rs = 10 mΩ`) at `9,000 rpm` and `139.3 N·m` (`Rs = 0`) / `138.2 N·m` (`Rs = 10 mΩ`) at `18,000 rpm`, so the commanded curve `min(400, P_base/ω, capability)` reproduces v1's torque curve exactly with field weakening on, while current stays inside `385 A` and voltage inside `461.9 V`. Open-circuit Back-EMF at `4,500 rpm` is `326.7 V` phase peak (`565.8 V` line-line; independent of `Rs`); at `18,000 rpm` the commanded point is `i_d = −289.9 A`, `i_q = 96.2 A` (`Rs = 10 mΩ`; `−288.8 A`, `96.2 A` at `Rs = 0`).
+- **[DERIVED]** With field weakening off (`i_d = 0`) torque does not fall off a cliff at `4,500 rpm`: it fades from the `i_d = 0` corner (`4,501.6 rpm` at `Rs = 0`, `4,475.0 rpm` at `Rs = 10 mΩ`) to zero at `6,362.7 rpm` (any `Rs`; `232.9 N·m` at `5,500 rpm`, `Rs = 0`). **[APPROX]** Above `6,362.7 rpm` the line-line open-circuit EMF `√3·E_0` exceeds `V_dc`, so a drive that simply stops switching becomes an uncontrolled generator whose freewheel diodes conduct and brake the rotor; the `0 N·m` there is valid only if v2 states that this regime is not modelled (section 7.5).
 - **[DERIVED]** Audit findings F10, F11 and F12 are confirmed by independent re-derivation (section 8). F10 is refined: a `0.245 Wb` machine whose Back-EMF *is* `800 V` line-line at base speed cannot field-weaken past about `4,578 rpm`.
-- **[DERIVED]** The power balance `1.5(v_d·i_d + v_q·i_q) − 1.5·Rs·(i_d² + i_q²) = τ·ω_m` closes to `1e-6` relative at six operating points; the experiment passes 64/64 checks.
+- **[DERIVED]** The power balance `1.5(v_d·i_d + v_q·i_q) − 1.5·Rs·(i_d² + i_q²) = τ·ω_m` closes to `1e-6` relative at seven operating points; the experiment passes 90/90 checks.
 - **Evidence limits:** all six literature sources were confirmed at the bibliographic/abstract level only; no manufacturer dq parameters for an 800 V passenger-car machine were found, so S1 is self-consistent but not validated against a real motor.
 
 ## 2. Research question and motivation
@@ -83,7 +83,9 @@ $$x_d = x_\alpha\cos\theta_e + x_\beta\sin\theta_e, \qquad x_q = -x_\alpha\sin\t
 
 ### 4.2 Steady-state dq voltage equations
 
-**[LAW]** (Faraday's law plus Ohm's law for each winding, written in the rotor frame) with **[APPROX]** linear magnetics (constant `Ld`, `Lq`, `λm`; no saturation, no cross-coupling, no iron loss) and steady state (`di/dt = 0` in the rotor frame):
+**[LAW]** Each stator winding obeys Faraday's law plus Ohm's law; written in the rotor frame this gives the dq voltage equations.
+
+**[APPROX]** Linear magnetics (constant `Ld`, `Lq`, `λm`; no saturation, no cross-coupling, no iron loss) and steady state (`di/dt = 0` in the rotor frame) reduce them to:
 
 $$v_d = R_s i_d - \omega_e L_q i_q$$
 
@@ -109,7 +111,7 @@ so
 
 $$\tfrac{3}{2}(v_d i_d + v_q i_q) - \tfrac{3}{2}R_s(i_d^2+i_q^2) = \tau\,\omega_m$$
 
-This identity is the strongest single consistency test for a dq model: torque, voltage, current and power computed from one parameter set must close it to rounding error. The experiment checks it at six operating points to `1e-6` relative.
+This identity is the strongest single consistency test for a dq model: torque, voltage, current and power computed from one parameter set must close it to rounding error. The experiment checks it at seven operating points to `1e-6` relative.
 
 ### 4.5 Operating limits
 
@@ -118,6 +120,13 @@ This identity is the strongest single consistency test for a dq model: torque, v
 - **For comparison [DERIVED]:** sine-triangle PWM without third-harmonic injection is limited to `V_dc/2 = 400 V` phase peak; six-step (full overmodulation) gives a fundamental of `2V_dc/π = 509.3 V` phase peak. The experiment reproduces all three numbers from the switching states.
 
 ### 4.6 Surface PMSM (`Ld = Lq = L`) closed forms, `Rs = 0`
+
+**Two corner speeds [DERIVED].** This report uses two definitions and always names which one it means:
+
+- **Corner (`i_d = 0`):** the highest speed at which the `400 N·m` current `i_q = τ_lim/(1.5·p·λm)` with `i_d = 0` still fits the voltage limit. It is also where the field-weakening-off fade begins. S1: `4,501.6 rpm` at `Rs = 0`, `4,475.0 rpm` at `Rs = 10 mΩ`.
+- **Corner (FW, end of `τ_lim`):** the highest speed at which `400 N·m` is reachable at all with field weakening allowed, i.e. inside both the current and the voltage limit. Because S1's current limit gives `400.3 N·m`, a small negative `i_d` (`−15.46 A` at `Rs = 0`) still fits on the current circle and holds `400 N·m` a little longer. S1: `4,592.9 rpm` at `Rs = 0`, `4,565.3 rpm` at `Rs = 10 mΩ`.
+
+Both lie within `2.1 %` of `4,500 rpm`; at `Rs = 10 mΩ` both are about `27 rpm` lower.
 
 - **Corner speed with `i_d = 0` [DERIVED]:** the voltage limit is reached when `ω_e·√(λm² + (L·i_q)²) = V_max`, so
 
@@ -131,12 +140,13 @@ This identity is the strongest single consistency test for a dq model: torque, v
 
   $$i_d = \frac{\sqrt{(V_{\max}/\omega_e)^2 - (L\, i_q)^2} - \lambda_m}{L}$$
 
-- **Field weakening off, `i_d = 0` [DERIVED]:** above the corner the largest feasible `i_q` is `√((V_max/ω_e)² − λm²)/L`, so torque fades smoothly and reaches zero where `ω_e·λm = V_max`. With `Rs > 0` the zero-torque speed is unchanged because `Rs·i_q → 0` there.
-- **Characteristic current [DERIVED]:** `I_ch = λm/L` is the centre of the voltage circle on the `−i_d` axis. If `I_ch ≤ I_max` the drive can produce torque at any speed; otherwise torque reaches zero at `ω_e,max = V_max/(λm − L·I_max)`.
+- **Field weakening off, `i_d = 0` [DERIVED]:** above the corner (`i_d = 0`) the largest feasible `i_q` is `√((V_max/ω_e)² − λm²)/L`, so torque fades smoothly and reaches zero where `ω_e·λm = V_max`. With `Rs > 0` the zero-torque speed is unchanged because `Rs·i_q → 0` there.
+- **Above that speed, field weakening off [APPROX]:** no current vector with `i_d = 0` meets the voltage limit, so the controller can only stop switching. At that speed `√3·E_0 = V_dc` (experiment section J), so beyond it the line-line open-circuit EMF exceeds the bus and the freewheel diodes conduct: the machine runs as an uncontrolled generator and brakes the rotor. Writing `0 N·m` there is an idealisation of the same kind as v1's cliff; its braking torque and current are **not modelled** in this report.
+- **Characteristic current [DERIVED]:** `I_ch = λm/L` is the centre of the voltage circle on the `−i_d` axis. If `I_ch ≤ I_max` the drive can produce torque at any speed; otherwise torque reaches zero at `ω_e,max = V_max/(λm − L·I_max)`. With S1's rounded values `I_ch = 385.11 A` is `0.11 A` above `I_max`, so S1's range is finite but effectively unbounded (`≈ 2.2·10⁷ rpm` at `Rs = 0`, experiment section J).
 
 ### 4.7 Design rule used for the recommended set
 
-**[DERIVED]** Require (a) the corner, with `i_d = 0` and `i_q = I_max`, at `ω_e,b = p·ω(4,500 rpm)`, and (b) `I_ch = I_max` (that is, `L·I_max = λm`), which puts the voltage-circle centre on the current circle and so gives torque at every speed (4.6). Soong and Miller's abstract describes "optimal" field-weakening performance as an infinite constant-power speed range; that it corresponds to exactly `I_ch = I_max` is the usual reading but is **[UNVERIFIED]** against their full text (section 9). Then (a) becomes `ω_e,b·λm·√2 = V_max`, so
+**[DERIVED]** Require (a) the corner, with `i_d = 0` and `i_q = I_max`, at `ω_e,b = p·ω(4,500 rpm)`, and (b) `I_ch = I_max` (that is, `L·I_max = λm`), which puts the voltage-circle centre on the current circle and so gives torque at every speed (4.6; with rounded values, an effectively unbounded range). Soong and Miller's abstract describes "optimal" field-weakening performance as an infinite constant-power speed range; that it corresponds to exactly `I_ch = I_max` is the usual reading but is **[UNVERIFIED]** against their full text (section 9). Then (a) becomes `ω_e,b·λm·√2 = V_max`, so
 
 $$\lambda_m = \frac{V_{\max}}{\sqrt{2}\,\omega_{e,b}}, \qquad I_{\max} = \frac{\tau_{\max}}{1.5\,p\,\lambda_m}, \qquad L = \frac{\lambda_m}{I_{\max}}$$
 
@@ -243,15 +253,16 @@ F10's numbers reproduce exactly (experiment section A). Section 11 adds what F10
 
 1. `i_q` for `400 N·m`: `400 / (6 · 0.1733) = 384.69 A`; `L·i_q = 0.000450 · 384.69 = 0.17311 Wb`.
 2. `‖ψ‖ = √(0.1733² + 0.17311²) = √(0.030033 + 0.029968) = 0.24495 Wb`.
-3. `ω_e = 461.88 / 0.24495 = 1,885.6 rad/s` → `ω_m = 471.40 rad/s` → **`4,501.6 rpm`** **[DERIVED]**.
-4. With `Rs = 10 mΩ` (experiment, section D): `4,475.0 rpm` with `i_d = 0`; `4,565.3 rpm` with field weakening (a small negative `i_d` lowers `ψ_d` and the `0.3 N·m` current margin lets `400 N·m` hold a little longer). Both are within 1.5 % of `4,500 rpm`.
-5. Open-circuit Back-EMF at the corner: `E_0 = 1,884.96 · 0.1733 = 326.7 V` phase peak, `565.8 V` line-line peak. The remaining voltage up to `V_max` is the inductive drop `ω_e·L·i_q`, which is 90° away from `E_0`: `√(326.7² + 326.3²) ≈ 461.8 V`.
+3. `ω_e = 461.88 / 0.24495 = 1,885.6 rad/s` → `ω_m = 471.40 rad/s` → corner (`i_d = 0`, `Rs = 0`) **`4,501.6 rpm`** **[DERIVED]**.
+4. Corner (FW, end of `τ_lim`), `Rs = 0`: on the current circle `i_d = −√(385² − 384.69²) = −15.46 A`; `ψ_d = 0.1733 − 0.000450 · 15.46 = 0.16634 Wb`; `‖ψ‖ = √(0.16634² + 0.17311²) = 0.24008 Wb`; `ω_e = 461.88 / 0.24008 = 1,923.9 rad/s` → **`4,592.9 rpm`** **[DERIVED]** (experiment section J, closed form and solver agree to `1e-6`).
+5. With `Rs = 10 mΩ` (experiment, sections D and J): corner (`i_d = 0`) `4,475.0 rpm`, corner (FW) `4,565.3 rpm`. Compared like for like, resistance lowers each corner (by `26.6` and `27.7 rpm`); the gap between the two definitions comes from the `−i_d` that the `0.3 N·m` current margin allows, not from `Rs`.
+6. Open-circuit Back-EMF at `4,500 rpm`: `E_0 = 1,884.96 · 0.1733 = 326.7 V` phase peak, `565.8 V` line-line peak. The remaining voltage up to `V_max` is the inductive drop `ω_e·L·i_q`, which is 90° away from `E_0`: `√(326.7² + 326.3²) ≈ 461.8 V`.
 
 ### 7.4 Torque at 9,000 rpm
 
 1. `ω_e = 4 · 2π · 9,000 / 60 = 3,769.91 rad/s`; `V_max/ω_e = 0.122518 Wb`; squared `0.0150105`.
-2. **Capability** (both limits active, 4.6): `i_d = (0.0150105 − 0.0300329 − 0.0300156) / (2 · 0.1733 · 0.000450) = −0.0450380 / 0.00015597 = −288.8 A`; `i_q = √(385² − 288.76²) = 254.6 A`; `τ_cap = 6 · 0.1733 · 254.6 = 264.8 N·m` (`249.5 kW`). With `Rs = 10 mΩ`: `263.0 N·m`.
-3. **Commanded** (power limit binds): `τ = 188,496 W / 942.48 rad/s = 200.0 N·m`. `i_q = 200 / 1.0398 = 192.34 A`; `(L·i_q)² = 0.0074918`; `√(0.0150105 − 0.0074918) = 0.086711`; `i_d = (0.086711 − 0.1733)/0.000450 = −192.4 A`; `‖i‖ = 272.1 A` (`273.7 A` with `Rs = 10 mΩ`).
+2. **Capability** (both limits active, 4.6): `i_d = (0.0150105 − 0.0300329 − 0.0300156) / (2 · 0.1733 · 0.000450) = −0.0450380 / 0.00015597 = −288.8 A`; `i_q = √(385² − 288.76²) = 254.6 A`; `τ_cap = 6 · 0.1733 · 254.6 = 264.8 N·m` (`249.5 kW`, `Rs = 0`). With `Rs = 10 mΩ`: `263.0 N·m`.
+3. **Commanded** (power limit binds): `τ = 188,496 W / 942.48 rad/s = 200.0 N·m`. `i_q = 200 / 1.0398 = 192.34 A`; `(L·i_q)² = 0.0074918`; `√(0.0150105 − 0.0074918) = 0.086711`; `i_d = (0.086711 − 0.1733)/0.000450 = −192.4 A`; `‖i‖ = 272.1 A` (`Rs = 0`; with `Rs = 10 mΩ`: `i_d = −194.7 A`, `‖i‖ = 273.7 A`).
 4. v1 shows `I_q = 600 A`, `I_d = −225 A`, `‖I_s‖ = 640.8 A` for the same `200 N·m`.
 
 ### 7.5 Field weakening off (`i_d = 0`): the fade instead of the cliff
@@ -259,21 +270,28 @@ F10's numbers reproduce exactly (experiment section A). Section 11 adds what F10
 1. Torque reaches zero where `ω_e·λm = V_max`: `ω_e = 461.88 / 0.1733 = 2,665.2 rad/s` → `ω_m = 666.30 rad/s` → **`6,362.7 rpm`** **[DERIVED]**, independent of `Rs`.
 2. At `5,500 rpm`: `ω_e = 2,303.83 rad/s`; `V_max/ω_e = 0.200483`; `√(0.040194 − 0.030033) = 0.100800`; `i_q = 0.100800 / 0.000450 = 224.0 A`; `τ = 6 · 0.1733 · 224.0 = 232.9 N·m`.
 3. With `Rs = 10 mΩ` the fade starts at `4,475 rpm` and passes `137.8 N·m` at `6,000 rpm` (envelope table below).
-4. v1 instead returns `0 N·m` for every speed above `4,500 rpm`. The physical behaviour is a steep but continuous fade over about `1,900 rpm` (≈ 41 % above the corner). The cliff is an idealisation that holds only for a machine with `L = 0`.
+4. v1 instead returns `0 N·m` for every speed above `4,500 rpm`. The physical behaviour is a steep but continuous fade over about `1,860 rpm` (≈ 41 % above the corner (`i_d = 0`), `Rs = 0`). The cliff is an idealisation that holds only for a machine with `L = 0`.
+5. **Above `6,362.7 rpm` [APPROX]:** `E_0 = 2,665.2 · 0.1733 = 461.9 V` phase peak, so `√3·E_0 = 800 V = V_dc` exactly there (experiment section J). Beyond it, a drive that stops switching sees a line-line EMF above the bus; the freewheel diodes conduct and the machine brakes as an uncontrolled generator. The report's `0 N·m` above `6,362.7 rpm` is therefore valid only as "not modelled", not as a physical result. Real drives avoid the regime by keeping `−i_d` on as a protective action whenever speed allows `E_0` to exceed the bus; whether v2 should model that is open (section 15).
 
 ### 7.6 At 18,000 rpm
 
 1. `ω_e = 7,539.82 rad/s` (electrical frequency `1,200 Hz`).
 2. `E_0 = 7,539.82 · 0.1733 = 1,306.7 V` phase peak, `2,263.2 V` line-line peak: if the inverter stopped switching here, the magnets would drive current back into the `800 V` bus through the freewheel diodes **[DERIVED]** (an uncontrolled-generator condition, a safety topic, not modelled). v1's corresponding ghost value is `3,200 V`.
-3. Commanded `100 N·m`: `i_q = 96.2 A`, `i_d = −288.8 A`, `‖i‖ = 304.4 A` (`Rs = 0`); `ψ_d/λm = 24.7 %`. Capability: `138.2 N·m`, so field weakening reaches `18,000 rpm` with margin.
+3. Commanded `100 N·m`: `i_q = 96.2 A`, `i_d = −288.8 A`, `‖i‖ = 304.4 A`, `ψ_d/λm = 25.0 %` (`Rs = 0`); `i_d = −289.9 A`, `‖i‖ = 305.4 A`, `ψ_d/λm = 24.7 %` (`Rs = 10 mΩ`). Capability: `139.3 N·m` (`Rs = 0`), `138.2 N·m` (`Rs = 10 mΩ`), so field weakening reaches `18,000 rpm` with margin.
 
 ### 7.7 Power balance at one point
 
-`S1` with `Rs = 10 mΩ` at `9,000 rpm`, `i_d = −192.5 A`, `i_q = 192.4 A`: `v_d = 0.01·(−192.5) − 3,769.91 · 0.00045 · 192.4 = −328.32 V`; `v_q = 0.01 · 192.4 + 3,769.91 · 0.00045 · (−192.5) + 3,769.91 · 0.1733 = 328.68 V`; `P_in = 1.5·(v_d·i_d + v_q·i_q) = 189,660.9 W`; `P_cu = 1.5 · 0.01 · (192.5² + 192.4²) = 1,111.1 W`; `τ = 6 · 0.1733 · 192.4 = 200.06 N·m`; `τ·ω_m = 200.06 · 942.48 = 188,549.8 W = P_in − P_cu` **[DERIVED]**. (This test point is chosen to exercise the identity; at `464.6 V` it lies just outside the voltage limit, which the identity does not care about.)
+`S1` with `Rs = 10 mΩ` at its commanded operating point for `200 N·m` at `9,000 rpm` (experiment section J): `i_d = −194.71 A`, `i_q = 192.34 A`, `ω_e = 3,769.91 rad/s`.
+
+- `v_d = 0.01 · (−194.71) − 3,769.91 · 0.00045 · 192.34 = −328.25 V`
+- `v_q = 0.01 · 192.34 + 3,769.91 · 0.00045 · (−194.71) + 3,769.91 · 0.1733 = 324.94 V`
+- `‖v‖ = √(328.25² + 324.94²) = 461.88 V = V_max`: the point sits exactly on the voltage limit, as a field-weakening point should.
+- `P_in = 1.5 · (v_d·i_d + v_q·i_q) = 189,619.2 W`; `P_cu = 1.5 · 0.01 · (194.71² + 192.34²) = 1,123.6 W`
+- `τ = 6 · 0.1733 · 192.34 = 200.0 N·m`; `τ·ω_m = 200.0 · 942.48 = 188,495.6 W = P_in − P_cu` **[DERIVED]**
 
 ### 7.8 IPM variant I1 (saliency `Lq/Ld = 2`), for Slice 23
 
-Same rule (`λm = Ld·I_max`, MTPA corner at `4,500 rpm`): MTPA angle `120°` exactly (`i_d = −0.5·I`, `i_q = 0.866·I`); `λm = 0.13592 Wb`, `Ld = 0.360 mH`, `Lq = 0.720 mH`, `I_max = 377.6 A`. Capability `261.1 N·m` at `9,000 rpm` and `136.8 N·m` at `18,000 rpm`. With `i_d = 0` the IPM gives only `307.9 N·m` at `I_max`, which is why "`i_d = 0` means no field weakening" is an SPM-only statement.
+Same rule (`λm = Ld·I_max`, MTPA corner at `4,500 rpm`): MTPA angle `120°` exactly (`i_d = −0.5·I`, `i_q = 0.866·I`); `λm = 0.13592 Wb`, `Ld = 0.360 mH`, `Lq = 0.720 mH`, `I_max = 377.6 A`. Capability `261.1 N·m` at `9,000 rpm` and `136.8 N·m` at `18,000 rpm` (`Rs = 0`); `259.3 N·m` and `135.7 N·m` with `Rs = 10 mΩ`. With `i_d = 0` the IPM gives only `307.9 N·m` at `I_max`, which is why "`i_d = 0` means no field weakening" is an SPM-only statement.
 
 ## 8. Current vs expected behaviour
 
@@ -284,7 +302,7 @@ Current = production code at `960fbb1` (full throttle). Expected = recommended s
 | Torque, FW on, 3,000 / 9,000 / 18,000 rpm | 400 / 200 / 100 N·m | 400 / 200 / 100 N·m | 0 | 0 |
 | Torque, FW off, 4,500 rpm | 400 N·m | 395.6 N·m | 4.4 N·m | 1.1 % |
 | Torque, FW off, 6,000 rpm | 0 N·m | 137.8 N·m | 137.8 N·m | 100 % |
-| FW-off zero-torque speed | 4,500 rpm (cliff) | 6,362.7 rpm (fade) | 1,862.7 rpm | 29.3 % |
+| FW-off zero-torque speed | 4,500 rpm (cliff) | 6,362.7 rpm (fade; above it not modelled, 7.5) | 1,862.7 rpm | 29.3 % |
 | `I_q` at 4,500 rpm | 600 A | 384.7 A | 215.3 A | 56.0 % |
 | `I_q` at 9,000 rpm | 600 A | 192.3 A | 407.7 A | 212 % |
 | `I_d` at 9,000 rpm | −225.0 A | −194.7 A | 30.3 A | 15.6 % |
@@ -296,23 +314,23 @@ Current = production code at `960fbb1` (full throttle). Expected = recommended s
 | Back-EMF at 4,500 rpm, read as line-line peak | 800 V | 565.8 V (`E_0`) | 234.2 V | 41.4 % |
 | Open-circuit EMF at 18,000 rpm, line-line peak | 3,200 V ("unweakened") | 2,263.2 V | 936.8 V | 41.4 % |
 | Held voltage in FW | 800 V labelled "Back-EMF" | `‖v‖ = 461.9 V` phase peak (800 V line-line), terminal voltage | 0 if read as line-line terminal voltage | — |
-| Net flux at 18,000 rpm | 25 % | `ψ_d/λm` = 24.7 % | 0.3 pt | 1.2 % |
+| Net flux at 18,000 rpm | 25 % | `ψ_d/λm` = 24.7 % (`Rs = 10 mΩ`; 25.0 % at `Rs = 0`) | 0.3 pt (entirely an `Rs` effect) | 1.2 % |
 
 Dispositions:
 
 - **F10: confirmed [DERIVED].** The v1 readouts imply `λm = 0.1111 Wb` (`209.4 V` phase, `362.8 V` line-line at `4,500 rpm`), not an `800 V` machine. Refinement: the "`800 V` at base speed" target is itself wrong for a real machine; the recommended set reaches the voltage limit at the corner with `E_0 = 565.8 V` line-line and the rest as inductive drop.
 - **F11: confirmed [DERIVED].** v1 scales `I_q` by `1/ratio`, as if `τ ∝ ψ_net · I_q` (a DC-machine analogy). In a PMSM the magnet term is `1.5·p·λm·i_q` regardless of `i_d`, so falling torque means falling `i_q`: `150 A` for the F10 machine, `96.2 A` for S1 at `18,000 rpm`.
 - **F12: confirmed with nuance [DERIVED].** v1 has a constant `PMSM_MAX_CURRENT_A = 750 A` used only to scale arrows; nothing enforces it, and the operating point leaves the `600 A` stall-current magnitude as soon as field weakening starts (`640.8 A` at `9,000 rpm`, `688.4 A` at `18,000 rpm`). S1 never exceeds `I_max = 385 A` (max `0.99926·I_max` on the experiment's 1,500 rpm grid, section D).
-- **FW-off cliff: superseded by a fade [DERIVED].** See 7.5.
+- **FW-off cliff: superseded by a fade [DERIVED].** See 7.5. Above the fade's end (`6,362.7 rpm`) the report's `0 N·m` is itself an idealisation (uncontrolled-generator braking not modelled), labelled **[APPROX]** in 7.5.
 
 ## 9. Supporting evidence and primary references
 
 The equations in sections 4–7 are derived in this report and checked numerically by the experiment; none of their numbers is taken from the sources below. The sources are the standard references for the dq model, field weakening and PWM limits. **For every entry only the bibliographic record and, where stated, the abstract were seen, through web-search results summarising publisher or library catalogue pages (accessed 2026-12-13); no full text was read, and no page or section number is cited for that reason.**
 
-1. R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press, Boca Raton, ©2010, ISBN 978-0-8247-5384-9. Catalogue record: <https://libcat.library.tamu.edu/Record/in00005521787>. Bibliographic record only (booksellers list 2009; the library record gives ©2010).
+1. R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press, Boca Raton, ©2010, ISBN 978-0-8247-5384-9 (the identifier; a library catalogue URL given in an earlier draft could not be re-opened by the independent reviewer and was removed). Bibliographic record only (booksellers list 2009; the library record gives ©2010).
 2. N. Mohan, *Advanced Electric Drives: Analysis, Control, and Modeling Using MATLAB/Simulink*, Wiley, 2014, ISBN 978-1-118-48548-4. Record: <https://de.mathworks.com/academia/books/advanced-electric-drives-analysis-control-and-modeling-using-matlab-simulink-mohan.html>. Bibliographic record only.
 3. S. Morimoto, Y. Takeda, T. Hirasa, K. Taniguchi, "Expansion of operating limits for permanent magnet motor by current vector control considering inverter capacity," *IEEE Trans. Industry Applications*, vol. 26, no. 5, pp. 866–871, 1990, doi:10.1109/28.60058. Abstract only: current vector control that maximises torque within voltage and current constraints by adjusting `i_d` and `i_q` with speed. This is the constrained-maximum formulation the experiment's `capability()` solves numerically.
-4. W. L. Soong, T. J. E. Miller, "Field-weakening performance of brushless synchronous AC motor drives," *IEE Proc. Electric Power Applications*, vol. 141, no. 6, pp. 331–340, Nov. 1994, doi:10.1049/ip-epa:19941470. Abstract only: the "optimal" field-weakening design has an infinite constant-power speed range but an inverter utilisation of about `0.7`; a high-saliency IPM is the most promising design for a wide range. **[DERIVED]** S1, designed for `I_ch = I_max`, has an unbounded speed range and a corner utilisation `P_base/(1.5·V_max·I_max) = 0.7067` (experiment section D), consistent with that abstract.
+4. W. L. Soong, T. J. E. Miller, "Field-weakening performance of brushless synchronous AC motor drives," *IEE Proc. Electric Power Applications*, vol. 141, no. 6, pp. 331–340, Nov. 1994, doi:10.1049/ip-epa:19941470. Abstract only: the "optimal" field-weakening design has an infinite constant-power speed range but an inverter utilisation of about `0.7`; a high-saliency IPM is the most promising design for a wide range. **[DERIVED]** S1, designed for `I_ch = I_max`, has an effectively unbounded speed range (4.6) and a corner utilisation `P_base/(1.5·V_max·I_max) = 0.7067` (experiment section D), consistent with that abstract. This agreement is **not independent evidence**: for any SPM built by rule 4.7, `ψ_q = ψ_d` at the corner, so voltage leads current by `45°` and the utilisation is `cos 45° = 0.7071` by construction (experiment section J). The link between the rule and Soong and Miller stays **[UNVERIFIED]**.
 5. T. M. Jahns, G. B. Kliman, T. W. Neumann, "Interior permanent-magnet synchronous motors for adjustable-speed drives," *IEEE Trans. Industry Applications*, vol. IA-22, no. 4, pp. 738–747, Jul./Aug. 1986, doi:10.1109/TIA.1986.4504786. Abstract only: rotor saliency raises the q-axis inductance and adds a reluctance-torque term; current-vector torque control and current-regulator saturation at high speed. Supports the form of the torque equation 4.3 and the IPM alternative.
 6. D. G. Holmes, T. A. Lipo, *Pulse Width Modulation for Power Converters: Principles and Practice*, Wiley-IEEE Press, 2003, ISBN 978-0-471-20814-3. Bibliographic record only. The three voltage limits in 4.5 (`V_dc/√3`, `V_dc/2`, `2V_dc/π`) are derived and checked in this report's experiment (section H), not quoted from the book.
 
@@ -329,7 +347,7 @@ The equations in sections 4–7 are derived in this report and checked numerical
 | --- | --- | --- | --- |
 | A. Keep v1, fix wording only | Relabel "Back-EMF" and the current scale | No physics change | F10–F12 stay; hand calculations from the readouts still fail |
 | B. Patch v1 readouts with the F10 machine | `λm = 0.1111 Wb`, `i_q = τ/(1.5·p·λm)` | Small change; F11 fixed | Needs `600 A` and `L = 0.364 mH` for a `4,500 rpm` corner; `I_ch/I_max = 0.51`, inverter `415.7 kVA` against `188.5 kW` (experiment section G) |
-| **C. S1, surface PMSM (recommended)** | Section 4.7 design rule | Closed forms for every number a learner needs; `i_d = 0` is MTPA; unbounded speed range | Soong and Miller's abstract names the high-saliency IPM, not the SPM, as most promising for a wide field-weakening range; no reluctance torque |
+| **C. S1, surface PMSM (recommended)** | Section 4.7 design rule | Closed forms for every number a learner needs; `i_d = 0` is MTPA; effectively unbounded speed range (`≈ 2.2·10⁷ rpm` with rounded values) | Soong and Miller's abstract names the high-saliency IPM, not the SPM, as most promising for a wide field-weakening range; no reluctance torque |
 | D. I1, IPM `Lq/Ld = 2` | Same rule with saliency | Teaches MTPA and reluctance torque (Slice 23); closer to the v1 code comment "interior PMSM" | Corner and field-weakening points need a quadratic/quartic or a numerical solver; `i_d = 0` is no longer the natural "FW off" baseline |
 | E. "Back-EMF = 800 V at base" | `λm = 0.2450 Wb` | Matches v1's glossary sentence | Needs `L ≈ 0.015 mH`; torque reaches zero at about `4,578 rpm` even with field weakening |
 | F. Higher-flux SPM | e.g. `λm = 0.19 Wb`, `350.9 A`, `L = 0.441 mH` | Lower inverter rating (`243.1 kVA`); still `115.6 N·m` capability at `18,000 rpm` | Finite top speed (`31,266 rpm`) and smaller margin; less clean design rule |
@@ -344,11 +362,12 @@ All numbers from the experiment, section G.
 
 | Variation | Corner | Capability at 18,000 rpm | Effect on the commanded curve |
 | --- | --- | --- | --- |
-| S1 nominal, `Rs = 10 mΩ` | 4,475 rpm (`i_d = 0`), 4,565 rpm (FW) | 138.2 N·m | None (v1 curve reproduced) |
+| S1, `Rs = 0` | 4,501.6 rpm (`i_d = 0`), 4,592.9 rpm (FW) | 139.3 N·m | None (v1 curve reproduced) |
+| S1 nominal, `Rs = 10 mΩ` | 4,475.0 rpm (`i_d = 0`), 4,565.3 rpm (FW) | 138.2 N·m | None (v1 curve reproduced) |
 | `Rs = 20 mΩ` | 4,537 rpm (FW) | 137.1 N·m | None |
 | `V_max` reduced 5 % (control margin) | 4,336 rpm (FW) | 131.4 N·m | 400 N·m ends at 4,336 instead of 4,565 rpm; power-limited region unchanged |
 
-SPM designs with the corner held at `4,500 rpm` (`Rs = 0`):
+Corners in this table: "(FW)" is the corner (FW, end of `τ_lim`) of section 4.6. SPM designs with the corner (`i_d = 0`) held at exactly `4,500 rpm` (`Rs = 0`, unrounded `L`, so the `0.1733 Wb` row differs slightly from S1: `139.2` vs `139.3 N·m`):
 
 | `λm` (Wb) | `I` for 400 N·m (A) | `L` (mH) | `I_ch/I_max` | Max speed (rpm) | Capability at 18,000 rpm (N·m) | `1.5·V_max·I` (kVA) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -368,7 +387,7 @@ Reading: **[DERIVED]** among the sampled designs, those with `λm` from `0.1111`
 
 1. **Default stays bit-identical.** v1 (`getEvFullLoadTorque`, `getEvElectromagnetics`, `getPmsmOperatingPoint`) is not changed. Characterisation tests pin its current outputs.
 2. **Add an opt-in "Motor v2"** in `src/physics/` behind an explicit model selection (for example a `motorModel: 'v1' | 'v2'` control, default `'v1'`). No plugin framework. v2 implements the steady-state salient dq model of section 4 with S1 as its default parameters and I1 as a named variant. Torque, voltage, current and power all come from that one parameter set.
-3. **Commanded envelope** `min(400 N·m, 188.5 kW/ω_m, capability)`. With field weakening on, Module 1 sees exactly the v1 torque curve; with it off, the `i_d = 0` fade (to `6,362.7 rpm`) replaces the cliff.
+3. **Commanded envelope** `min(400 N·m, 188.5 kW/ω_m, capability)`. With field weakening on, Module 1 sees exactly the v1 torque curve; with it off, the `i_d = 0` fade (to `6,362.7 rpm`) replaces the cliff. **[APPROX]** Above `6,362.7 rpm` with field weakening off, v2 reports `0 N·m` and must label the regime as not modelled (uncontrolled-generator braking, 7.5) rather than present it as physics.
 4. **Operating-point rule:** minimum current for the commanded torque inside the current circle and the voltage limit (for S1: `i_d = 0` while the voltage allows, else the least-negative `i_d` of 4.6). Field weakening off forces `i_d = 0`.
 5. **Voltage convention:** all v2 voltages are phase-to-neutral peaks against `V_dc/√3`; any line-line value is labelled.
 6. **Module 3 display mapping under v2:**
@@ -383,7 +402,7 @@ Reading: **[DERIVED]** among the sampled designs, those with `λm` from `0.1111`
 | `Back-EMF` bar | `800·rpm/4,500`, pinned at 800 in FW | split into **open-circuit EMF** `E_0 = ω_e·λm` and **terminal voltage** `‖v‖` | V phase peak, against `V_max = 461.9 V` |
 | Ghost "unweakened" bar | `800·rpm/4,500` | `E_0` (honest: keeps rising, `1,306.7 V` phase peak at `18,000 rpm`) | V phase peak |
 | `Voltage headroom` | `800 − backEmfV` | `V_max − ‖v‖` | V |
-| "Current blocked" banner | any speed above 4,500 rpm with FW off | `E_0 ≥ V_max` with FW off, i.e. above `6,362.7 rpm` | — |
+| "Current blocked" banner | any speed above 4,500 rpm with FW off | `E_0 ≥ V_max` with FW off, i.e. above `6,362.7 rpm`; **[APPROX]** text says the line-line EMF now exceeds the bus, so a real drive would brake through its diodes or force `−i_d` back on, and that v2 does not model this | — |
 | `Shaft torque`, `Mech. power` | v1 envelope | `τ_cmd`, `τ_cmd·ω_m` (identical to v1 with FW on) | N·m, kW |
 | (new, optional) | — | copper loss `1.5·Rs·‖i‖²`, electrical input power | kW |
 
@@ -394,7 +413,7 @@ Reading: **[DERIVED]** among the sampled designs, those with `λm` from `0.1111`
 For the Motor v2 `feat(physics)` PR (Vitest, pure TypeScript):
 
 1. **Power balance identity:** `P_in − P_cu = τ·ω_m` to `1e-9` relative at a grid of `(n, i_d, i_q)`, motoring and generating. Justification: exact algebraic identity, only floating-point rounding remains.
-2. **Analytic reference cases, `Rs = 0`:** corner `4,501.6 rpm ± 0.1`; FW-off zero-torque speed `6,362.71 rpm ± 0.01`; capability at `9,000 rpm` `264.777 N·m ± 0.001`; commanded `200 N·m` at `9,000 rpm` gives `i_d = −192.420 A ± 0.001`.
+2. **Analytic reference cases, `Rs = 0`:** corner (`i_d = 0`) `4,501.6 rpm ± 0.1`; corner (FW, end of `τ_lim`) `4,592.9 rpm ± 0.1`; FW-off zero-torque speed `6,362.71 rpm ± 0.01`; capability at `9,000 rpm` `264.777 N·m ± 0.001`; commanded `200 N·m` at `9,000 rpm` gives `i_d = −192.420 A ± 0.001`.
 3. **Invariants over `0…18,000 rpm` and throttle `0…1`:** `‖i‖ ≤ I_max(1 + 1e-9)`, `‖v‖ ≤ V_max(1 + 1e-9)`, `τ_cmd ≤ min(400, P_lim/ω_m)`, torque continuous in speed.
 4. **F11 regression:** for S1, torque is independent of `i_d` at fixed `i_q`; at `18,000 rpm` `i_q = 96.2 A ± 0.1`.
 5. **F12 regression:** `‖i‖ ≤ 385 A` everywhere on the envelope.
@@ -407,7 +426,7 @@ For the Motor v2 `feat(physics)` PR (Vitest, pure TypeScript):
 ## 14. Implications for educational slices
 
 - **Slice 21 (Clarke/Park):** teach the amplitude-invariant `2/3` scaling with S1 numbers (`385 A` phase peak = `‖i_dq‖ = 385 A`) and why every power expression then carries `3/2`. Prediction exercise: what changes under the power-invariant transform. The switching-hexagon derivation of `V_dc/√3` (experiment section H) is a self-contained L3 deep dive.
-- **Slice 22 (dq voltage equations):** S1 makes every step hand-calculable: corner speed `4,501.6 rpm` from `‖ψ‖ = 0.24495 Wb`; the FW-off fade (`232.9 N·m` at `5,500 rpm`, zero at `6,362.7 rpm`) as the prediction exercise that replaces v1's cliff; field-weakening currents at `9,000 rpm`. "Spot the wrong implementation" exercise: v1's `I_q ∝ 1/flux ratio` (F11). Safety bridge: open-circuit EMF `2,263 V` line-line at `18,000 rpm`.
+- **Slice 22 (dq voltage equations):** S1 makes every step hand-calculable: corner (`i_d = 0`, `Rs = 0`) `4,501.6 rpm` from `‖ψ‖ = 0.24495 Wb`; the FW-off fade (`232.9 N·m` at `5,500 rpm`, `Rs = 0`; zero at `6,362.7 rpm`, followed by the uncontrolled-generator regime as a safety discussion) as the prediction exercise that replaces v1's cliff; field-weakening currents at `9,000 rpm`. "Spot the wrong implementation" exercise: v1's `I_q ∝ 1/flux ratio` (F11). Safety bridge: open-circuit EMF `2,263 V` line-line at `18,000 rpm`.
 - **Slice 23 (MTPA):** with S1, MTPA is `i_d = 0`; the slice's one new concept is saliency. Switching to I1 gives MTPA at `120°` and shows that `i_d = 0` yields only `307.9 N·m` at `I_max` instead of `400 N·m`. The Morimoto et al. formulation (maximum torque within voltage and current limits) is the Phase 3 bridge.
 - **All three:** the power-balance check is the shared numerical verification exercise; the experiment script is a ready reference solution for the labs.
 
@@ -417,13 +436,14 @@ For the Motor v2 `feat(physics)` PR (Vitest, pure TypeScript):
 2. Should the FW-off case for the IPM variant mean `i_d = 0` or "MTPA current, no extra `−i_d`"? Not computed in this report.
 3. Are `Rs = 10 mΩ` and `Lq/Ld = 2` representative? Needs a source with traction-machine dq data.
 4. Should v2 add overmodulation (up to `2V_dc/π`) or keep the linear SVPWM limit as a hard ceiling?
-5. How should Module 4 (phase inversion) and the regeneration quadrant use v2? Out of scope here.
-6. Do Soong and Miller's full text and Morimoto et al.'s full text agree with the design rule and the constrained-maximum formulation as summarised here?
+5. With field weakening off above `6,362.7 rpm`, should v2 model the protective `−i_d` or the diode braking torque, or keep the labelled "not modelled" state?
+6. How should Module 4 (phase inversion) and the regeneration quadrant use v2? Out of scope here.
+7. Do Soong and Miller's full text and Morimoto et al.'s full text agree with the design rule and the constrained-maximum formulation as summarised here?
 
 ## Reproduction
 
 - **Command:** `node docs/research/experiments/R1-pmsm-envelope.mjs` (exit code `0` when all checks pass, `1` on any FAIL)
-- **Inputs, expected results, actual results, tolerances:** as printed by the experiment. Result at the investigated SHA: **64/64 checks PASS**. Tolerances are absolute for hand-rounded values (half a unit of the last printed digit or slightly more), `1e-6` relative for identities and solver-versus-closed-form comparisons, and `3 %` for "about `4,500 rpm`".
+- **Inputs, expected results, actual results, tolerances:** as printed by the experiment. Result at the investigated SHA: **90/90 checks PASS** (64 original plus 26 added in section J in response to the independent review). Tolerances are absolute for hand-rounded values (half a unit of the last printed digit or slightly more), `1e-6` relative for identities and solver-versus-closed-form comparisons, and `3 %` for "about `4,500 rpm`".
 - **Software:** Node `v22.23.5`, TypeScript `7.0.2` (production comparison only), Linux `6.18`.
 - **Production comparison:** `npx tsc src/physics/index.ts --ignoreConfig --outDir /tmp/r1prod --module commonjs --target es2022`, then `node -e` calling `getPmsmOperatingPoint(rpm, 1, true)` from `/tmp/r1prod/index.js`. Output: `4500 → τ 400, I_q 600, I_d 0, ‖I_s‖ 600, backEmf 800`; `9000 → 200, 600, −225, 640.800, 800 (unweakened 1600)`; `18000 → 100, 600, −337.5, 688.408, 800 (unweakened 3200)`; `PMSM_MAX_CURRENT_A 750`; FW off at `4501 rpm → 0 N·m, voltage-limited`. These match the re-typed v1 formulas in experiment section B.
 
@@ -699,7 +719,87 @@ Envelope printed by the experiment (S1, `Rs = 10 mΩ`):
          inputs: 
          expected: 241.270000  actual: 241.274316  tolerance: abs <= 0.01
 
-64/64 checks passed.
+=== J. Independent-review follow-up: corner definitions, Rs labels, FW-off limit of validity, 7.7 point ===
+  [PASS] corner (FW, end of tau_lim), Rs = 0, closed form (rpm)
+         inputs: i_q = 400/(6 lambda), i_d = -sqrt(I_max^2 - i_q^2)
+         expected: 4592.900000  actual: 4592.942817  tolerance: abs <= 0.1
+  [PASS] i_d at the FW corner, Rs = 0 (A)
+         inputs: 
+         expected: -15.460000  actual: -15.462656  tolerance: abs <= 0.01
+  [PASS] corner (FW), Rs = 0: solver vs closed form (rpm)
+         inputs: bisection on capability = 400
+         expected: 4592.942817  actual: 4592.942817  tolerance: rel <= 0.000001
+  [PASS] corner (i_d = 0), Rs = 10 mOhm (rpm)
+         inputs: bisection
+         expected: 4475.000000  actual: 4474.976440  tolerance: abs <= 0.1
+  [PASS] corner (FW, end of tau_lim), Rs = 10 mOhm (rpm)
+         inputs: bisection
+         expected: 4565.300000  actual: 4565.252812  tolerance: abs <= 0.1
+  [PASS] S1 capability at 9,000 rpm, Rs = 10 mOhm (N*m)
+         inputs: 
+         expected: 263.000000  actual: 263.000486  tolerance: abs <= 0.05
+  [PASS] S1 capability at 18,000 rpm, Rs = 0 (N*m)
+         inputs: 
+         expected: 139.300000  actual: 139.299428  tolerance: abs <= 0.05
+  [PASS] S1 capability at 18,000 rpm, Rs = 10 mOhm (N*m)
+         inputs: 
+         expected: 138.200000  actual: 138.192393  tolerance: abs <= 0.05
+  [PASS] I1 capability at 9,000 rpm, Rs = 0 (N*m)
+         inputs: 
+         expected: 261.000000  actual: 261.063195  tolerance: abs <= 0.1
+  [PASS] I1 capability at 9,000 rpm, Rs = 10 mOhm (N*m)
+         inputs: 
+         expected: 259.300000  actual: 259.314275  tolerance: abs <= 0.05
+  [PASS] I1 capability at 18,000 rpm, Rs = 10 mOhm (N*m)
+         inputs: 
+         expected: 135.700000  actual: 135.706760  tolerance: abs <= 0.05
+  [PASS] d-axis flux ratio at 18,000 rpm, commanded 100 N*m, Rs = 0
+         inputs: 
+         expected: 0.250200  actual: 0.250175  tolerance: abs <= 0.0005
+  [PASS] commanded 100 N*m at 18,000 rpm, Rs = 10 mOhm: i_d (A)
+         inputs: 
+         expected: -289.900000  actual: -289.909804  tolerance: abs <= 0.05
+  [PASS] commanded 100 N*m at 18,000 rpm, Rs = 10 mOhm: |I_s| (A)
+         inputs: 
+         expected: 305.400000  actual: 305.445271  tolerance: abs <= 0.1
+  [PASS] S1 I_ch - I_max with rounded values (A, > 0 means finite top speed)
+         inputs: lambda/L - I_max
+         expected: 0.111000  actual: 0.111111  tolerance: abs <= 0.001
+  [PASS] S1 zero-torque speed with FW, Rs = 0, V_max/(lambda - L I_max) (rpm)
+         inputs: 
+         expected: 2.205300e+7  actual: 2.205316e+7  tolerance: rel <= 0.0001
+  [PASS] exact design rule: corner utilisation P_base / (1.5 V_max I_max) = 1/sqrt(2)
+         inputs: by construction
+         expected: 0.707107  actual: 0.707107  tolerance: rel <= 1e-9
+  [PASS] line-line open-circuit EMF sqrt(3) E_0 at the FW-off zero-torque speed equals V_dc (V)
+         inputs: n = 6362.71 rpm
+         expected: 800.000000  actual: 800.000000  tolerance: abs <= 0.000001
+  [PASS] 7.7 point: i_d, Rs = 10 mOhm, commanded 200 N*m at 9,000 rpm (A)
+         inputs: 
+         expected: -194.710000  actual: -194.706820  tolerance: abs <= 0.01
+  [PASS] 7.7 point: i_q (A)
+         inputs: 
+         expected: 192.340000  actual: 192.344682  tolerance: abs <= 0.01
+  [PASS] 7.7 point: v_d (V)
+         inputs: 
+         expected: -328.250000  actual: -328.252133  tolerance: abs <= 0.01
+  [PASS] 7.7 point: v_q (V)
+         inputs: 
+         expected: 324.940000  actual: 324.936718  tolerance: abs <= 0.01
+  [PASS] 7.7 point: |v| equals V_max (on the voltage limit)
+         inputs: 
+         expected: 461.880215  actual: 461.880215  tolerance: rel <= 1e-9
+  [PASS] 7.7 point: P_in (W)
+         inputs: 
+         expected: 1.896192e+5  actual: 1.896192e+5  tolerance: abs <= 0.1
+  [PASS] 7.7 point: P_cu (W)
+         inputs: 
+         expected: 1123.600000  actual: 1123.608332  tolerance: abs <= 0.1
+  [PASS] 7.7 point: P_in - P_cu = tau * w_m (W)
+         inputs: 
+         expected: 1.884956e+5  actual: 1.884956e+5  tolerance: rel <= 0.000001
+
+90/90 checks passed.
 ```
 
 </details>
@@ -724,12 +824,20 @@ Method: re-ran the experiment (`node docs/research/experiments/R1-pmsm-envelope.
 
 ### Author responses
 
-Pending author response.
+1. **Accepted.** Section 4.6 now defines "corner (`i_d = 0`)" and "corner (FW, end of `τ_lim`)" and gives both at `Rs = 0` and `Rs = 10 mΩ`: `4,501.6` / `4,475.0 rpm` and `4,592.9` / `4,565.3 rpm`. The executive summary, 7.3 (new hand calculation of the FW corner, with `i_d = −15.46 A`), section 11 (new `Rs = 0` row) and V&V test 2 (now lists both, named) use these labels; 7.3 now says resistance *lowers* each corner like for like. Experiment section J checks the FW corner by closed form and by solver (agree to `1e-6`), and pins the two `Rs = 10 mΩ` corners. One small numerical difference: the closed form gives `4,592.94 rpm`, the reviewer's brute-force solver `4,592.7 rpm`; I use the closed-form value.
+2. **Accepted.** Every capability, current and flux figure in the executive summary, 7.4, 7.6, 7.8, section 8 and section 11 now names its `Rs`. New values, all checked in section J: S1 capability `139.3 N·m` at `18,000 rpm` (`Rs = 0`; the `139.2` of the section 11 family table uses the unrounded `L = 0.4503 mH`, now stated); I1 `259.3` / `135.7 N·m` at `Rs = 10 mΩ`; `ψ_d/λm = 25.0 %` at `Rs = 0`. The section 8 net-flux row now says the `0.3 pt` difference is entirely an `Rs` effect.
+3. **Accepted.** 4.6 and 7.5 (new step 5) state that `√3·E_0 = V_dc` exactly at `6,362.7 rpm` (checked in section J), that above it a drive that stops switching becomes an uncontrolled generator whose diodes conduct and brake the rotor, and that this is not modelled; the `0 N·m` above `6,362.7 rpm` is tagged **[APPROX]** in the executive summary, 4.6, 7.5, section 8, section 12 item 3 and the "Current blocked" banner row. Whether v2 should model the protective `−i_d` or the braking torque is new open question 5 in section 15. No braking torque number is given because none was computed.
+4. **Accepted.** "Unbounded" is now "effectively unbounded" in 4.6, 4.7, ref. 4 and option C, with the finite figure `≈ 2.2·10⁷ rpm` (`Rs = 0`, rounded S1 values, `I_ch − I_max = 0.11 A`), both checked in section J.
+5. **Accepted.** Ref. 4 now says the `0.707` utilisation is `cos 45°` by construction for any SPM built by rule 4.7 (section J checks `1/√2` for the exact rule) and is not independent evidence; the link to Soong and Miller stays **[UNVERIFIED]**.
+6. **Accepted.** 7.7 now uses the `Rs = 10 mΩ` commanded point for `200 N·m` at `9,000 rpm` (`i_d = −194.71 A`, `i_q = 192.34 A`), which lies exactly on the voltage limit (`‖v‖ = 461.88 V`) and closes the power balance (`189,619.2 − 1,123.6 = 188,495.6 W`). All values are checked in section J; the old off-limit point stays in section E only as an identity test.
+7. **Accepted.** The ref. 1 catalogue URL is removed; the ISBN is the identifier. No other reference changed.
+8. **Accepted.** Section 4.2 is split into a **[LAW]** sentence and a separate **[APPROX]** sentence.
+9. **Noted, no change needed.** The reviewer's confirmations agree with the experiment.
+
+The experiment now has 90 checks (26 new in section J), all PASS.
 
 ### Unresolved disagreements
 
 Recorded verbatim. Never resolved silently.
 
-1. **should-fix: the "corner speed" has two definitions and the report mixes them.** My calculation confirms the `i_d = 0`, `Rs = 0` corner: `4,501.58 rpm`. But with field weakening allowed and `Rs = 0`, the `0.3 N·m` current margin lets `i_d` reach `−15.4 A`, so `400 N·m` holds to `4,592.7 rpm`, a number the report never states. The executive summary pairs the `i_d = 0` figure (`4,501.6 rpm`, `Rs = 0`) with a range for `Rs = 10 mΩ` that spans both definitions (`4,475` with `i_d = 0`, `4,565` with FW; my values `4,474.98` and `4,564.98`). Section 7.3 step 4 explains the `4,565 rpm` as an effect of `i_d` and the current margin; compared with the like-for-like `Rs = 0` FW corner (`4,592.7 rpm`), `Rs` actually *lowers* it. V&V test 2 ("corner `4,501.6 rpm ± 0.1`") does not say which definition it means. Fix: define "corner (`i_d = 0`)" and "corner (FW, end of `τ_lim`)" separately, give both for `Rs = 0` and `Rs = 10 mΩ`, and name the definition in test 2.
-2. **should-fix: headline numbers mix `Rs = 0` and `Rs = 10 mΩ` without saying so.** Executive summary: "`264.8 N·m` at `9,000 rpm`" is `Rs = 0` (`Rs = 10 mΩ`: `263.0`), but "`138.2 N·m` at `18,000 rpm`" is `Rs = 10 mΩ` (`Rs = 0`: `139.3` by my solver; the report's own section 11 table gives `139.2`). The I1 capabilities in 7.8 (`261.1`, `136.8 N·m`) match `Rs = 0` (my values `261.00`, `136.75`), not `Rs = 10 mΩ` (`259.3`, `135.7`), and are not labelled. Section 7.6 gives the currents for `Rs = 0` (`i_d = −288.8 A`) but `ψ_d/λm = 24.7 %`, which is the `Rs = 10 mΩ` value; with `Rs = 0` it is `25.02 %`. The "0.3 pt" net-flux difference from v1 in section 8 is therefore entirely an `Rs` effect, which the table does not say. Fix: label every capability, current and flux figure with its `Rs`.
-3. **should-fix: "FW off" above `6,362.7 rpm` is the same kind of idealisation the report criticises in v1.** Above `ω_e·λm = V_max`, no current vector with `i_d = 0` satisfies the voltage limit, so `0 N·m` there means the inverter stops switching. At exactly that speed `√3·E_0 = V_dc` (my calculation: `E_0 = 461.88 V` phase peak at `6,362.71 rpm`), so with the switches off the freewheel diodes start conducting: the drive enters uncontrolled-generator operation and produces a *braking* torque, not `0 N·m`. Section 7.6 names this condition only at `18,000 rpm`. The proposed "Current blocked" banner (section 12) and the FW-off envelope (`0 N·m` from `6,362.7 rpm`) should either be tagged **[APPROX]** with this limit of validity, or say what v2 does there (for example, force `−i_d` back on as a protective action).
+None.

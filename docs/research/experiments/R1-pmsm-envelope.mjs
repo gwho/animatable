@@ -460,5 +460,61 @@ section('I. Drivetrain context (EV_REDUCTION_RATIO = 9.0, WHEEL_RADIUS_M = 0.32)
   check('road speed at 18,000 rpm (km/h)', '', 241.27, kmh(18000), 0.01);
 }
 
+// ---------------------------------------------------------------------------
+section('J. Independent-review follow-up: corner definitions, Rs labels, FW-off limit of validity, 7.7 point');
+{
+  const m0 = S1_ideal;
+  const m1 = S1;
+  // Corner (FW, end of tau_lim), Rs = 0, closed form: torque 400 on the current circle, then |psi| sets the speed.
+  const iq400 = 400 / (6 * m0.lambda);
+  const idFw = -Math.sqrt(m0.Imax ** 2 - iq400 ** 2);
+  const wFw = vmax(m0) / Math.hypot(m0.lambda + m0.Ld * idFw, m0.Lq * iq400);
+  check('corner (FW, end of tau_lim), Rs = 0, closed form (rpm)', 'i_q = 400/(6 lambda), i_d = -sqrt(I_max^2 - i_q^2)', 4592.9, radToRpm(wFw / m0.p), 0.1);
+  check('i_d at the FW corner, Rs = 0 (A)', '', -15.46, idFw, 0.01);
+  const fwSolver = bisectRpm((r) => commanded(m0, r, true).cap - TAU_LIMIT, 1000, 9000);
+  check('corner (FW), Rs = 0: solver vs closed form (rpm)', 'bisection on capability = 400', radToRpm(wFw / m0.p), fwSolver, 1e-6, 'rel');
+  const capD = (r, fw) => commanded(m1, r, fw).cap;
+  check('corner (i_d = 0), Rs = 10 mOhm (rpm)', 'bisection', 4475.0, bisectRpm((r) => capD(r, false) - TAU_LIMIT, 1000, 9000), 0.1);
+  check('corner (FW, end of tau_lim), Rs = 10 mOhm (rpm)', 'bisection', 4565.3, bisectRpm((r) => capD(r, true) - TAU_LIMIT, 1000, 9000), 0.1);
+  // Capabilities labelled by Rs
+  check('S1 capability at 9,000 rpm, Rs = 10 mOhm (N*m)', '', 263.0, capability(m1, m1.p * rpmToRad(9000)).t, 0.05);
+  check('S1 capability at 18,000 rpm, Rs = 0 (N*m)', '', 139.3, capability(m0, m0.p * rpmToRad(18000)).t, 0.05);
+  check('S1 capability at 18,000 rpm, Rs = 10 mOhm (N*m)', '', 138.2, capability(m1, m1.p * rpmToRad(18000)).t, 0.05);
+  const ipm10 = { ...ipm, name: 'I1 with Rs = 10 mOhm', Rs: 0.01 };
+  check('I1 capability at 9,000 rpm, Rs = 0 (N*m)', '', 261.0, capability(ipm, 4 * rpmToRad(9000)).t, 0.1);
+  check('I1 capability at 9,000 rpm, Rs = 10 mOhm (N*m)', '', 259.3, capability(ipm10, 4 * rpmToRad(9000)).t, 0.05);
+  check('I1 capability at 18,000 rpm, Rs = 10 mOhm (N*m)', '', 135.7, capability(ipm10, 4 * rpmToRad(18000)).t, 0.05);
+  const w18 = 4 * rpmToRad(18000);
+  const p0 = minCurrentPoint(m0, w18, 100);
+  check('d-axis flux ratio at 18,000 rpm, commanded 100 N*m, Rs = 0', '', 0.2502, (m0.lambda + m0.Ld * p0.id) / m0.lambda, 0.0005);
+  const p1 = minCurrentPoint(m1, w18, 100);
+  check('commanded 100 N*m at 18,000 rpm, Rs = 10 mOhm: i_d (A)', '', -289.9, p1.id, 0.05);
+  check('commanded 100 N*m at 18,000 rpm, Rs = 10 mOhm: |I_s| (A)', '', 305.4, Math.hypot(p1.id, p1.iq), 0.1);
+  // S1 speed range: rounded values give I_ch slightly above I_max, so the range is finite but very large.
+  check('S1 I_ch - I_max with rounded values (A, > 0 means finite top speed)', 'lambda/L - I_max', 0.111, m0.lambda / m0.Ld - m0.Imax, 0.001);
+  check('S1 zero-torque speed with FW, Rs = 0, V_max/(lambda - L I_max) (rpm)', '', 2.2053e7, radToRpm(vmax(m0) / (m0.lambda - m0.Ld * m0.Imax) / m0.p), 1e-4, 'rel');
+  // Corner utilisation is cos 45 deg by construction for the exact design rule (not independent evidence).
+  const lamX = vmax(m0) / (Math.SQRT2 * 4 * rpmToRad(4500));
+  const IX = 400 / (6 * lamX);
+  check('exact design rule: corner utilisation P_base / (1.5 V_max I_max) = 1/sqrt(2)', 'by construction', Math.SQRT1_2, P_BASE / (1.5 * vmax(m0) * IX), 1e-9, 'rel');
+  // FW off, above the zero-torque speed: line-line open-circuit EMF reaches V_dc, so the diodes can conduct.
+  const nZero = radToRpm(vmax(m0) / m0.lambda / m0.p);
+  check('line-line open-circuit EMF sqrt(3) E_0 at the FW-off zero-torque speed equals V_dc (V)', `n = ${nZero.toFixed(2)} rpm`, 800, Math.sqrt(3) * m0.p * rpmToRad(nZero) * m0.lambda, 1e-6);
+  // 7.7 worked example at the Rs = 10 mOhm commanded point (inside the voltage limit)
+  const w9 = 4 * rpmToRad(9000);
+  const c = minCurrentPoint(m1, w9, 200);
+  const v = voltages(m1, w9, c.id, c.iq);
+  check('7.7 point: i_d, Rs = 10 mOhm, commanded 200 N*m at 9,000 rpm (A)', '', -194.71, c.id, 0.01);
+  check('7.7 point: i_q (A)', '', 192.34, c.iq, 0.01);
+  check('7.7 point: v_d (V)', '', -328.25, v.vd, 0.01);
+  check('7.7 point: v_q (V)', '', 324.94, v.vq, 0.01);
+  check('7.7 point: |v| equals V_max (on the voltage limit)', '', vmax(m1), v.mag, 1e-9, 'rel');
+  const pin = 1.5 * (v.vd * c.id + v.vq * c.iq);
+  const pcu = 1.5 * m1.Rs * (c.id ** 2 + c.iq ** 2);
+  check('7.7 point: P_in (W)', '', 189619.2, pin, 0.1);
+  check('7.7 point: P_cu (W)', '', 1123.6, pcu, 0.1);
+  check('7.7 point: P_in - P_cu = tau * w_m (W)', '', torque(m1, c.id, c.iq) * rpmToRad(9000), pin - pcu, 1e-6, 'rel');
+}
+
 console.log(`\n${checks - failures}/${checks} checks passed.`);
 process.exit(failures === 0 ? 0 : 1);
