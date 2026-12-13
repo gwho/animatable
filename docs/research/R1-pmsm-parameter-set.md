@@ -22,7 +22,12 @@ A reference gives a DOI, ISBN, standard number or URL, plus the access date and 
 
 ## 1. Executive summary
 
-Pending (completed in the final commit of this report).
+- **[RECOMMENDATION]** Recommended parameter set **S1** (surface PMSM, the teaching default for a future opt-in "Motor v2"): `p = 4`, `λm = 0.1733 Wb`, `Ld = Lq = 0.450 mH`, `Rs = 10 mΩ`, `I_max = 385 A` peak, `V_dc = 800 V`, voltage limit `V_max = V_dc/√3 = 461.9 V` *phase peak* (amplitude-invariant dq, linear SVPWM), plus a `400 N·m` torque limit and a `188.5 kW` power limit. An IPM variant **I1** (`λm = 0.13592 Wb`, `Ld = 0.360 mH`, `Lq = 0.720 mH`, `I_max = 377.6 A`) is kept for Slice 23 (MTPA).
+- **[DERIVED]** From that one set: corner speed `4,501.6 rpm` (`Rs = 0`; `4,475–4,565 rpm` with `Rs = 10 mΩ`); capability `264.8 N·m` at `9,000 rpm` and `138.2 N·m` at `18,000 rpm`, so the commanded curve `min(400, P_base/ω, capability)` reproduces v1's torque curve exactly with field weakening on, while current stays inside `385 A` and voltage inside `461.9 V`. Open-circuit Back-EMF at the corner is `326.7 V` phase peak (`565.8 V` line-line); at `18,000 rpm` the commanded point is `i_d = −289.9 A`, `i_q = 96.2 A`.
+- **[DERIVED]** With field weakening off (`i_d = 0`) torque does not fall off a cliff at `4,500 rpm`: it fades from about `4,475 rpm` to zero at `6,362.7 rpm` (`232.9 N·m` at `5,500 rpm`).
+- **[DERIVED]** Audit findings F10, F11 and F12 are confirmed by independent re-derivation (section 8). F10 is refined: a `0.245 Wb` machine whose Back-EMF *is* `800 V` line-line at base speed cannot field-weaken past about `4,578 rpm`.
+- **[DERIVED]** The power balance `1.5(v_d·i_d + v_q·i_q) − 1.5·Rs·(i_d² + i_q²) = τ·ω_m` closes to `1e-6` relative at six operating points; the experiment passes 64/64 checks.
+- **Evidence limits:** all six literature sources were confirmed at the bibliographic/abstract level only; no manufacturer dq parameters for an 800 V passenger-car machine were found, so S1 is self-consistent but not validated against a real motor.
 
 ## 2. Research question and motivation
 
@@ -180,7 +185,7 @@ with `τ_lim = 400 N·m`, `P_lim = P_base = 188.5 kW` (a battery/inverter power 
 ## 6. Assumptions and operating limits
 
 1. **[APPROX]** Linear magnetics: `λm`, `Ld`, `Lq` constant. Real traction machines saturate, so `Lq` in particular falls at high current; valid as a teaching model, not for loss or efficiency maps.
-2. **[APPROX]** Steady state in the rotor frame (`di_d/dt = di_q/dt = 0`); current-controller dynamics are ignored. Valid because the electrical time constant (`L/Rs = 0.45 mH / 10 mΩ = 45 ms` for the recommended set) is not represented in the 60 Hz UI anyway; the readouts are operating points.
+2. **[APPROX]** Steady state in the rotor frame (`di_d/dt = di_q/dt = 0`); current-controller dynamics are ignored. Valid for the readouts because they are operating points, not transients. For reference, the open-loop electrical time constant of the recommended set is `L/Rs = 0.45 mH / 10 mΩ = 45 ms`; how fast a closed-loop current controller settles is not modelled.
 3. **[APPROX]** No iron loss, no mechanical loss, no magnet temperature dependence of `λm`, no inverter losses or dead-time; the `0.95` drivetrain efficiency in `drivetrain.ts` stays a separate lumped factor.
 4. **[APPROX]** Linear-range SVPWM only (`V_max = V_dc/√3`); overmodulation, which production drives use to gain a few per cent of voltage, is excluded.
 5. **[APPROX]** `V_dc` constant at `800 V` (no battery sag with current or state of charge).
@@ -302,35 +307,118 @@ Dispositions:
 
 ## 9. Supporting evidence and primary references
 
-Pending (final commit).
+The equations in sections 4–7 are derived in this report and checked numerically by the experiment; none of their numbers is taken from the sources below. The sources are the standard references for the dq model, field weakening and PWM limits. **For every entry only the bibliographic record and, where stated, the abstract were seen, through web-search results summarising publisher or library catalogue pages (accessed 2026-12-13); no full text was read, and no page or section number is cited for that reason.**
+
+1. R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press, Boca Raton, ©2010, ISBN 978-0-8247-5384-9. Catalogue record: <https://libcat.library.tamu.edu/Record/in00005521787>. Bibliographic record only (booksellers list 2009; the library record gives ©2010).
+2. N. Mohan, *Advanced Electric Drives: Analysis, Control, and Modeling Using MATLAB/Simulink*, Wiley, 2014, ISBN 978-1-118-48548-4. Record: <https://de.mathworks.com/academia/books/advanced-electric-drives-analysis-control-and-modeling-using-matlab-simulink-mohan.html>. Bibliographic record only.
+3. S. Morimoto, Y. Takeda, T. Hirasa, K. Taniguchi, "Expansion of operating limits for permanent magnet motor by current vector control considering inverter capacity," *IEEE Trans. Industry Applications*, vol. 26, no. 5, pp. 866–871, 1990, doi:10.1109/28.60058. Abstract only: current vector control that maximises torque within voltage and current constraints by adjusting `i_d` and `i_q` with speed. This is the constrained-maximum formulation the experiment's `capability()` solves numerically.
+4. W. L. Soong, T. J. E. Miller, "Field-weakening performance of brushless synchronous AC motor drives," *IEE Proc. Electric Power Applications*, vol. 141, no. 6, pp. 331–340, Nov. 1994, doi:10.1049/ip-epa:19941470. Abstract only: the "optimal" field-weakening design has an infinite constant-power speed range but an inverter utilisation of about `0.7`; a high-saliency IPM is the most promising design for a wide range. **[DERIVED]** S1, designed for `I_ch = I_max`, has an unbounded speed range and a corner utilisation `P_base/(1.5·V_max·I_max) = 0.7067` (experiment section D), consistent with that abstract.
+5. T. M. Jahns, G. B. Kliman, T. W. Neumann, "Interior permanent-magnet synchronous motors for adjustable-speed drives," *IEEE Trans. Industry Applications*, vol. IA-22, no. 4, pp. 738–747, Jul./Aug. 1986, doi:10.1109/TIA.1986.4504786. Abstract only: rotor saliency raises the q-axis inductance and adds a reluctance-torque term; current-vector torque control and current-regulator saturation at high speed. Supports the form of the torque equation 4.3 and the IPM alternative.
+6. D. G. Holmes, T. A. Lipo, *Pulse Width Modulation for Power Converters: Principles and Practice*, Wiley-IEEE Press, 2003, ISBN 978-0-471-20814-3. Bibliographic record only. The three voltage limits in 4.5 (`V_dc/√3`, `V_dc/2`, `2V_dc/π`) are derived and checked in this report's experiment (section H), not quoted from the book.
 
 ### Unavailable evidence
 
-Pending (final commit).
+- **Full texts of references 1–6.** Not read. Any statement here about their content beyond the abstract is marked **[UNVERIFIED]** (notably that Soong and Miller's optimum is exactly `I_ch = I_max`).
+- **Manufacturer data for an 800 V-class passenger-car traction machine.** A search surfaced Porsche newsroom pages on the Taycan's permanently excited synchronous machine (hairpin stator, NdFeB rotor, 800 V); the host `newsroom.porsche.com` was not reachable from this session, and the search snippets contained no maximum speed, torque, current or dq parameters. No published `λm`, `Ld`, `Lq` or `Rs` for any 800 V passenger traction motor was found. S1 is therefore **not validated against a real machine**.
+- **Heavy-duty 600–900 V traction motor datasheets** (Traktionssysteme Austria TMPW series, Parker GVM) appeared in search results; they belong to a different class (thousands of N·m, under 10,000 rpm) and were not opened or used.
+- **Typical values of `Rs` and saliency ratio `Lq/Ld`** for traction machines: no source found; `Rs = 10 mΩ` and `Lq/Ld = 2` are **[UNVERIFIED]** assumptions whose effect is shown in section 11.
 
 ## 10. Alternative modelling approaches
 
-Pending (final commit).
+| Option | What it is | For | Against |
+| --- | --- | --- | --- |
+| A. Keep v1, fix wording only | Relabel "Back-EMF" and the current scale | No physics change | F10–F12 stay; hand calculations from the readouts still fail |
+| B. Patch v1 readouts with the F10 machine | `λm = 0.1111 Wb`, `i_q = τ/(1.5·p·λm)` | Small change; F11 fixed | Needs `600 A` and `L = 0.364 mH` for a `4,500 rpm` corner; `I_ch/I_max = 0.51`, inverter `415.7 kVA` against `188.5 kW` (experiment section G) |
+| **C. S1, surface PMSM (recommended)** | Section 4.7 design rule | Closed forms for every number a learner needs; `i_d = 0` is MTPA; unbounded speed range | Soong and Miller's abstract names the high-saliency IPM, not the SPM, as most promising for a wide field-weakening range; no reluctance torque |
+| D. I1, IPM `Lq/Ld = 2` | Same rule with saliency | Teaches MTPA and reluctance torque (Slice 23); closer to the v1 code comment "interior PMSM" | Corner and field-weakening points need a quadratic/quartic or a numerical solver; `i_d = 0` is no longer the natural "FW off" baseline |
+| E. "Back-EMF = 800 V at base" | `λm = 0.2450 Wb` | Matches v1's glossary sentence | Needs `L ≈ 0.015 mH`; torque reaches zero at about `4,578 rpm` even with field weakening |
+| F. Higher-flux SPM | e.g. `λm = 0.19 Wb`, `350.9 A`, `L = 0.441 mH` | Lower inverter rating (`243.1 kVA`); still `115.6 N·m` capability at `18,000 rpm` | Finite top speed (`31,266 rpm`) and smaller margin; less clean design rule |
+| G. Saturation-aware flux maps | `ψ_d(i_d, i_q)`, `ψ_q(i_d, i_q)` look-up tables from FEA or tests | Realistic | No data source (section 9); far beyond the slice scope |
+| H. Power-invariant transform | Factor `√(2/3)` instead of `2/3` | No `3/2` in power and torque | dq magnitude no longer equals phase peak; would make the `V_dc/√3` limit and the current circle less readable |
+
+**SPM vs IPM for teaching [RECOMMENDATION]:** SPM first. Its torque depends only on `i_q`, its voltage limit is a circle, and every number in section 7 is a hand calculation, which matches the policy of one new math concept per slice. The cost is realism: an SPM has no reluctance torque and its MTPA is trivial. Because the Motor v2 equations carry `Ld` and `Lq` separately, the IPM is a parameter change (I1), not a model change, so Slice 23 can introduce saliency as its one new concept.
 
 ## 11. Uncertainty and sensitivity analysis
 
-Pending (final commit).
+All numbers from the experiment, section G.
+
+| Variation | Corner | Capability at 18,000 rpm | Effect on the commanded curve |
+| --- | --- | --- | --- |
+| S1 nominal, `Rs = 10 mΩ` | 4,475 rpm (`i_d = 0`), 4,565 rpm (FW) | 138.2 N·m | None (v1 curve reproduced) |
+| `Rs = 20 mΩ` | 4,537 rpm (FW) | 137.1 N·m | None |
+| `V_max` reduced 5 % (control margin) | 4,336 rpm (FW) | 131.4 N·m | 400 N·m ends at 4,336 instead of 4,565 rpm; power-limited region unchanged |
+
+SPM designs with the corner held at `4,500 rpm` (`Rs = 0`):
+
+| `λm` (Wb) | `I` for 400 N·m (A) | `L` (mH) | `I_ch/I_max` | Max speed (rpm) | Capability at 18,000 rpm (N·m) | `1.5·V_max·I` (kVA) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.1111 | 600.0 | 0.3640 | 0.509 | unbounded | 112.2 | 415.7 |
+| 0.1500 | 444.4 | 0.4360 | 0.774 | unbounded | 126.5 | 307.9 |
+| 0.1733 | 384.7 | 0.4503 | 1.000 | 16,192,926 (effectively unbounded) | 139.2 | 266.5 |
+| 0.1900 | 350.9 | 0.4410 | 1.228 | 31,266 | 115.6 | 243.1 |
+| 0.2100 | 317.5 | 0.3977 | 1.663 | 13,168 | 0.0 | 219.9 |
+| 0.2300 | 289.9 | 0.2916 | 2.722 | 7,579 | 0.0 | 200.8 |
+| 0.2450 | 272.1 | 0.0152 | 59.104 | 4,578 | 0.0 | 188.5 |
+
+Reading: **[DERIVED]** among the sampled designs, those with `λm` from `0.1111` to `0.19 Wb` deliver at least `100 N·m` at `18,000 rpm`, those from `0.21 Wb` up do not; S1 has the highest `18,000 rpm` capability of the sample and the design rule needs no tuning. The boundaries between samples were not searched. Not quantified: magnet temperature (a hot magnet lowers `λm`, raising the current for `400 N·m` above `I_max`), saturation (lower `Lq` at high current), iron loss, and battery voltage sag. All four would shift the corner and the field-weakening currents; none would restore the v1 readouts.
 
 ## 12. Recommended engineering decision
 
-Pending (final commit).
+**[RECOMMENDATION]**
+
+1. **Default stays bit-identical.** v1 (`getEvFullLoadTorque`, `getEvElectromagnetics`, `getPmsmOperatingPoint`) is not changed. Characterisation tests pin its current outputs.
+2. **Add an opt-in "Motor v2"** in `src/physics/` behind an explicit model selection (for example a `motorModel: 'v1' | 'v2'` control, default `'v1'`). No plugin framework. v2 implements the steady-state salient dq model of section 4 with S1 as its default parameters and I1 as a named variant. Torque, voltage, current and power all come from that one parameter set.
+3. **Commanded envelope** `min(400 N·m, 188.5 kW/ω_m, capability)`. With field weakening on, Module 1 sees exactly the v1 torque curve; with it off, the `i_d = 0` fade (to `6,362.7 rpm`) replaces the cliff.
+4. **Operating-point rule:** minimum current for the commanded torque inside the current circle and the voltage limit (for S1: `i_d = 0` while the voltage allows, else the least-negative `i_d` of 4.6). Field weakening off forces `i_d = 0`.
+5. **Voltage convention:** all v2 voltages are phase-to-neutral peaks against `V_dc/√3`; any line-line value is labelled.
+6. **Module 3 display mapping under v2:**
+
+| v1 readout | v1 source | v2 quantity | Unit and label |
+| --- | --- | --- | --- |
+| `I_q quadrature` | `(τ/400)/ratio·600` | `i_q` of the operating point | A, phase peak |
+| `I_d field-weakening` | `−450·(1 − ratio)` | `i_d` of the operating point | A, phase peak |
+| `‖I_s‖ · angle` | `hypot`, `atan2` | same, drawn inside a current circle of radius `I_max = 385 A` | A, degrees |
+| Arrow scale | `PMSM_MAX_CURRENT_A = 750 A` | `I_max` | — |
+| `Net flux` | `4,500/rpm` | `ψ_d/λm = (λm + Ld·i_d)/λm` | % |
+| `Back-EMF` bar | `800·rpm/4,500`, pinned at 800 in FW | split into **open-circuit EMF** `E_0 = ω_e·λm` and **terminal voltage** `‖v‖` | V phase peak, against `V_max = 461.9 V` |
+| Ghost "unweakened" bar | `800·rpm/4,500` | `E_0` (honest: keeps rising, `1,306.7 V` phase peak at `18,000 rpm`) | V phase peak |
+| `Voltage headroom` | `800 − backEmfV` | `V_max − ‖v‖` | V |
+| "Current blocked" banner | any speed above 4,500 rpm with FW off | `E_0 ≥ V_max` with FW off, i.e. above `6,362.7 rpm` | — |
+| `Shaft torque`, `Mech. power` | v1 envelope | `τ_cmd`, `τ_cmd·ω_m` (identical to v1 with FW on) | N·m, kW |
+| (new, optional) | — | copper loss `1.5·Rs·‖i‖²`, electrical input power | kW |
+
+**Wording follow-up (docs PR, not this report).** the GLOSSARY "Back-EMF" and "Field Weakening" entries and the CLAUDE.md "Domain Physics Rules" say Back-EMF *reaches* and is *held under* `800 V`; under v2 the accurate statement is that the *terminal* voltage reaches `V_dc/√3` phase peak (`800 V` line-line) at the corner while the open-circuit Back-EMF keeps rising. The code comment "interior PMSM" in `powertrains.ts` should either be dropped for v1 or match the selected v2 variant.
 
 ## 13. Proposed verification and validation tests
 
-Pending (final commit).
+For the Motor v2 `feat(physics)` PR (Vitest, pure TypeScript):
+
+1. **Power balance identity:** `P_in − P_cu = τ·ω_m` to `1e-9` relative at a grid of `(n, i_d, i_q)`, motoring and generating. Justification: exact algebraic identity, only floating-point rounding remains.
+2. **Analytic reference cases, `Rs = 0`:** corner `4,501.6 rpm ± 0.1`; FW-off zero-torque speed `6,362.71 rpm ± 0.01`; capability at `9,000 rpm` `264.777 N·m ± 0.001`; commanded `200 N·m` at `9,000 rpm` gives `i_d = −192.420 A ± 0.001`.
+3. **Invariants over `0…18,000 rpm` and throttle `0…1`:** `‖i‖ ≤ I_max(1 + 1e-9)`, `‖v‖ ≤ V_max(1 + 1e-9)`, `τ_cmd ≤ min(400, P_lim/ω_m)`, torque continuous in speed.
+4. **F11 regression:** for S1, torque is independent of `i_d` at fixed `i_q`; at `18,000 rpm` `i_q = 96.2 A ± 0.1`.
+5. **F12 regression:** `‖i‖ ≤ 385 A` everywhere on the envelope.
+6. **Backward compatibility:** v1 outputs bit-identical to the characterisation snapshot when `motorModel = 'v1'`.
+7. **Boundaries and invalid input:** `0 rpm`, negative rpm (symmetry), `NaN`/`Infinity` → finite safe values, throttle clamps.
+8. **Determinism:** repeated calls return identical values; no hidden state.
+9. **IPM variant:** I1 MTPA angle `120°` at `I_max`, capability `400 N·m` at `4,500 rpm` to `1e-4` relative.
+10. **Validation against a real machine:** not possible yet (section 9); revisit if published dq data are found.
 
 ## 14. Implications for educational slices
 
-Pending (final commit).
+- **Slice 21 (Clarke/Park):** teach the amplitude-invariant `2/3` scaling with S1 numbers (`385 A` phase peak = `‖i_dq‖ = 385 A`) and why every power expression then carries `3/2`. Prediction exercise: what changes under the power-invariant transform. The switching-hexagon derivation of `V_dc/√3` (experiment section H) is a self-contained L3 deep dive.
+- **Slice 22 (dq voltage equations):** S1 makes every step hand-calculable: corner speed `4,501.6 rpm` from `‖ψ‖ = 0.24495 Wb`; the FW-off fade (`232.9 N·m` at `5,500 rpm`, zero at `6,362.7 rpm`) as the prediction exercise that replaces v1's cliff; field-weakening currents at `9,000 rpm`. "Spot the wrong implementation" exercise: v1's `I_q ∝ 1/flux ratio` (F11). Safety bridge: open-circuit EMF `2,263 V` line-line at `18,000 rpm`.
+- **Slice 23 (MTPA):** with S1, MTPA is `i_d = 0`; the slice's one new concept is saliency. Switching to I1 gives MTPA at `120°` and shows that `i_d = 0` yields only `307.9 N·m` at `I_max` instead of `400 N·m`. The Morimoto et al. formulation (maximum torque within voltage and current limits) is the Phase 3 bridge.
+- **All three:** the power-balance check is the shared numerical verification exercise; the experiment script is a ready reference solution for the labs.
 
 ## 15. Unresolved questions
 
-Pending (final commit).
+1. Is a `188.5 kW` power limit (which hides the machine's higher field-weakening capability, `249.5 kW` at `9,000 rpm`) the right teaching choice, or should v2 expose the capability curve as the full-throttle torque? This changes Module 1 acceleration under v2.
+2. Should the FW-off case for the IPM variant mean `i_d = 0` or "MTPA current, no extra `−i_d`"? Not computed in this report.
+3. Are `Rs = 10 mΩ` and `Lq/Ld = 2` representative? Needs a source with traction-machine dq data.
+4. Should v2 add overmodulation (up to `2V_dc/π`) or keep the linear SVPWM limit as a hard ceiling?
+5. How should Module 4 (phase inversion) and the regeneration quadrant use v2? Out of scope here.
+6. Do Soong and Miller's full text and Morimoto et al.'s full text agree with the design rule and the constrained-maximum formulation as summarised here?
 
 ## Reproduction
 
