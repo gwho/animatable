@@ -182,6 +182,8 @@ function integrateVehicle(
   vehicle.wheelTorqueNm = wheelTorqueNm;
   if (controls.gearSelector === 'P' && Math.abs(vehicle.velocityMps) < PARK_PAWL_ENGAGE_MPS) {
     // Park pawl locks the transmission output: the car is held exactly still.
+    // Idealisation: velocity is zeroed in one step, so up to ½·m·(0.5 m/s)²
+    // ≈ 206 J of kinetic energy vanishes with no impulse modelled.
     computeLongitudinalForces(0, 0, controls.gradePercent, VEHICLE_PARAMS, vehicle.forces);
     vehicle.forces.netN = 0;
     vehicle.forces.accelerationMps2 = 0;
