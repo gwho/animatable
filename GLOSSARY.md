@@ -123,3 +123,23 @@ The object `createScenarioRunner(store, prefs, timers)` returns (`src/app/scenar
 ## Merge Danger
 
 The `pr` template's risk section (`CLAUDE.md`, Slices & Pull Requests). It is classified bottom-up: each changed file group gets its own rating (🟢 low, 🟡 medium, 🔴 high), and the overall rating is the maximum, never a gut feel. A change that no CI Gate exercises, such as a `deploy.yml` step, rates at least 🟡. Taught in Slice 07.
+
+## Characterisation Test
+
+A test that pins what the code does today (a Golden Baseline), whether or not it is physically right. Its job is to make any change in output visible. A justified physics fix may re-baseline it, stating the old value, the new value and why. Test names start with `characterisation:`.
+
+*Code:* `src/physics/__tests__/baselines.test.ts`.
+
+## Correctness Test
+
+A test that checks the code against what the physics says should happen, usually an Analytic Oracle or a hand calculation. A failure means the model is wrong, not merely different. Test names start with `correctness:`.
+
+*Code:* `src/physics/__tests__/oracles.test.ts`.
+
+## Analytic Oracle
+
+An expected value obtained from a closed-form solution, such as the tanh velocity of a car under constant force and quadratic drag, rather than from running the code. Its tolerance is justified by the known numerical error of the integrator, for example O(dt) for the explicit Euler velocity step.
+
+## Golden Baseline
+
+A number recorded from a known commit (for example the 60 Hz quarter-mile time at `960fbb1`) and asserted to a tight tolerance in a Characterisation Test. It never blocks a justified fix; it makes the fix's effect explicit.
