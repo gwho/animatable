@@ -50,15 +50,73 @@ Pinned at the investigated SHA. Base URL: `https://github.com/gwho/animatable/bl
 
 ## 4. Physical principles and governing equations
 
-Pending.
+### 4.1 Longitudinal dynamics (as implemented)
+
+$$m\,\dot v = \frac{\tau_w}{r} - \tfrac12\rho C_d A\,v\lvert v\rvert - C_{rr} m g\,\operatorname{sgn}(v)$$
+
+on flat ground [LAW] (Newton's second law with the drag and rolling terms of `vehicleDynamics.ts`; the drag and rolling forms are [APPROX] models whose provenance is the subject of R2, #32). With $\tau_w = 0$ (neutral) the coast-down has the closed form [DERIVED]
+
+$$t(v_0 \to v_1) = \frac{m}{\sqrt{ab}}\left[\arctan\!\left(v_0\sqrt{b/a}\right) - \arctan\!\left(v_1\sqrt{b/a}\right)\right],\quad a = C_{rr} m g,\; b = \tfrac12\rho C_d A,$$
+
+obtained by separating variables in $m\,\dot v = -(a + b v^2)$ for $v > 0$. The experiment checks it against RK4 (checks C1, C2).
+
+### 4.2 Gear-train kinematics with reverse engaged while rolling forward
+
+A rigid gear train imposes $\omega_\text{in} = G\,\omega_w$ with $G$ the overall ratio [LAW] (no-slip rolling contact of meshing teeth). With reverse engaged the sign flips: road speed forward ($\omega_w > 0$) forces the gearbox input backwards,
+
+$$\omega_\text{in} = -G_R\,\frac{v}{r}, \qquad G_R = 3.4 \times 3.5 = 11.9 \quad [\text{DERIVED}]$$
+
+At 100 km/h this is −1,033 rad/s (−9,864 rpm) on the input shaft while the engine turns forwards. A real reverse gear set cannot be engaged under those conditions without destroying it, which is why production transmissions prevent the engagement instead of simulating it (section 9).
+
+### 4.3 Clutch slip power
+
+A slipping friction clutch transmitting torque $\tau_c$ between an engine side at $\omega_e$ and a gearbox side at $\omega_\text{in}$ dissipates
+
+$$P_\text{slip} = \tau_c\,(\omega_e - \omega_\text{in}) \ge 0 \quad [\text{LAW}]$$
+
+(power balance on the clutch: the friction torque is equal and opposite on both plates, so the net mechanical power into the clutch is the torque times the relative speed, and it all becomes heat). With $\omega_\text{in} < 0$ both sides feed power into the clutch: the engine supplies $\tau_c\omega_e$ and the road supplies $\tau_c\lvert\omega_\text{in}\rvert$ through the gearbox [DERIVED]. Production computes $\tau_c\,(\omega_e - \max(0,\omega_\text{in}))$ because `wheelCoupledRpm` clamps the backward speed to zero, which drops the road term (B1, #39).
+
+### 4.4 Regeneration versus plugging in the EV
+
+- **Mechanical power sign.** Shaft power is $P_m = \tau\,\omega$ [LAW]. A torque opposing the rotation ($P_m < 0$) means the machine absorbs kinetic energy.
+- **Regenerative braking (PMSM with field-oriented control).** With rotor position known, the inverter sets the sign of torque through the sign of $i_q$ while the stator field stays synchronous with the rotor. A negative torque at forward speed therefore runs the machine as a generator: $P_m < 0$ and, ignoring losses, the electrical power into the DC link is $-P_m > 0$, i.e. the battery is charged [DERIVED from $P_m = \tau\omega$ and lossless conversion, an [APPROX] that ignores copper, iron and inverter losses].
+- **Plugging (plug braking).** Plugging is a braking method for an induction machine in which the supply phase sequence is reversed while the rotor still turns [UNVERIFIED: IEC 60050 definition seen only as a search record, see Unavailable evidence]. The slip becomes $s = 1 + \omega_r/\omega_\text{syn} > 1$. From the standard induction-machine power split, rotor copper loss $= s\,P_\text{ag}$ and mechanical power $= (1-s)\,P_\text{ag}$ [LAW, textbook not opened in this session]. With $s > 1$ the air-gap power $P_\text{ag}$ is drawn from the supply and the mechanical power is negative, so rotor loss $= P_\text{ag} + \lvert P_m\rvert$: both the supply energy and the kinetic energy become heat [DERIVED].
+- **What production implies.** The EV model is lossless and has no electrical model. Its torque at 100 km/h in R is $-241.3$ N·m at $+781.25$ rad/s, so $P_m = -188.5$ kW: by sign this is *regeneration*, not plugging [DERIVED, reproduced by check E5/E6]. Yet the model also flips `phaseSequence` to `'ACB'` while the rotor still spins forward, which is the picture of plugging. A permanent-magnet synchronous machine whose stator field rotates opposite to the rotor produces no average torque, because torque requires the stator and rotor fields to be stationary relative to each other [DERIVED from the synchronous-torque condition; [UNVERIFIED] against a textbook]. The two outputs therefore contradict each other.
+
+### 4.5 Energy at stake
+
+Kinetic energy $E_k = \tfrac12 m v^2$ [LAW]: 636.6 kJ at 100 km/h for $m = 1{,}650$ kg. The energy that a reverse engagement at the threshold speed must absorb is 206 J at 0.5 m/s, 255 J at 2 km/h and 4.07 kJ at 8 km/h [DERIVED].
 
 ## 5. Variable definitions, SI units and sign conventions
 
-Pending.
+| Symbol | Meaning | Unit | Sign convention |
+| --- | --- | --- | --- |
+| $v$ | Vehicle longitudinal velocity (`velocityMps`) | m/s | + forward |
+| $v_\text{th}$ | Reverse-inhibit threshold speed (proposed) | m/s | magnitude, ≥ 0 |
+| $\omega_w$ | Wheel angular speed, $v/r$ | rad/s | + when rolling forward |
+| $\omega_\text{in}$ | Gearbox input shaft (clutch driven plate) speed | rad/s | + same sense as the engine |
+| $\omega_e$ | Engine crank speed | rad/s | ≥ 0 (engine never runs backwards) |
+| $\omega_m$ | EV rotor mechanical speed | rad/s | + forward travel |
+| $\tau_c$ | Torque through the ICE clutch (`engineTorqueNm`) | N·m | ≥ 0 in production |
+| $\tau$ | EV shaft torque, physical sign | N·m | + accelerates forward; production stores $\lvert\tau\rvert$ in `motorTorqueNm` and applies the selector sign at the wheel |
+| $\tau_w$ | Wheel torque (`wheelTorqueNm`) | N·m | + propels forward |
+| $G_R$ | ICE reverse overall ratio, $3.4 \times 3.5$ | 1 | magnitude |
+| $G_\text{EV}$ | EV reduction ratio, 9.0 | 1 | magnitude |
+| $\eta$ | Drivetrain efficiency (0.88 ICE, 0.95 EV) | 1 | applied multiplicatively regardless of power-flow direction (audit F19, PR-B11) |
+| $P_\text{slip}$ | Clutch slip (dissipated) power | W | ≥ 0 |
+| $P_m$ | EV shaft mechanical power, $\tau\omega_m$ | W | + motoring, − generating |
+| $m, r, \rho, C_d, A, C_{rr}, g$ | 1,650 kg, 0.32 m, 1.225 kg/m³, 0.28, 2.3 m², 0.012, 9.81 m/s² | as stated | production constants at the investigated SHA (provenance: R2) |
+
+Unit conversions used: 1 km/h = 1/3.6 m/s; 1 mph = 1.609344 km/h (exact by definition), so 5 mph = 8.05 km/h and manuals round it to 8 km/h; 1 rpm = 2π/60 rad/s.
 
 ## 6. Assumptions and operating limits
 
-Pending.
+- **A1** [APPROX] One-dimensional longitudinal model on flat ground, no tyre slip, no brakes; valid for the comparison because both current and proposed behaviour share it. Tyre slip would cap the current −6.5 m/s² deceleration near the friction limit (about −9.8 m/s² for μ ≈ 1) [UNVERIFIED μ], so the current numbers are not physically absurd as decelerations; what is absurd is the transmission state that produces them (−9,864 rpm on the input shaft).
+- **A2** [APPROX] The ICE workbench car is treated as an automated manual (the code comment in `drivetrain.ts` line 2 says "ICE 6-speed automated manual with launch clutch") with a sliding, unsynchronised reverse idler (Module 4). The relevant real-world analogues are therefore the AMT controller (refuses or holds neutral) and the manual's mechanical constraint (an unsynchronised idler cannot mesh with a turning shaft).
+- **A3** [APPROX] The EV is a single-speed PMSM drive with no electrical power model and no losses. Signs of mechanical power are meaningful; magnitudes of electrical power are not modelled.
+- **A4** [RECOMMENDATION] The selector is one shared control for both cars (`controls.gearSelector`). Any inhibit must therefore act per car on the *effective* drive direction, not by rewriting the shared selector, or one car's speed would decide the other car's gear.
+- **A5** [UNVERIFIED] Thresholds found in sources are single-manufacturer figures. The model needs one number per car; it is a teaching choice, not a universal value.
+- **A6** Operating limits of the reproduction: 100 km/h initial speed, throttle 1, grade 0 %, `auto` gear mode, `auto-slip` clutch, field weakening on (plus one field-weakening-off case), fixed timestep 1/60 s.
 
 ## 7. Worked numerical examples
 
