@@ -87,3 +87,72 @@ Default increment model (adjust per slice, keep the sum in range):
 | 13 | Check yourself (six skills, §12) | Lesson and tutorial |
 
 - **R5.2** "Model Assumptions and Limitations" lists the valid operating range, sign conventions, boundary conditions, numerical stability, and where the model stops being reliable, with one demonstration of that point.
+
+## 6. The equation sequence
+
+- **R6.1** Every important equation is taught in this order. A step may be one line; none is skipped. (Q4)
+  1. Physical intuition
+  2. Engineering question
+  3. Minimal numeric example
+  4. Variables, each with its SI unit and its code name (the variable table)
+  5. The equation
+  6. Step-by-step hand calculation
+  7. Accessible derivation
+  8. Minimal TypeScript implementation
+  9. Line-by-line explanation
+  10. Interactive visualisation (lesson)
+  11. Prediction exercise
+  12. Numerical verification (§13)
+  13. Limits and assumptions
+- **R6.2** The variable table (symbol · meaning · SI unit · code name) is identical in the tutorial, lesson and lab. Symbols match the code (§17).
+- **R6.3** "Important" means: new in this slice, or used in its verifiable outcome. Equations recalled from earlier slices cite the maths reference entry instead.
+
+## 7. Depth levels
+
+- **R7.1** L1 (intuition) and L2 (applied maths: equations, calculation, code, dimensional analysis, validation) are required. (Q4)
+- **R7.2** L3 (deep dive) is optional: inside a closed `<details>` in the tutorial or lesson, or in a companion note (§11). It is excluded from the time budget and from assessment.
+- **R7.3** No artificial depth: a slice may have no L3 at all. Slice 08 and M1 are planned without one.
+
+## 8. Worked-example fading
+
+- **R8.1** Five stages: (1) fully worked → (2) partially completed → (3) independent prediction → (4) implement and debug → (5) transfer. (Q4)
+- **R8.2** The slice plan declares the starting stage of each objective. Within a slice, support only decreases.
+- **R8.3** Across Phase 2, the lab's first exercise fades on this map:
+
+| Slices | Lab exercise 1 starts at |
+| --- | --- |
+| 08–12 | Stage 1: fully worked |
+| 13–20 and M1 | Stage 2: partially completed |
+| 21–26 | Stage 3: independent prediction |
+
+A slice that needs more support than its row states the reason in its slice plan.
+
+## 9. Transfer
+
+- **R9.1** Every slice has at least one transfer task: a new problem, never the worked example with renamed variables or new numbers. (Q5)
+- **R9.2** Where it fits, the transfer leaves the car: inventory, ERP integration, financial modelling or data processing. The slice plan names the domain and why the structure carries over.
+- **R9.3** The transfer has its own expected answer, reproduced by a script or test (§13).
+
+## 10. Labs
+
+- **R10.1** A Phase 2 lab has four stages, in this order. It replaces Phase 1's three-exercise pattern for Slice 08 onwards. (Q6)
+  1. **Prediction.** A concrete input; the learner writes the output down first, then confirms it with a given command. Its support follows the fading map (§8).
+  2. **Diagnose.** A 1–3 line sabotage diff, the symptom, and the failing test or an explicit "no test fails". Applied locally, never committed; every claim about which test fails is reproduced.
+  3. **Reconstruct (TDD).** Problem, minimal starting interface, expected inputs and outputs, a failing behavioural test (red first), progressive hints in `<details>`, a hidden reference solution in `<details>`, and a comparison with the merged implementation at its SHA.
+  4. **Transfer.** §9, with different parameters or a different domain.
+- **R10.2** The lab names its test runner. Vitest collects only `src/**/__tests__/**/*.test.ts`; lab tests outside it use `node --test`.
+- **R10.3** The lab starts clean (`git status --short src` empty) and ends with the Phase 1 cleanup commands. Nothing a learner writes is committed.
+- **R10.4** A reconstruction lab is written only after the production feature it reconstructs has merged, and cites that merge SHA. (Q6)
+
+## 11. Companion notes (L3)
+
+- **R11.1** A companion note lives at `course/companions/NN-slug.md`, uses the [companion template](phase-2-templates/companion.md), and is listed in [`course/companions/README.md`](../../course/companions/README.md). (Q7)
+- **R11.2** Its sections: prerequisites, engineering question, derivation, minimal runnable example (where useful), independent calculation exercise, comparison with the production model, Phase 3 bridge.
+- **R11.3** A small companion (about 150 lines or fewer) ships in its slice's PR. A larger one gets its own `docs/` PR (ADR 0006).
+- **R11.4** Companion numbers follow §13 like any other course number.
+
+## 12. Assessment
+
+- **R12.1** Each increment ends with a check covering six skills: explain the physical meaning, hand-calculate, read code, predict a parameter change, spot a wrong implementation, state where the model stops being reliable. (Q4)
+- **R12.2** Each objective maps to at least one assessment item; the slice plan lists the mapping.
+- **R12.3** Answers sit in `<details>` (Markdown) or show on answer (lesson), with the reason, not just the value.
