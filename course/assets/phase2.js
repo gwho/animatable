@@ -15,7 +15,7 @@
  *   Phase2.linearScale([d0, d1], [r0, r1]) -> s(x), s.invert(y)
  *   Phase2.extent(series)                   -> { x: [min, max], y: [min, max] } | null
  *   Phase2.padExtent([min, max])            -> a non-zero-width interval
- *   Phase2.niceTicks(min, max, count)       -> round tick values
+ *   Phase2.niceTicks(min, max, count)       -> round tick values (at most 51)
  *   Phase2.formatNumber(x, digits, { sci }) -> display string ('−' minus, '—' for non-finite)
  *   Phase2.polylineSegments(points, sx, sy) -> SVG "x,y x,y" strings, split at gaps
  *
@@ -24,7 +24,8 @@
  *     spec = { xLabel, yLabel, series: [{ label, points: [[x, y], ...], className }],
  *              x?: [min, max], y?: [min, max] }   // fixed axes; else auto from data
  *     Draws axes, ticks, a legend and one polyline per series (CSS classes
- *     .p2-series-0, -1, ... unless className is given). The <svg> must carry
+ *     .p2-series-0, -1, ... unless className is given). It owns the <svg>'s
+ *     content: everything except <title> and <desc> is redrawn on update. The <svg> must carry
  *     its own accessible name (aria-labelledby) and role="img"; a text summary
  *     next to it carries the numbers.
  *   Phase2.bindReset(button, inputs, onReset)
@@ -97,19 +98,31 @@
     return nice * magnitude;
   }
 
+  var MAX_TICK_INTERVALS = 50;
+
   function niceTicks(min, max, count) {
     if (!isFiniteNumber(min) || !isFiniteNumber(max)) return [];
     if (min === max) return [min];
     var lo = Math.min(min, max);
     var hi = Math.max(min, max);
-    var step = niceStep((hi - lo) / Math.max(1, count || 5));
-    // Integer multiples of the step, then rounded to the step's decimals, so
-    // 0.1 + 0.2 never shows up as 0.30000000000000004.
-    var decimals = Math.max(0, -Math.floor(Math.log10(step)));
+    var n = count === undefined ? 5 : Math.min(MAX_TICK_INTERVALS, Math.max(1, Math.floor(count) || 1));
+    var step = niceStep((hi - lo) / n);
     var first = Math.ceil(lo / step - 1e-9);
     var last = Math.floor(hi / step + 1e-9);
+    // Overflowing ranges, or ranges so far from zero that integer tick
+    // indices lose precision (beyond 2^53), fall back to the two ends.
+    if (!isFiniteNumber(step) || step <= 0 || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
+        last - first > 2 * MAX_TICK_INTERVALS) {
+      return [lo, hi];
+    }
+    // Integer multiples of the step, then rounded to the step's decimals, so
+    // 0.1 + 0.2 never shows up as 0.30000000000000004. Steps below 1e-20 are
+    // left unrounded (toFixed accepts at most 100 digits).
+    var decimals = Math.max(0, -Math.floor(Math.log10(step)));
     var ticks = [];
-    for (var i = first; i <= last; i += 1) ticks.push(Number((i * step).toFixed(decimals)));
+    for (var i = first; i <= last; i += 1) {
+      ticks.push(decimals <= 20 ? Number((i * step).toFixed(decimals)) : i * step);
+    }
     return ticks;
   }
 
@@ -122,18 +135,17 @@
   }
 
   function formatNumber(x, digits, options) {
-    if (!isFiniteNumber(x)) return '—';
-    var d = digits === undefined ? 2 : digits;
+    if (!isFiniteNumber(x)) return '\u2014';
+    var d = digits === undefined ? 2 : Math.min(20, Math.max(0, Math.floor(digits) || 0));
     var opts = options || {};
-    var exponent = x === 0 ? 0 : Math.floor(Math.log10(Math.abs(x)));
-    if (opts.sci && (exponent < -3 || exponent > 5)) {
-      var mantissa = x / Math.pow(10, exponent);
-      // Rounding the mantissa can carry it to 10 (9.996 -> 10.00).
-      if (Math.abs(Number(mantissa.toFixed(d))) >= 10) {
-        mantissa /= 10;
-        exponent += 1;
+    if (opts.sci && x !== 0) {
+      // toExponential rounds first, so the exponent already includes any carry
+      // (9.996e-4 -> 1.00e-3) and subnormals such as 5e-324 work.
+      var parts = x.toExponential(d).split('e');
+      var exponent = Number(parts[1]);
+      if (exponent <= -3 || exponent >= 6) {
+        return withMinus(parts[0]) + ' \u00D7 10' + superscript(exponent);
       }
-      return withMinus(mantissa.toFixed(d)) + ' × 10' + superscript(exponent);
     }
     var text = x.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
     // A value that rounds to zero is shown as zero, never as "−0.00".

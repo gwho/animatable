@@ -406,7 +406,8 @@ mtable.align mtd:nth-child(even) {
 
 /* ---------------------------------------------------------------------------
    Phase 2 plots drawn by Phase2.plot (assets/phase2.js). Series colours reuse
-   the EV/ICE palette; a third series is dashed so it never relies on colour.
+   the EV/ICE palette, and each series also has its own dash pattern, so the
+   lines never differ by colour alone.
    ------------------------------------------------------------------------ */
 .p2-plot {
   display: block;
@@ -451,9 +452,10 @@ mtable.align mtd:nth-child(even) {
 
 .p2-series-1 {
   stroke: var(--ice);
+  stroke-dasharray: 10 4;
 }
 
 .p2-series-2 {
   stroke: var(--text);
-  stroke-dasharray: 6 4;
+  stroke-dasharray: 2 4;
 }

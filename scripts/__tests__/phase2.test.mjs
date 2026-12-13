@@ -107,3 +107,25 @@ test('polylineSegments rounds pixel coordinates to 0.01 px to keep SVG small', (
   const s = P.linearScale([0, 3], [0, 1]);
   assert.deepEqual(plain(P.polylineSegments([[1, 1]], s, s)), ['0.33,0.33']);
 });
+
+test('niceTicks never hangs or explodes on extreme input (review findings)', () => {
+  // Beyond 2^53 the loop counter could not advance; fall back to the two ends.
+  assert.deepEqual(plain(P.niceTicks(1e16, 1e16 + 2, 5)), [1e16, 1e16 + 2]);
+  // A range that overflows to Infinity falls back to the ends too.
+  assert.deepEqual(plain(P.niceTicks(-Number.MAX_VALUE, Number.MAX_VALUE, 5)), [-Number.MAX_VALUE, Number.MAX_VALUE]);
+  // A huge requested count is capped at 50 intervals.
+  assert.ok(P.niceTicks(0, 1, 1e7).length <= 51);
+  // count 0 means one interval, not the default.
+  assert.deepEqual(plain(P.niceTicks(0, 10, 0)), [0, 10]);
+  // Tiny ranges must not throw from toFixed.
+  const tiny = P.niceTicks(0, 1e-101, 5);
+  assert.ok(tiny.length >= 2 && tiny.every(Number.isFinite));
+});
+
+test('formatNumber handles subnormals, bad digit counts and decides sci after rounding', () => {
+  assert.equal(P.formatNumber(5e-324, 2, { sci: true }), '4.94 × 10⁻³²⁴');
+  assert.equal(P.formatNumber(1, -1), '1');
+  assert.equal(P.formatNumber(1.5, 2.7), '1.50');
+  assert.equal(P.formatNumber(0.00099996, 2, { sci: true }), '1.00 × 10⁻³');
+  assert.equal(P.formatNumber(999999.7, 0, { sci: true }), '1 × 10⁶');
+});
