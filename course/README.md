@@ -1,6 +1,6 @@
 # ICE vs. EV Bottom-Up Engineering Course
 
-Seven slices, one architectural layer each, from domain types up to CI/CD. Every slice ships three artifacts:
+Phase 1 has seven slices, one architectural layer each, from domain types up to CI/CD; Phase 2 ([below](#phase-2-derive-implement-validate)) derives, implements and validates the physics models. Every slice ships three artifacts:
 
 - a **tutorial** (`tutorials/0N-slug.md`): a deep-dive reading guide with pinned code citations and a "Why Not the Obvious Way?" table;
 - a **lesson** (`lessons/000N-slug.html`): one self-contained HTML page with a live widget;

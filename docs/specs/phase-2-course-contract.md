@@ -245,6 +245,7 @@ The only Phase 1 touches allowed:
 - The Phase 2 block in each course map, below the Phase 1 blocks, which stay unchanged lines.
 - One pointer line at the top of `bottom-up-course.md`.
 - Lesson 0007's Next link, added by Slice 08's PR (R4.5).
+- The one-sentence introduction at the top of each course map, which names both phases (D4).
 
 ## 20. Definition of Done
 

@@ -157,3 +157,39 @@ A number recorded from a known commit (for example the 60 Hz quarter-mile time a
 A document in `docs/research/` that answers one engineering question before code depends on it, in a fixed 15-section structure with tagged claims ([LAW], [DERIVED], [EMPIRICAL], [APPROX], [UNVERIFIED], [RECOMMENDATION]), a reproducible experiment and an independent review whose disagreements are kept verbatim. A report states findings and recommends; the implementation spec that follows cites it by commit SHA.
 
 *Code:* `docs/research/README.md`, `docs/research/TEMPLATE.md`.
+
+## Learning Depth
+
+The three levels a Phase 2 slice teaches at. **L1** is intuition: plain English, diagrams and experiments. **L2** is applied maths: equations, hand calculation, code, units and validation; L1 and L2 form the required track. **L3** is an optional deep dive: derivations, error analysis and references, in collapsible sections or a Companion Note.
+
+*Spec:* `docs/specs/phase-2-course-contract.md` §7.
+
+## Worked-Example Fading
+
+Withdrawing help step by step across Phase 2: a fully worked example, then a partly completed one, then an independent prediction, then implement and debug, then transfer to a new problem. Each slice declares which stage each objective is at.
+
+*Spec:* `docs/specs/phase-2-course-contract.md` §8.
+
+## Transfer Task
+
+A task that applies a slice's idea to a new problem, never the worked example with new numbers, such as a different vehicle or a domain outside cars (inventory, finance, data processing). It checks that the idea was learned, not the example.
+
+*Spec:* `docs/specs/phase-2-course-contract.md` §9.
+
+## Companion Note
+
+An optional L3 document in `course/companions/` that derives or extends a slice's model in depth, with an independent calculation exercise, a comparison with the production model and a bridge to Phase 3. It is never required to finish a slice.
+
+*Spec:* `docs/specs/phase-2-course-contract.md` §11.
+
+## Reconstruction Lab
+
+The third stage of a Phase 2 lab: the learner rebuilds a merged production model from a minimal interface and a failing test (red first), then compares their version with the merged code at its SHA. It is written only after that model has merged.
+
+*Spec:* `docs/specs/phase-2-course-contract.md` §10.
+
+## Work Type
+
+One of the seven kinds of Phase 2 change (documentation correction, physics bug fix, research report, production physics feature, tests and baselines, educational slice, L3 companion). The type fixes the branch prefix, what the PR may change and the evidence it owes. Each type gets its own PR.
+
+*Code:* `docs/adr/0006-phase-2-work-types.md`.

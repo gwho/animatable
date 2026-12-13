@@ -30,7 +30,7 @@ Phase 2 work comes in seven types. Each type is its own PR, on its own branch, w
 
 Branch names are kebab-case and carry the roadmap ID: `fix/b3-torque-cliff-chatter`, `slice/08-stepping-time-forward`. Labels are `slice`, `docs`, `ci`, `physics` and `research`; a PR may carry more than one.
 
-**Course infrastructure** (INF1–INF3: fonts, shared lesson helpers, CI checks) is not a separate type. It uses the prefix of the change it makes (`docs/`, `feat/` or `test/`), the `ci` or `docs` label, and never changes `src/physics/`.
+**Course infrastructure** (INF1–INF3: fonts, shared lesson helpers, CI checks) is not a separate type. It uses the prefix of the change it makes (`docs/`, `feat/` or `test/`), the `ci` or `docs` label, and never changes `src/physics/`. Required evidence: the page or helper works over `file://` and under `/animatable/course/` in Chromium, Firefox and WebKit; Phase 1 lessons are unaffected (no new requests, axe still clean); numeric helpers have `node --test` tests. In Wave 0 the three INF PRs used three prefixes; the rule is the prefix of the main change: `feat/` for assets and helpers, `test/` for checks.
 
 **Experimental prototypes** are not a work type and never get their own PR. They live under `docs/research/experiments/` inside a research PR, or outside the repository. Production code never imports them, and every constant they copy names its source `file:lines@sha`.
 
@@ -52,4 +52,5 @@ Branch names are kebab-case and carry the roadmap ID: `fix/b3-torque-cliff-chatt
 - More, smaller PRs. Slice 08 waits for D1, T0 and this contract; later slices wait for their feature PRs.
 - A slice PR that touches `src/` is wrong by construction, which a reviewer checks from `git diff --stat`.
 - Characterisation baselines (T0) and correctness tests are separate, so a justified bug fix can re-baseline without weakening a correctness test.
-- `CLAUDE.md` still names `slice/0N-slug` as the only prefix. It gains a pointer to this ADR when D4 is finalised.
+- `CLAUDE.md` points to this ADR for the Phase 2 prefixes; `slice/0N-slug` remains the rule for slices.
+- The next free ADR number for the SimParams feature (P1) is 0007; 0006 is this record.
