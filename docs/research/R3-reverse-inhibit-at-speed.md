@@ -22,7 +22,10 @@ A reference gives a DOI, ISBN, standard number or URL, plus the access date and 
 
 ## 1. Executive summary
 
-Pending.
+- **Finding (current behaviour).** The workbench physics engages R at any speed. From 100 km/h at full throttle the ICE applies −3,281.2 N·m at the wheels, decelerates at 6.52 m/s², stops after 4.35 s and 60.1 m, then drives backwards; it reports 91.9 kW of clutch slip power where a correct power balance gives 415.5 kW (B1). The EV applies −2,062.9 N·m (−4.21 m/s²), stops after 4.70 s and 70.0 m, then reverses; its shaft power is −188.5 kW, which is regeneration by sign, while its phase-sequence display shows plugging. Reproduced by `experiments/R3-reverse-at-speed.mjs` (all self-checks pass) [DERIVED, section 7].
+- **Survey.** Electronically controlled automatics, AMTs and EV drive controllers prevent reverse engagement above a low speed: they hold or shift to neutral, or refuse the request, sometimes with a chime or flashing indicator. Manuals with a sliding, unsynchronised reverse idler clash and grind instead. No source supports reverse transmitting braking torque at speed [EMPIRICAL, several independent sources, all read only as search records].
+- **Thresholds found** (each single-source, excerpts only): 2 km/h (Kia AMT), ≈ 7 km/h (Aisin automatic patent), 8 km/h / 5 mph (Tesla EVs), 24 km/h / 15 mph (Jaguar automatic) [UNVERIFIED as universal values].
+- **Recommendation.** For both cars, treat an opposing direction request above a per-car threshold as neutral and engage automatically once below it; ICE 0.5 m/s (sliding idler, Kia AMT), EV 8 km/h (Tesla); same rule for D while reversing; drive Module 4's interlock from the physics flag. Alternatives for the decision card are in section 10 [RECOMMENDATION, section 12].
 
 ## 2. Research question and motivation
 
@@ -166,31 +169,149 @@ The F02 numbers are re-verified: −3,281 N·m and the reversal through zero rep
 
 ## 9. Supporting evidence and primary references
 
-Pending.
+**How the sources were read.** Every source below was seen only as a search-engine record (title, URL and an excerpt or summary returned by the web-search tool on 2026-12-13). Full-text fetches failed in this session because the hosts were outside the session's allowed network domains (`www.tesla.cn`, `patents.google.com` and `topix.jaguar.jlrext.com` were tried and refused; no further hosts were tried after that). No full text was read. Quoted phrases are from the search excerpts and must be confirmed against the full documents before the B2 spec cites them. Patent numbers are given only where they appeared in a result's title or URL.
+
+### 9.1 Behaviour survey by transmission type
+
+| Type | Response when R is requested while moving forward | Threshold found | Sources (record only) | Claim status |
+| --- | --- | --- | --- | --- |
+| Torque-converter automatic, electronically controlled | Reverse engagement is prevented above a threshold speed; the transmission is held in neutral, or a reverse-inhibit valve isolates the reverse clutch or brake oil passages | ≈ 7 km/h (Aisin AW patent); 15 mph / 24 km/h (Jaguar service document); "V1" unspecified (US 8880305) | [S1] US 5074168 (Aisin AW), [S2] US 8880305, [S3] US 6347557 ("first neutral" above a critical speed), [S4] Jaguar TOPIx procedure 514283, [S5] US 4942782A | Behaviour: ≥ 2 independent sources ([S1], [S2], [S3], [S4]) [EMPIRICAL, record only]. Each threshold: single source [UNVERIFIED] |
+| Torque-converter automatic, driver display | Selected range indicator flashes when the request cannot be engaged; driver must reselect | — | [S4] | Single source [UNVERIFIED] |
+| Automatic, Kia model code SK3 (transmission type not stated in the excerpt) | "Protective mode": engine, power brakes and power steering deactivate when R is selected while being propelled forward | not stated | [S6] Kia owner's manual, model code SK3 (2022, 2024, 2025 editions) | Single OEM [UNVERIFIED]; outlier, not recommended as a model |
+| Torque-converter automatic, mechanical selector inhibitor | Solenoid-controlled inhibitor blocks selector cam movement above a threshold | not stated in excerpt | [S7] US 7469610 (park and reverse inhibitor) | Single source [UNVERIFIED] |
+| Dual-clutch (VW group DSG) | Owner's manual instructs: engage R only when stationary with the engine idling; the controller's response at speed was not found | — | [S8] SEAT Leon owner's manual (manualslib mirrors) | Controller response [UNVERIFIED]; proposed default: same as AMT (hold N) |
+| Automated manual (AMT) | Gear "is not shifted" into R above the threshold | 2 km/h (1 mph) | [S9] Kia owner's manual, model code JA (2022–2024 editions, one document lineage) | Threshold single OEM [UNVERIFIED] |
+| Controller logic for a direction-change request while rolling (patents, transmission type generic) | Hold neutral until zero speed, optionally apply brakes automatically, then engage | zero speed | [S10] US 2020/0114885, [S11] US 11136011, [S12] US 8140231 (AMT abnormal-period control) | Behaviour: ≥ 2 sources [EMPIRICAL, record only] |
+| Manual, sliding (unsynchronised) reverse idler | No electronic inhibit; engaging a spinning idler with a stationary or counter-rotating gear causes gear clash and grinding; damage risk grows if the car is still moving | mechanical: requires near-zero relative speed | [S13] US 8322243 / US 2011/0239796 (reverse idler brake), [S14] US 8381606 / US 2012/0318084 (reverse idler synchronisation) | Behaviour: ≥ 2 sources [EMPIRICAL, record only] |
+| Manual, synchronised reverse | Synchroniser on the reverse path prevents grinding; nothing found on what it does at high forward speed | — | [S15] US 5946970, [S16] US 5722291, [S17] EP 0128319 B1, [S18] US 5479835 | Existence: ≥ 2 sources; behaviour at speed [UNVERIFIED] |
+| Manual, electromechanical reverse inhibitor | Solenoid-moved inhibitor blocks the reverse gate; background states that shifting to R at relatively high speed damages the transmission | not stated in excerpt | [S19] US 8910536 (Galea) | Single source [UNVERIFIED] |
+| EV (Tesla Model S, X, 3) | R can be selected only when stopped or below the threshold; the same limit applies from R to D | 5 mph (8 km/h) | [S20] Tesla Model X 2018 owner's manual (issuu mirror), [S21] Model S 2017 and Model 3 2018 owner's manuals (manualslib mirrors) | Behaviour and threshold: one OEM, several manuals [EMPIRICAL, single OEM] |
+| EV (Nissan Leaf) | Selecting R while moving forward is "not allowed"; a chime sounds and the vehicle shifts to N; the same applies to D while reversing | not stated in excerpt | [S22] Nissan Leaf owner's manuals 2023 (ZE1) and 2025 (ZE2), regional Nissan sites; [S23] 2013 Leaf manual (manualowl mirror) | Behaviour: one OEM, several manuals [EMPIRICAL, single OEM]; threshold [UNVERIFIED] |
+| EV / EREV (Chevrolet Volt 2013) | Warning only: shifting to R while moving forward could damage the electric drive unit, not covered by warranty | — | [S24] 2013 Volt owner manual, p. 215 (manualowl mirror) | Single source [UNVERIFIED] |
+
+**Answers to questions 1–3** [DERIVED from the table]:
+
+- Every electronically controlled type that has evidence (automatic, AMT, EV) *prevents* reverse engagement at speed rather than performing it. The two responses documented are **hold or shift to neutral** (patents [S2], [S3], [S10]–[S12]; Nissan Leaf [S22]) and **refuse the request** (Kia AMT "not shifted" [S9]; Tesla "can only shift when" [S20], [S21], where the excerpt does not say whether the car stays in D or goes to N). A **warning** (chime, flashing indicator) accompanies the refusal in [S4] and [S22].
+- **Delayed engagement** (R engages automatically once the speed falls below the threshold while R is still requested) is described in the patents [S2] (inhibit control stops below V1) and [S10] (hold neutral until zero speed). Whether a given production car re-engages automatically or requires reselection is [UNVERIFIED] for every vehicle above.
+- **Grinding** is the manual-transmission outcome with an unsynchronised sliding idler [S13], [S14]. No source supports "reverse transmits braking torque at speed".
+- **Thresholds** found span 2 km/h (Kia AMT), ≈ 7 km/h (Aisin automatic patent), 8 km/h (Tesla EV) and 24 km/h (Jaguar automatic). Each figure is single-source; none is universal [EMPIRICAL, single sources].
+
+### 9.2 Reference list
+
+All accessed 2026-12-13 as search records only (see the note above).
+
+- [S1] US 5074168 A, "Hydraulic control device for an automatic transmission", Aisin AW. <https://patents.google.com/patent/US5074168>, <https://patents.justia.com/patent/5074168>. Excerpt: the reverse-inhibit solenoid is energised above about 7 km/h forward speed.
+- [S2] US 8880305, "Vehicle control apparatus". <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/8880305>. Excerpt: neutral when R is selected above V1; inhibit control ends below V1.
+- [S3] US 6347557, "Automatic transmission control system". <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6347557>. Excerpt: "first neutral" above a critical speed blocks reverse.
+- [S4] Jaguar Land Rover TOPIx service procedure 514283. <https://topix.jaguar.jlrext.com/topix/service/procedure/514283/PDF/1392b7e4-eeef-4252-b41c-857093b19dd4/en_GB?page=1>. Excerpt: reverse selection blocked above 15 mph (24 km/h); flashing range indicator; reselect N.
+- [S5] US 4942782 A, "Reverse shift control device on automatic transmission". <https://patents.google.com/patent/US4942782A/enExample> (URL as returned by the search).
+- [S6] Kia owner's manual, SK3, "Shift lock system" and section 5.5.2. <https://ownersmanual.kia.com/full_webhelp/SK3/2024/en_US/topics/t00253.html>, <https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_US/topics/chapter5_5_2.html>.
+- [S7] US 7469610, "Reverse and park inhibitor apparatus in a transmission control mechanism". <https://patents.justia.com/patent/7469610>.
+- [S8] SEAT Leon owner's manual (DSG section), manualslib mirrors; the excerpt did not say which of the two returned pages carries the sentence: <https://www.manualslib.com/manual/1233184/Seat-Leon.html?page=182>, <https://www.manualslib.com/manual/827502/Seat-Leon.html?page=155>.
+- [S9] Kia owner's manual, JA, section 6.6.3 (AMT). <https://ownersmanual.kia.com/full_webhelp/JA/2023/en_RG/topics/chapter6_6_3.html>, <https://ownersmanual.kia.com/full_webhelp/JA/2022/en_GB/topics/chapter6_6_3.html>.
+- [S10] US 2020/0114885 A1. <https://uspto.report/patent/app/20200114885>.
+- [S11] US 11136011, "Method and system for vehicle control". <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11136011>.
+- [S12] US 8140231, "Abnormal-period automatic shift control apparatus of automated manual transmission". <https://patents.justia.com/patent/8140231>.
+- [S13] US 8322243 B2 / US 2011/0239796, "Transmission with reverse idler gear brake". <https://patents.google.com/patent/US8322243>, <https://patents.justia.com/patent/20110239796>.
+- [S14] US 8381606 B2 / US 2012/0318084, "Transmission with reverse idler gear synchronization system". <https://patents.google.com/patent/US8381606>, <https://patents.justia.com/patent/20120318084>.
+- [S15] US 5946970 A, "Manual transmission with synchronized reverse gear". <https://patents.google.com/patent/US5946970>.
+- [S16] US 5722291 A, "Manual transmission with synchronized reverse gear". <https://patents.google.com/patent/US5722291>.
+- [S17] EP 0128319 B1, "Wechselgetriebe mit synchronisiertem Rückwärtsgang". <https://patents.google.com/patent/EP0128319B1/enExample> (URL as returned by the search).
+- [S18] US 5479835, "Reverse gear synchronizer". <https://patents.justia.com/patent/5479835>.
+- [S19] US 8910536 (Galea), electromechanical reverse inhibitor for a manual transmission. <https://patents.google.com/patent/US8910536>.
+- [S20] Tesla Model X 2018 owner's manual, issuu mirror, p. 51. <https://issuu.com/heydownloads/docs/2018_tesla_model_x_owner_s_manual_1_/51>.
+- [S21] Tesla Model S 2017 owner's manual, manualslib mirror, p. 47 <https://www.manualslib.com/manual/1372307/Tesla-S-2017.html?page=47>; Tesla Model 3 2018 owner's manual, manualslib mirror, p. 43 <https://www.manualslib.com/manual/1372306/Tesla-3-2018.html?page=43>.
+- [S22] Nissan Leaf owner's manual, "Shifting": 2025 (ZE2) <https://www.nissan.com.mt/ownership/owners-manuals/manuals.html/iom/leaf/0ze2/e0/2025/shifting-1.shtml>; 2023 (ZE1) <https://www.nissan.com.mt/ownership/owners-manuals/manuals.html/iom/leaf/0ze1/e0/2023/shifting-1.shtml>.
+- [S23] 2013 Nissan Leaf owner's manual, manualowl mirror, p. 296. <https://www.manualowl.com/am/Nissan/2013-Leaf/Manual/8489?page=296>.
+- [S24] 2013 Chevrolet Volt owner manual, manualowl mirror, p. 215. <https://www.manualowl.com/am/Chevrolet/2013-Volt/Manual/8066?page=215>.
+- [S25] IEC 60050 (International Electrotechnical Vocabulary), entry for plug braking / plugging. <https://electropedia.org/iev/iev.nsf/17127c61f2426ed8c1257cb5003c9bec/db47cf4b30dd0eefc12571ef00480452>.
+
+Secondary, not used for any claim: Jalopnik, Reader's Digest Canada, dubizzle, engineerfix, tarantas.news, Team-BHP forum and Tesla Motors Club forum articles returned by the same searches. One of them (Jalopnik) attributes "the car just ignores the request" to a former Ford transmission engineer; that is hearsay and is not relied on.
+
+### Unavailable evidence
+
+- **Full text of every source [S1]–[S25].** Not opened: web fetches to `www.tesla.cn`, `patents.google.com` and `topix.jaguar.jlrext.com` failed with "host not in the session's allowed network domains", and no other host was attempted. The quoted figures (7 km/h, 15 mph / 24 km/h, 2 km/h, 5 mph / 8 km/h) come from search excerpts and need confirmation from the documents.
+- **Current official Tesla owner's manuals** (tesla.com / tesla.cn). Not reachable; only third-party mirrors of 2017–2018 manuals were seen.
+- **Naunheimer, Bertsche, Ryborz and Novak, *Automotive Transmissions*, 2nd ed., Springer 2011, and Fischer et al., *The Automotive Transmission Book*, Springer 2015.** Not found in any search result and not opened; no detail from them is used. Their ISBNs are not given here because they were not seen in this session.
+- **An electrical-machines textbook** for the induction-machine power split ($P_\text{rcl} = s P_\text{ag}$) and the synchronous-torque condition. Not retrieved; those statements are tagged accordingly in section 4.4.
+- **DCT controller documentation** (VW DSG, Porsche PDK service information) on the response to R at speed. Not found.
+- **Nissan Leaf threshold speed** for the R-to-N behaviour. Not in the excerpts.
 
 ## 10. Alternative modelling approaches
 
-Pending.
+The owner chooses on the B2 decision card. Behaviour options:
+
+| ID | Behaviour | Pros | Cons |
+| --- | --- | --- | --- |
+| **B-0** | Status quo: R engages at any speed; document it as unphysical | No code change | Keeps a physically impossible manoeuvre and the B1 energy error in the learner's path |
+| **B-1** | **Neutral and wait.** While R is requested and the car moves forward faster than $v_\text{th}$, the car behaves as in N (zero wheel torque); R engages automatically as soon as $v \le v_\text{th}$ while R is still requested | Matches the patent controller logic [S2], [S10]; reuses the existing N path; needs no change to the shared selector; one per-car boolean | Real cars may require reselection (unknown per vehicle) |
+| **B-2** | **Refuse and drop to N (latched).** As B-1, but the request is cancelled; the driver must select R again below $v_\text{th}$ (Nissan Leaf style [S22]) | Closest to one documented EV | The selector is shared by both cars, so a latch needs per-car request state or it couples the cars; more UI work |
+| **B-3** | **Ignore and stay in D.** The request has no effect above $v_\text{th}$ | Simple | With throttle held, the car keeps accelerating forward while the UI shows R; confusing in a learning tool; evidence for "stays in D" is only hearsay |
+| **B-4** | **ICE grinds (manual-transmission damage model)** | Shows the mechanical reason for the interlock | Needs a damage or noise model the workbench does not have; the ICE is modelled as an AMT (A2) |
+| **B-5** | **EV: treat R at speed as regenerative braking** | Energetically honest by sign | No production car documented here does this through the selector; braking belongs to the brake control of Slice 18 |
+
+Threshold options:
+
+| ID | ICE $v_\text{th}$ | EV $v_\text{th}$ | Basis |
+| --- | --- | --- | --- |
+| **T-1** | 0.5 m/s (1.8 km/h) | 0.5 m/s | Reuses `PARK_PAWL_ENGAGE_MPS`; one constant; close to Kia AMT 2 km/h [S9] |
+| **T-2** | 0.5 m/s | 8 km/h (2.22 m/s) | ICE: unsynchronised idler needs near-standstill (Module 4) and Kia AMT [S9]; EV: Tesla [S20], [S21] |
+| **T-3** | 2 km/h (0.56 m/s) | 8 km/h | Literal single-OEM figures |
+| **T-4** | 8 km/h | 8 km/h | One number, EV-derived |
+
+Symmetry option: apply the same inhibit to D requested while reversing faster than $v_\text{th}$ (documented for Tesla [S21] and Nissan Leaf [S22]), or leave D-while-reversing unchanged.
+
+Model-selection option (policy "new physics = opt-in model versions; default bit-identical" versus "baselines never block a justified fix"): **M-1** default-on bug fix, or **M-2** opt-in flag with the current behaviour kept as the default.
 
 ## 11. Uncertainty and sensitivity analysis
 
-Pending.
+- **Threshold.** The choice of $v_\text{th}$ is the only free parameter. Its physical consequence is the kinetic energy the reverse engagement must absorb: 206 J at 0.5 m/s, 255 J at 2 km/h, 4.07 kJ at 8 km/h [DERIVED, $\tfrac12 m v^2$]. For the ICE with the current `auto-slip` logic, engaging R at $v = 0.5$ m/s forward gives a true clutch slip power of $313.33 \times (293.22 + (0.5/0.32)\times 11.9) = 97.7$ kW for the short time to stop [DERIVED], against 415.5 kW at 100 km/h. At 8 km/h the true figure would be $313.33 \times (293.22 + 6.944 \times 11.9) = 117.8$ kW [DERIVED]. The thresholds therefore all remove the gross error; they differ by about 20 % in the residual slip transient.
+- **Timestep.** Detection of $v \le v_\text{th}$ happens once per 1/60 s step. At the coast deceleration of about 0.2 m/s² near the threshold, the speed error at engagement is below 0.004 m/s [DERIVED, $a \cdot \Delta t$]; negligible.
+- **Source uncertainty.** Every threshold is single-source and was read only as an excerpt (section 9). The recommendation does not depend on any one figure being exact; it depends on the qualitative finding that controllers prevent engagement at speed, which has several independent sources.
+- **Coast-down times** (150.2 s, 164.8 s) depend on the R2 constants $C_d A$ and $C_{rr}$; they are illustrative of "no brakes", not targets.
 
 ## 12. Recommended engineering decision
 
-Pending.
+[RECOMMENDATION] **Behaviour B-1 (neutral and wait) for both cars, thresholds T-2 (ICE 0.5 m/s, EV 8 km/h), symmetric for D while reversing, shipped as a default-on bug fix (M-1).**
+
+1. **Per-car effective direction.** Keep `controls.gearSelector` as the driver's request. Each drivetrain step derives an effective direction: if the request opposes the current direction of travel and $\lvert v\rvert > v_\text{th}$ for that car, the effective direction is 0 (N) and a per-car discrete flag (for example `reverseInhibited`) is true; otherwise the effective direction is the request. The flag belongs in the UI snapshot because it is discrete state.
+2. **ICE.** While inhibited, run the existing neutral path: clutch open, zero wheel torque, engine free-revs toward the throttle target, slip power 0. Threshold 0.5 m/s, reusing `PARK_PAWL_ENGAGE_MPS` or a sibling constant with the same value: an unsynchronised sliding idler needs the output shaft nearly stopped (A2, [S13], [S14]) and the only AMT figure found is 2 km/h [S9].
+3. **EV.** While inhibited: zero torque, `phaseSequence` stays as it was (`'ABC'` when moving forward), so the phase-sequence display never shows a counter-rotating field at speed. Threshold 8 km/h, the only EV figure found [S20], [S21]. The higher EV threshold teaches that the EV limit is a controller choice (driveline shock and driver safety), not a mechanical meshing limit, while the ICE limit is mechanical.
+4. **Module 4.** Drive the visual interlock from the physics flag: while the ICE flag is true the shift fork is held (the existing `interlockWaiting` state), and the EV panel shows "R requested, inhibited above 8 km/h" with the commanded sequence unchanged. Keep the existing output-shaft-stop condition as the visual reason. Scenario D must still animate the idler when started from rest (test 8 below).
+5. **Out of scope for B2:** the B1 slip-power fix (#39), the η direction fix (F19, PR-B11), brakes and regeneration (Slice 18), any grinding or damage model.
+
+If the owner prefers one constant, T-1 (0.5 m/s for both) is the simplest alternative and loses only the ICE/EV contrast in point 3.
 
 ## 13. Proposed verification and validation tests
 
-Pending.
+Tolerances: exact zero where the model sets zero; 1e-9 relative for deterministic replays; one timestep for engagement timing.
+
+1. **Inhibit at speed.** From 100 km/h with throttle 1, select R: for every step while $v > v_\text{th}$, both cars have `wheelTorqueNm === 0`, the per-car flag is true, ICE `clutchState === 'open'` and `clutchSlipPowerW === 0`, EV `phaseSequence === 'ABC'`.
+2. **Coast-down reference.** In the same run the velocity follows the closed-form coast of section 4.1 (150.2 s to 8 km/h, 164.8 s to 0.5 m/s) within one timestep of speed error, as computed by the experiment's C1/C2.
+3. **Delayed engagement.** With R held, the first step with $v \le v_\text{th}$ engages R: the flag clears, wheel torque becomes negative, and the car later moves backwards.
+4. **Boundary.** $v$ exactly equal to $v_\text{th}$ engages (inclusive); $v_\text{th} + 10^{-6}$ m/s inhibits.
+5. **Symmetry.** Reversing faster than $v_\text{th}$, select D: inhibited, zero torque; engages below.
+6. **Backward compatibility.** The existing test "EV reverse inverts the phase sequence and drives backwards" (R from rest) passes unchanged; P and N behaviour is unchanged; runs that never select R are bit-identical to the baseline.
+7. **Determinism and timestep sensitivity.** Two identical runs give identical state; engagement time differs by at most one step between dt = 1/60 s and dt = 1/120 s.
+8. **Module 4 and Scenario D.** Visual model: with the physics flag true, `interlockWaiting` stays true and the idler does not slide; Scenario D from rest still shows the idler engaging within its current timing.
+9. **Regression of F02.** A characterisation test that pins the current −3,281.2 N·m is not kept after the fix; the experiment of this report records the before-state instead.
 
 ## 14. Implications for educational slices
 
-Pending.
+- **Slice 18 (brakes and regeneration).** Today R at speed is the only strong deceleration the simulator offers. After B2 the car coasts for about 165 s from 100 km/h with no brakes, which is the motivating problem for Slice 18's brake control. Slice 18 can contrast three energy paths from the same starting point: friction braking (kinetic energy to heat in the brakes), regeneration ($P_m < 0$, energy to the battery minus losses) and plugging (supply energy *and* kinetic energy to heat), using the sign analysis of section 4.4. The η direction error (F19, PR-B11) belongs to the same lesson.
+- **Module 4 lesson.** The interlock becomes a physics fact, not only an animation: the learner can predict "what happens if I select R at 100 km/h?" and check it. Prediction exercise: compute the input-shaft speed a rigid reverse train would impose at 100 km/h (−9,864 rpm) and explain why the controller must refuse.
+- **Clutch energy (Slice on B1).** The 91.9 kW versus 415.5 kW reproduction is a ready worked example of a sign-clamping bug in a power balance.
+- **Transfer.** A guard condition on a state transition: an order in an ERP system cannot move from "shipped" back to "picking" while goods are in transit; the request is held or refused, never executed halfway.
 
 ## 15. Unresolved questions
 
-Pending.
+1. Does any production AMT or DCT re-engage R automatically once below the threshold (B-1), or must the driver reselect (B-2)? Not found for any vehicle.
+2. What threshold does the Nissan Leaf use for its R-to-N behaviour, and does Tesla keep D or drop to N above 8 km/h? Not in the excerpts.
+3. How does a DCT controller respond to R at speed? No source found.
+4. With field weakening off at 7,460 rpm the unweakened back-EMF is $800 \times 7460/4500 = 1{,}326$ V, above the 800 V bus. A real inverter's freewheel diodes would then conduct and brake the motor (uncontrolled generator operation) [UNVERIFIED]; production shows 0 N·m. Should R1 or Slice 18 address this?
+5. Production has no reverse speed limit: the cars reach −68.5 km/h (ICE) and −73.6 km/h (EV) eight seconds after selecting R. Whether to add a reverse speed cap is outside R3 and unresearched.
+6. Model-selection policy for B2: default-on bug fix (M-1) or opt-in (M-2)?
+7. Should Scenario D keep the store paused (so the physics flag never changes during the demo) or run the physics at low speed?
 
 ## Reproduction
 
