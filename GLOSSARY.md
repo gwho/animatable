@@ -151,3 +151,9 @@ An expected value obtained from a closed-form solution, such as the tanh velocit
 ## Golden Baseline
 
 A number recorded from a known commit (for example the 60 Hz quarter-mile time at `960fbb1`) and asserted to a tight tolerance in a Characterisation Test. It never blocks a justified fix; it makes the fix's effect explicit.
+
+## Research Report
+
+A document in `docs/research/` that answers one engineering question before code depends on it, in a fixed 15-section structure with tagged claims ([LAW], [DERIVED], [EMPIRICAL], [APPROX], [UNVERIFIED], [RECOMMENDATION]), a reproducible experiment and an independent review whose disagreements are kept verbatim. A report states findings and recommends; the implementation spec that follows cites it by commit SHA.
+
+*Code:* `docs/research/README.md`, `docs/research/TEMPLATE.md`.
