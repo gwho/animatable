@@ -1,6 +1,6 @@
 # Spec: Phase 2 Course Contract (Slice 08 onwards)
 
-Status: **Final draft (D4, issue #37).** The [Wave 0 retro](../retros/wave-0.md) is applied (section E there). It becomes the contract at D4's merge SHA, which Slice 08 and later cite as their contract revision.
+Status: **Final draft (D4, issue #37).** The [Wave 0 retro](../retros/wave-0.md) is applied (section E there). It becomes the contract at D4's merge SHA. Each slice cites, as its contract revision, the latest commit on `master` that changed this file before the slice's base commit (R1.3).
 
 This spec adds rules for Phase 2. It does not rewrite Phase 1. [`bottom-up-course.md`](bottom-up-course.md) still governs Slices 01–07 and every shared convention it names; §19 lists what is shared and what is new. Work types and PR boundaries are recorded in ADR [0006](../adr/0006-phase-2-work-types.md).
 
@@ -62,7 +62,7 @@ Default increment model (adjust per slice, keep the sum in range):
 - **R4.3** M1 is the maths primer `course/math/m1-math-primer.md`, with map card id `slice-m1` and README heading `## Slice M1: …`. It sits between Slices 20 and 21 in teaching order. Any further M1 artifact is named in M1's own slice plan.
 - **R4.4** Each slice adds its own entries to the cumulative maths reference, [`course/math/README.md`](../../course/math/README.md), in the same PR.
 - **R4.5** Navigation:
-  - Each slice replaces only its own "Coming soon" block in both course maps (Phase 1 §4.4).
+  - Each slice replaces only its own "Coming soon" block in both course maps (Phase 1 §4.4). A slice split under R3.4 replaces its block with one block per part (`slice-18a`, `slice-18b`), and the parts link to each other in teaching order.
   - Previous and next links target map cards (`../index.html#slice-NN`, `#slice-m1`), never lesson files.
   - A lesson ships with its Previous link. Its Next link is added by the PR of the slice after it in teaching order, as a one-line edit to the predecessor's lesson, once the target card links content. Slice 08's PR adds the Next link to lesson 0007.
 
@@ -184,7 +184,7 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R16.2** The author and the reviewer each re-read every cited range at the pinned SHA. Line drift is a review finding.
 - **R16.3** A formula hand-ported into a lesson names its source as `file:lines@sha`, and the lab asks the learner to compare it with the real function.
 - **R16.4** A production feature the slice depends on is cited by its merge SHA.
-- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA. A slice that relies on a number from a research experiment (`docs/research/experiments/`) re-runs that script on the slice's base commit and records the command, exit code and summary line in Tier 2, because CI does not run the experiments yet. (Wave 0 retro F-6)
+- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA. A slice that relies on a number from a research experiment (`docs/research/experiments/`) re-runs that script on the slice's base commit and records the command, exit code and summary line in Tier 2, because CI does not run the experiments yet. The experiments retype production formulas rather than import `src/`, so the slice also checks each value it uses against the production function at that commit. (Wave 0 retro F-6)
 - **R16.6** Literature gives author, title, edition and section, and is tagged **verified** (the author read that section) or **to verify**. No invented citations. (Q9)
 
 ## 17. Browser, offline and maths rendering

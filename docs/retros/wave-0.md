@@ -93,7 +93,7 @@ All merges were merge commits made against the reviewed head SHA. The two confli
 - **Token use and repeated work:**
   - PR subscriptions produced about 85 event notifications in one wave, most of them CodeRabbit placeholders or duplicates (F-9).
   - Helper scripts lived in `/tmp` and were rewritten when the container recycled: the axe runner, the cross-engine probe, the AST-equality check and the PR helper (F-10).
-- **Git hazards.** A `git checkout` of a file lost the D1 edit, and a stash sequence staged pre-fix code in B4. Both were caught before push. Rule: never use `checkout`/`stash` on files with uncommitted work in a worktree; use `git restore --source=<ref>` explicitly.
+- **Git hazards.** A `git checkout` of a file lost the D1 edit, and a stash sequence staged pre-fix code in B4. Both were caught before push. Rule: before any command that rewrites a working-tree file (`git checkout <ref> -- <file>`, `git restore`, `git stash`), commit or copy the uncommitted work first; `git restore --source=<ref>` discards it just as `checkout` does.
 
 ## C. Educational
 
@@ -114,7 +114,7 @@ No P0 findings.
 | F-3 | P1 | Integration procedure was improvised | Glossary conflicts in T0 and R0, plus 3 inherited; stacked bases retargeted by hand | Wave 1 runs Slice 08, B1 and B3 in parallel | Contract R18.7 (this PR) | S |
 | F-4 | P1 | R2's per-metric tolerances not yet accepted | R2 §12 | Slice 17's acceptance criteria | Owner decision before Slice 17 planning | Decision |
 | F-5 | P2 | axe is not in CI | #49 found by hand; DoD requires a 320 px axe run | Accessibility regressions slip through | Fix #49, then a CI axe step for `course/` at 320 and 1280 px | M |
-| F-6 | P2 | Research experiments are not run in CI | 3 scripts in `docs/research/experiments/`, not in `test:scripts` | A physics change could silently invalidate a report | Run them in `test:scripts`; until then contract R16.5 requires re-running them | S |
+| F-6 | P2 | Research experiments are not run in CI | 3 scripts in `docs/research/experiments/`, not in `test:scripts` | A physics change could silently invalidate a report | Run them in `test:scripts`, and make each compare the values its report relies on with the production functions (R1 and R2 retype the formulas instead of importing `src/`, so a re-run alone cannot detect drift); until then contract R16.5 requires a re-run plus that comparison | S |
 | F-7 | P2 | 11 of 40 mutants survive | Probe log (planning files) | Gaps in clutch, motor and rotor-angle tests | B1, Motor v2 and Slice 08 each add oracles that kill their mutants; re-run the probe at each retro | M per wave |
 | F-8 | P2 | CodeRabbit is rate-limited and skips stacked bases | 1 of 12 reviewed | Can be mistaken for independent review | Contract R18.8: advisory only | S |
 | F-9 | P2 | Notification volume | About 85 PR events in Wave 0 | Tokens spent on no-ops | Subscribe to a PR when it is marked ready, not when opened | S |

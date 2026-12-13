@@ -1,6 +1,6 @@
 # Bug record: short title
 
-TODO: goes in the `fix/` PR body or the issue (ADR 0006). One record per material physics bug.
+TODO: goes in the `fix/` PR body (ADR 0006); a copy in the issue is optional. One record per material physics bug.
 
 - **Found at:** `abcdef0`
 - **Reproduction:** exact commands or test.

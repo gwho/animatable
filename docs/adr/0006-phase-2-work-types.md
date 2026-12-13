@@ -1,6 +1,6 @@
 # 0006. Phase 2 work types and PR boundaries
 
-- **Status:** Proposed
+- **Status:** Accepted (on the merge of D4, PR #54)
 - **Date:** 2026-12-13
 
 ## Context

@@ -5,7 +5,7 @@ Optional deep dives for Phase 2 slices: derivations, independent calculations an
 - **Where they live:** `course/companions/NN-slug.md`, one file per companion, from the [companion template](../../docs/specs/phase-2-templates/companion.md) (contract §11).
 - **Which PR:** about 150 lines or fewer ships in its slice's PR; larger ones get their own `docs/` PR (ADR [0006](../../docs/adr/0006-phase-2-work-types.md)).
 - **No artificial depth:** a slice may have no companion.
-- **Index format:** one block per companion, in slice order, separated by blank lines, so parallel PRs do not conflict. No table.
+- **Index format:** one block per companion, in slice order, separated by blank lines. No table. Two PRs that add a block at the same place still conflict; resolve it by merging `master` into the branch and keeping both blocks in slice order (contract R18.7).
 
 ## Index
 
