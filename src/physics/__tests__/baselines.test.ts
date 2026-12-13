@@ -7,8 +7,8 @@
  * baseline never blocks a justified fix. Correctness lives in oracles.test.ts.
  *
  * Tolerance 1e-9 s / 1e-9 m: same-engine reproducibility. Runs are
- * bit-identical within one JavaScript engine (ADR 0002 and its 2026-12-13
- * amendment); the margin only absorbs a future harmless reordering of
+ * bit-identical within one JavaScript engine (ADR 0002; the determinism
+ * scope is spelled out in D3, #27); the margin only absorbs a future harmless reordering of
  * floating-point operations, which moves results by ~1e-12, far below 1e-9.
  */
 import { describe, expect, it } from 'vitest';

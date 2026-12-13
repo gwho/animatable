@@ -67,8 +67,9 @@ describe('correctness: integrator against closed-form motion', () => {
     };
     const e60 = errorAt(60);
     const e120 = errorAt(120);
-    // Explicit Euler on a concave v(t) overshoots by O(dt): measured 1.8e-4 m/s.
-    expect(Math.abs(e60)).toBeLessThan(2e-4);
+    // Explicit Euler on a concave v(t) overshoots by O(dt): measured +1.8e-4 m/s.
+    expect(e60).toBeGreaterThan(0);
+    expect(e60).toBeLessThan(2e-4);
     // First-order convergence: halving dt halves the error (ratio 2 ± 10 %).
     expect(e60 / e120).toBeGreaterThanOrEqual(1.8);
     expect(e60 / e120).toBeLessThanOrEqual(2.2);
