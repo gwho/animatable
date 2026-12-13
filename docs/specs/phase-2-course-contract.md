@@ -1,6 +1,6 @@
 # Spec: Phase 2 Course Contract (Slice 08 onwards)
 
-Status: **Final draft (D4, issue #37).** The [Wave 0 retro](../retros/wave-0.md) is applied (section E there). It becomes the contract at D4's merge SHA. Each slice cites, as its contract revision, the latest commit on `master` that changed this file before the slice's base commit (R1.3).
+Status: **Final draft (D4, issue #37).** The [Wave 0 retro](../retros/wave-0.md) is applied (section E there). It becomes the contract at D4's merge SHA. Each slice cites, as its contract revision, the latest commit on `master` that changed this file at or before the slice's base commit (R1.3).
 
 This spec adds rules for Phase 2. It does not rewrite Phase 1. [`bottom-up-course.md`](bottom-up-course.md) still governs Slices 01–07 and every shared convention it names; §19 lists what is shared and what is new. Work types and PR boundaries are recorded in ADR [0006](../adr/0006-phase-2-work-types.md).
 
