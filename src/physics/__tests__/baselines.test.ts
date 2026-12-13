@@ -1,0 +1,76 @@
+/**
+ * Characterisation tests: golden baselines that pin what the model does
+ * today (measured at 960fbb1), not what the physics says it should do.
+ *
+ * A justified physics fix MAY re-baseline any number here. The fix PR must
+ * state the old value, the new value and why the change is correct; a
+ * baseline never blocks a justified fix. Correctness lives in oracles.test.ts.
+ *
+ * Tolerance 1e-9 s / 1e-9 m: same-engine reproducibility. Runs are
+ * bit-identical within one JavaScript engine (ADR 0002 and its 2026-12-13
+ * amendment); the margin only absorbs a future harmless reordering of
+ * floating-point operations, which moves results by ~1e-12, far below 1e-9.
+ */
+import { describe, expect, it } from 'vitest';
+import { FIXED_DT, createSimulationStore, type SimulationControls } from '../index';
+
+const SAME_ENGINE_TOL = 1e-9;
+const KMH_100_MPS = 100 / 3.6;
+
+function closeTo(actual: number, expected: number, tol: number): void {
+  expect(Math.abs(actual - expected), `actual ${actual}, expected ${expected}`).toBeLessThanOrEqual(tol);
+}
+
+/** Full-throttle run at 60 Hz; returns each car's interpolated 0–100 km/h time. */
+function zeroTo100(controls: Partial<SimulationControls> = {}): { ice: number; ev: number } {
+  const store = createSimulationStore({ initialControls: { throttle: 1, ...controls } });
+  const state = store.getMutableState();
+  const out = { ice: Number.NaN, ev: Number.NaN };
+  const prev = { ice: 0, ev: 0 };
+  for (let i = 0; i < 30 * 60 && (Number.isNaN(out.ice) || Number.isNaN(out.ev)); i += 1) {
+    const t0 = state.timeS;
+    store.step(FIXED_DT);
+    for (const car of ['ice', 'ev'] as const) {
+      const v = state[car].velocityMps;
+      if (Number.isNaN(out[car]) && v >= KMH_100_MPS) {
+        // Linear interpolation inside the crossing step.
+        out[car] = t0 + ((KMH_100_MPS - prev[car]) / (v - prev[car])) * FIXED_DT;
+      }
+      prev[car] = v;
+    }
+  }
+  return out;
+}
+
+describe('characterisation: drag-strip baselines at 60 Hz (measured at 960fbb1)', () => {
+  it('characterisation: quarter-mile (400 m) elapsed time and trap speed', () => {
+    const store = createSimulationStore({ initialControls: { throttle: 1 } });
+    const { ice, ev } = store.getMutableState();
+    for (let i = 0; i < 30 * 60 && (ice.quarterMile === null || ev.quarterMile === null); i += 1) {
+      store.step(FIXED_DT);
+    }
+    expect(ice.quarterMile).not.toBeNull();
+    expect(ev.quarterMile).not.toBeNull();
+    closeTo(ev.quarterMile!.timeS, 13.343745139888949, SAME_ENGINE_TOL);
+    closeTo(ice.quarterMile!.timeS, 14.160275944783452, SAME_ENGINE_TOL);
+    closeTo(ev.quarterMile!.trapSpeedMps, 47.47320716586463, SAME_ENGINE_TOL);
+    closeTo(ice.quarterMile!.trapSpeedMps, 44.16050415720766, SAME_ENGINE_TOL);
+  });
+
+  it('characterisation: 0–100 km/h time, interpolated inside the crossing step', () => {
+    const t = zeroTo100();
+    closeTo(t.ev, 5.025221808105237, SAME_ENGINE_TOL);
+    closeTo(t.ice, 6.010885442351664, SAME_ENGINE_TOL);
+  });
+
+  // Expected to change in B3 (#40): the field-weakening-off cliff chatters
+  // around base speed today; B3 replaces it with an equilibrium torque.
+  it('characterisation: EV speed envelope with field weakening off, after 20 s (expected to change in B3)', () => {
+    const store = createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    for (let i = 0; i < 20 * 60; i += 1) store.step(FIXED_DT);
+    const { ev } = store.getMutableState();
+    closeTo(ev.velocityMps, 16.81836787947793, SAME_ENGINE_TOL);
+    closeTo(ev.motorRpm, 4517.805507476575, 1e-6); // rpm ≈ 270 × v: same relative tolerance
+    closeTo(ev.distanceM, 313.8739466578122, SAME_ENGINE_TOL);
+  });
+});
