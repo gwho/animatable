@@ -126,7 +126,7 @@
           <h2 id="curves-title">3. Two torque envelopes, one shaft speed</h2>
           <p>
             Both curves are pure functions of speed and throttle; the EV curve also depends on Field Weakening. Move the operating point
-            and watch where each one sits. Turn Field Weakening off and the EV curve falls to 0 Nm the moment it passes base speed.
+            and watch where each one sits. Turn Field Weakening off and the EV curve falls to 0 Nm the moment it passes base speed: an idealised model behaviour, since a real motor fades gradually.
           </p>
           <label for="rpm">Shaft speed</label>
           <input id="rpm" type="range" min="0" max="18000" step="50" value="3800">
@@ -228,7 +228,7 @@
               <button type="button" data-choice="full">400 Nm</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>Above base speed without Field Weakening, back-EMF has reached the bus and L77–81 return 0. With Field Weakening on, it would be ≈ 200 Nm.</p>
+            <p class="explain" hidden>Above base speed without Field Weakening, back-EMF has reached the bus and L77–81 return 0 (the idealised model; a real motor fades gradually). With Field Weakening on, it would be ≈ 200 Nm.</p>
           </div>
 
           <div class="question" data-answer="stays">
@@ -397,7 +397,7 @@
             var note = rpm < ICE_STALL_RPM
               ? 'Below 750 RPM the ICE makes exactly 0 Nm; the EV already has its full 400 Nm × throttle.'
               : rpm > EV_BASE_RPM && !fw
-                ? 'Above base speed with Field Weakening off, back-EMF has reached the 800 V bus: the EV makes 0 Nm.'
+                ? 'Above base speed with Field Weakening off, back-EMF has reached the 800 V bus: in this idealised model the EV makes 0 Nm.'
                 : rpm > EV_BASE_RPM
                   ? 'Field weakening: EV torque falls as 1/ω, so power holds at ≈ 188.5 kW × throttle.'
                   : 'Both engines are inside their envelopes.';
