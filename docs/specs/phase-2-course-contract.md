@@ -218,3 +218,113 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R18.4** `GLOSSARY.md` entries are appended in merge order; only the PR that owns an entry edits it.
 - **R18.5** The PR author cannot be requested as reviewer; the merge gate is Jesse's explicit approval.
 - **R18.6** Each wave ends with a retro in `docs/retros/wave-N.md` (what happened, what worked, what didn't, what changes). The next wave's first PR links it, and applies or explicitly declines each finding that touches this contract.
+
+## 19. Phase 1 compatibility
+
+| Convention | Status |
+| --- | --- |
+| Three artifacts named `NN-slug.md` / `00NN-slug.html` / `NN-slug-lab.md` | **Shared.** Holds through Slice 26; M1 per R4.3 |
+| Pinned-SHA permalinks, glossary terms verbatim, map-anchor links, no-table maps with one block per slice | **Shared** |
+| Lesson technical rules (`file://`, no CDN, no `fetch()`, classic `defer`, a11y, `<title>` ≤ 70) | **Shared** (R17.1) |
+| `quiz.js` frozen after Slice 01 | **Shared.** Phase 2 helpers go in `phase2.js` (R17.5) |
+| 3–5 objectives | **Phase 2: 3–4** (R2.1) |
+| Three-exercise lab | **Phase 2: four-stage lab** (R10.1) |
+| Thirteen sections, equation sequence, depth levels, fading, transfer, time budget, verification, tolerances | **Phase 2 only** |
+| Equations | **Phase 2 only:** MathML in lessons, LaTeX in Markdown (R17.2). Phase 1 lessons keep their plain-text formulas |
+| Slices 01–07 content | **Unchanged.** No retrospective rewrites |
+
+The only Phase 1 touches allowed:
+
+- The Phase 2 block in each course map, below the Phase 1 blocks, which stay unchanged lines.
+- One pointer line at the top of `bottom-up-course.md`.
+- Lesson 0007's Next link, added by Slice 08's PR (R4.5).
+
+## 20. Definition of Done
+
+Every Phase 2 PR copies the groups that apply to its work type (ADR 0006) into its body, under Evidence, and ticks them. The [PR body template](phase-2-templates/pr-body.md) shows where.
+
+### Mathematical correctness
+
+- [ ] Every new equation has its variables with SI units and a dimensional check (R13.3)
+- [ ] Every worked number is reproduced by a named script or test (R13.1)
+- [ ] Every claim is labelled exact, approximation, empirical or assumption (R13.2)
+- [ ] The error order is stated and measured where a numerical method is taught (R13.4)
+
+### Source-code traceability
+
+- [ ] Every code citation is a permalink at a `master` SHA, and each range was re-checked by the author and the reviewer (R16.1–R16.2)
+- [ ] Every hand-ported formula names `file:lines@sha` (R16.3)
+- [ ] Every feature dependency cites its merge SHA (R16.4)
+
+### Physical assumptions
+
+- [ ] "Model Assumptions and Limitations" lists the valid range, sign conventions and boundary conditions (R5.2)
+- [ ] The point where the model stops being reliable is stated and demonstrated (R5.2)
+- [ ] Every comparison with reality names its reference, provenance and agreement criterion, or states that evidence is unavailable (R14)
+
+### Reproducible numerical experiments
+
+- [ ] Scripts are committed, or the lab gives exact commands, with inputs, `dt`, seed and expected output
+- [ ] Tolerances are justified, with absolute and relative differences reported (R15)
+
+### Automated verification
+
+- [ ] `npm run verify`, `lint`, `lint:docs` and `lint:html` exit 0, and all three CI Gates are green
+- [ ] Lab tests (`node --test` or Vitest) are red first wherever TDD is claimed (R10.1)
+- [ ] No production file changed in a slice PR, checked against `git diff --stat` (ADR 0006)
+
+### Browser and offline compatibility
+
+- [ ] The lesson works over `file://` and under `/animatable/course/` (R17.1)
+- [ ] No CDN and no `fetch()`
+- [ ] axe (including a 320 px run when the lesson has equations) and html-validate are clean
+- [ ] Phase 1 lessons are unaffected
+
+### Educational completeness
+
+- [ ] 3–4 objectives, each mapped to an assessment item (R2.1, R12.2)
+- [ ] All thirteen sections present, with the section map (R5.1)
+- [ ] The fading stage is declared per objective (R8.2)
+- [ ] A transfer task is included (R9)
+- [ ] The increment estimates sum to 60–80 min, and the PR states them in Tier 3 (R3)
+- [ ] The slice's entries are added to `course/math/README.md` (R4.4)
+
+### Independent review
+
+- [ ] `/code-review` has run, and each finding is resolved or answered (R18.2)
+- [ ] An independent pass recomputed every number from the artifact and the repository alone (R13.5)
+- [ ] Disagreements are recorded in the PR, not erased
+
+### PR evidence and merge risk
+
+- [ ] The CLAUDE.md template: Summary, Merge Danger rated bottom-up, Blast Radius, Evidence in tiers (R18.3)
+- [ ] What was *not* verified is stated
+- [ ] `Closes #N` and the attribution lines are present
+
+## Templates
+
+In [`phase-2-templates/`](phase-2-templates/). They live outside `course/`, so they are not published; copy one, then delete every `TODO` line (`TEMPLATE` comment in HTML).
+
+- [`slice-plan.md`](phase-2-templates/slice-plan.md): the slice plan (§2, §3, §8, §12)
+- [`tutorial.md`](phase-2-templates/tutorial.md), [`lesson.html`](phase-2-templates/lesson.html), [`lab.md`](phase-2-templates/lab.md): the three artifacts
+- [`companion.md`](phase-2-templates/companion.md): an L3 companion note (§11)
+- [`math-entry.md`](phase-2-templates/math-entry.md): one entry in the maths reference (R4.4)
+- [`bug-record.md`](phase-2-templates/bug-record.md): a physics bug fix (ADR 0006)
+- [`pr-body.md`](phase-2-templates/pr-body.md): any Phase 2 PR
+
+## Decision log
+
+| Decision | Source |
+| --- | --- |
+| Draft D4 alongside Wave 0; finalise and merge it last, after the Wave 0 retro | Q11 |
+| Native MathML in lessons, LaTeX in Markdown, no CDN; fonts and CSS in INF1, MathML check in INF3 | Q14–Q16 |
+| `phase2.js` via INF2; `quiz.js` stays frozen | Q17 |
+| Lesson 0007's Next link is added by Slice 08's PR; each slice PR adds its predecessor's Next | Owner, D4 open item 3 |
+| M1 is `course/math/m1-math-primer.md`, card `slice-m1` | Owner, D4 open item 4 |
+| Time budget evidence: per-increment author estimate in Tier 3; optional timed walkthrough; over 80 min forces a split | Owner, D4 open item 5 |
+| Retros in `docs/retros/wave-N.md`, linked from the next wave's first PR | Owner, D4 open item 6 |
+| Independent number review by a second Claude pass without the author's working; Jesse decides disagreements | Owner, D4 open item 7 |
+
+## Open questions
+
+- Wave 0 retro findings: applied to this contract before it is finalised (§18, R18.6).
