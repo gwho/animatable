@@ -28,7 +28,9 @@ The `300 ms` window after an ICE upshift (triggered at `6,200 RPM`) during which
 
 ## Back-EMF
 
-The voltage a spinning permanent-magnet motor generates against its own supply, proportional to rotor speed times net magnet flux. It reaches the `800 V` DC bus at the `4,500 RPM` base speed. Above base speed the inverter can only push current if field weakening lowers the net flux.
+The voltage a spinning permanent-magnet motor generates against its own supply, proportional to rotor speed times net d-axis flux linkage. In this model it reaches the `800 V` DC bus at the `4,500 RPM` base speed. Above base speed the inverter can only push current if field weakening lowers the net flux.
+
+*Model construction:* the code compares a single "back-EMF" number directly with the DC bus voltage, and the 800 V-at-4,500 RPM match is chosen, not derived from motor constants. In a real drive the comparison is between the phase-voltage amplitude (back-EMF plus the stator resistance and inductance drops) and the inverter's limit, about `V_dc / √3` phase-peak in the linear range of space-vector PWM. Research R1 (#31) will propose a self-consistent parameter set.
 
 *Code:* `getEvElectromagnetics().backEmfV` in `src/physics/powertrains.ts`.
 
@@ -38,7 +40,7 @@ The q-axis stator current `I_q`, 90° electrical ahead of the rotor flux. It is 
 
 ## Field Weakening
 
-Injecting negative direct-axis current (`−I_d`) to oppose the rotor magnets, lowering net flux so Back-EMF stays under the bus above base speed. Torque then decays as `τ = P_base / ω` up to `18,000 RPM`. Without it, torque collapses to `0 Nm` at `4,500 RPM`.
+Injecting negative direct-axis current (`−I_d`) so that the stator's own field opposes the rotor magnets, lowering the net d-axis flux linkage `ψ_d = λ_m + L_d·I_d` so Back-EMF stays under the bus above base speed. The magnets themselves are unchanged: their flux `λ_m` is the same; only the net linkage seen by the stator falls (Soong & Miller, IEE Proc. Electr. Power Appl. 141(6), 1994, doi:10.1049/ip-epa:19941470; Jahns, Kliman & Neumann, IEEE Trans. Ind. Appl. IA-22(4), 1986, doi:10.1109/TIA.1986.4504786). Torque then decays as `τ = P_base / ω` up to `18,000 RPM`. Without it, this model's torque drops to `0 Nm` at `4,500 RPM`: an *idealised model behaviour* (the R = L = 0 limit). Real machines fade gradually above base speed as the voltage limit squeezes the available current.
 
 ## Phase Inversion
 
@@ -123,6 +125,12 @@ The object `createScenarioRunner(store, prefs, timers)` returns (`src/app/scenar
 ## Merge Danger
 
 The `pr` template's risk section (`CLAUDE.md`, Slices & Pull Requests). It is classified bottom-up: each changed file group gets its own rating (🟢 low, 🟡 medium, 🔴 high), and the overall rating is the maximum, never a gut feel. A change that no CI Gate exercises, such as a `deploy.yml` step, rates at least 🟡. Taught in Slice 07.
+
+## Park Pawl
+
+A tooth that locks the transmission output when `P` is selected. In this model it engages only below `PARK_PAWL_ENGAGE_MPS = 0.5 m/s` and then sets the velocity to exactly zero in one step. That removes the car's kinetic energy instantly, up to `½ · 1,650 kg · (0.5 m/s)² ≈ 206 J`, with no impulse or shock modelled: an idealisation for a held car, not a model of engaging the pawl while rolling.
+
+*Code:* `PARK_PAWL_ENGAGE_MPS` and the `gearSelector === 'P'` branch in `src/physics/simulationStore.ts`.
 
 ## Characterisation Test
 
