@@ -7,9 +7,11 @@
  *
  *   F = tau*G*eta/r - 1/2*rho*Cd*A*v|v| - m*g*(sin(theta) + Crr*cos(theta))
  *
- * Integration as in the workbench at 60 Hz: explicit Euler for v (force
- * evaluated at the start of the step), trapezoid for x, exact stop when v
- * would change sign. EV only: 400 N*m to 4,500 rpm, then constant power
+ * Integration as in the workbench at 60 Hz: explicit (forward) Euler for v
+ * (force evaluated at the start of the step), trapezoid for x, exact stop when
+ * v would change sign. This is NOT semi-implicit (symplectic) Euler, whatever
+ * the production comment at 960fbb1 says; branch docs/d1-integrator-terminology
+ * renames it "explicit Euler plus trapezoid". EV only: 400 N*m to 4,500 rpm, then constant power
  * 188.5 kW to 18,000 rpm. The ICE (launch clutch, shifts) is NOT
  * re-implemented; its production numbers are quoted from the T0 baselines.
  *
@@ -17,7 +19,8 @@
  *   1. Self-checks (gated): reproduce production numbers and analytic oracles.
  *   2. One-at-a-time parameter bands and elasticities (sanity checks gated).
  *   3. Class comparison against reference vehicles (reported, NOT gated:
- *      it is the report's finding, not a property of this script).
+ *      it is the report's finding, not a property of this script), plus the
+ *      review-response what-ifs 3e-3g; 3e has gated consistency checks.
  * Exit code 1 if any gated check FAILs.
  */
 
@@ -325,6 +328,99 @@ for (const pt of ['EV', 'ICE']) {
   console.log(`      ${pt}: m ${fmt(mMed, 1)} kg, Crr ${fmt(crrMed, 5)}, f2 ${fmt(f2Med, 4)} kg/m (Cd*A ${fmt((2 * f2Med) / BASE.rho, 3)} m^2)`);
   compare(`${pt} coast-down 115->15 km/h, class-median fit (s)`, j, coastRefs[pt].map((c) => c.j), TOL.coastJ);
 }
+
+// ---------------------------------------------------------------------------
+// 3e-3g. Added in response to the independent review (report, "Author responses")
+// ---------------------------------------------------------------------------
+
+/**
+ * EV launch with optional competing effects, all other constants at BASE:
+ *   mass      - translational mass m (kg), also sets f0 = Crr m g;
+ *   tractionShare, mu - wheel force capped at mu * share * m * g (no load transfer);
+ *   delta     - rotating-inertia allowance: inertial mass m (1 + delta), f0 unchanged;
+ *   tauEv     - shaft torque (the power hypothesis scales P_base = tauEv * w_base).
+ * The mu, share and delta values are the reviewer's assumptions (unsourced), used
+ * only to size each hypothesis; they are not evidence.
+ */
+function evLaunch({ m = BASE.m, tractionShare = null, mu = 1.0, delta = 0, tauEv = BASE.tauEv } = {}) {
+  const p = { ...BASE, m, tauEv };
+  const rl = modelRoadLoad(p);
+  const load = { ...rl, m: m * (1 + delta) };
+  const cap = tractionShare === null ? Infinity : mu * tractionShare * m * BASE.g;
+  const r = run({
+    load, v0: 0, tMax: 60,
+    tractive: (v) => Math.min((evShaftTorque(p, v) * p.gEv * p.etaEv) / p.r, cap),
+    speedMarks: [V100], distMarks: [QM_US],
+  });
+  return { t100: r.speed[V100], t402: r.dist[QM_US].t, v402: r.dist[QM_US].v };
+}
+
+const EV_T100_MED = median(PERF.EV.t100);
+const evRatedKw = EPA.filter((e) => e[1] === 'EV').map((e) => (e[6] * 745.7) / 1000);
+const pBaseKw = (BASE.tauEv * rpmToRad(BASE.baseRpm)) / 1000;
+const HYP = [
+  ['baseline (1,650 kg, no traction cap, no rotating inertia)', {}],
+  ['mass: 1,760 kg (Model 3 RWD kerb, search record)', { m: 1760 }],
+  ['mass: 1,835 kg (kerb + 75 kg driver; driver mass is a reviewer assumption)', { m: 1835 }],
+  ['mass: 1,927.8 kg (Model 3 RWD ETW, EPA)', { m: 4250 * LB }],
+  ['mass: 2,097.9 kg (median EV ETW, EPA)', { m: evMed }],
+  ['traction: mu 1.0, drive-axle share 0.50 (reviewer assumption)', { tractionShare: 0.50 }],
+  ['traction: mu 1.0, drive-axle share 0.55 (reviewer assumption)', { tractionShare: 0.55 }],
+  ['rotating inertia: delta 0.03 (reviewer assumption)', { delta: 0.03 }],
+  ['rotating inertia: delta 0.05 (reviewer assumption)', { delta: 0.05 }],
+  [`power: P_base = median EV rated power ${fmt(median(evRatedKw), 1)} kW`, { tauEv: (BASE.tauEv * median(evRatedKw)) / pBaseKw }],
+  [`power: P_base = lowest EV rated power ${fmt(Math.min(...evRatedKw), 1)} kW (Ioniq 6)`, { tauEv: (BASE.tauEv * Math.min(...evRatedKw)) / pBaseKw }],
+  ['combined: 1,835 kg + delta 0.03', { m: 1835, delta: 0.03 }],
+  ['combined: share 0.55 + delta 0.03', { tractionShare: 0.55, delta: 0.03 }],
+];
+console.log(`\n  3e. Competing hypotheses for the EV 0-100 km/h gap (class median ${fmt(EV_T100_MED, 2)} s; model P_base ${fmt(pBaseKw, 1)} kW)`);
+const hyp = {};
+for (const [label, opts] of HYP) {
+  const h = evLaunch(opts);
+  hyp[label] = h;
+  const d = pct(h.t100, EV_T100_MED);
+  console.log(`      ${label.padEnd(78)} 0-100 ${fmt(h.t100, 3)} s  diff ${fmt(d, 1).padStart(6)} %  ${Math.abs(d) <= TOL.t100 ? 'WITHIN' : 'OUTSIDE'} +/-${TOL.t100} %`);
+}
+console.log('\n  3e gated consistency checks (hypothesis harness vs the rest of this script and the reviewer\'s production runs):');
+check('3e baseline reproduces section 1 EV 0-100 km/h', hyp[HYP[0][0]].t100, base.t100, 1e-12, 's');
+check('3e median-ETW mass reproduces section 3c', hyp[HYP[4][0]].t100, heavy.t100, 1e-12, 's');
+check('3e mass 1,835 kg vs reviewer production run (5.603 s, quoted to 1 ms)', hyp[HYP[2][0]].t100, 5.603, 0.0006, 's');
+check('3e traction share 0.50 vs reviewer production run (6.044 s)', hyp[HYP[5][0]].t100, 6.044, 0.0006, 's');
+check('3e traction share 0.55 vs reviewer production run (5.627 s)', hyp[HYP[6][0]].t100, 5.627, 0.0006, 's');
+check('3e delta 0.03 vs reviewer production run (5.176 s)', hyp[HYP[7][0]].t100, 5.176, 0.0006, 's');
+check('3e delta 0.05 vs reviewer production run (5.277 s)', hyp[HYP[8][0]].t100, 5.277, 0.0006, 's');
+gate('3e higher reference power cannot explain a model that is too quick (P_med run is quicker than baseline)',
+  hyp[HYP[9][0]].t100 < base.t100, `${fmt(hyp[HYP[9][0]].t100, 3)} s < ${fmt(base.t100, 3)} s`);
+
+/**
+ * 3f. ICE coast-window verdict vs EPA row choice. Alternative rows read from the
+ * same mirror file: 330i Sedan RWD procedure 31 (it precedes the code-21 row),
+ * and the second Mazda3 227 hp FWD 6AT code-21 row.
+ */
+const ALT_ROWS = {
+  'BMW 330i Sedan (RWD)': [3875, 44.6, -0.126, 0.01891, 31],
+  'Mazda3 2.5 L 227 hp (6AT)': [3750, 30.620, 0.30727, 0.017553, 21],
+};
+const iceCoastJ = (name, etw, A, B, C) => coastWindow({ m: etw * LB, f0: A * LBF, f1: (B * LBF) / MPH, f2: (C * LBF) / (MPH * MPH) });
+console.log('\n  3f. ICE coast-down 115->15 km/h verdict vs EPA row choice');
+const iceRows = EPA.filter((e) => e[1] === 'ICE');
+const variants = [[], ['BMW 330i Sedan (RWD)'], ['Mazda3 2.5 L 227 hp (6AT)'], ['BMW 330i Sedan (RWD)', 'Mazda3 2.5 L 227 hp (6AT)']];
+for (const alt of variants) {
+  const js = iceRows.map(([name, , etw, A, B, C]) => (alt.includes(name) ? iceCoastJ(name, ...ALT_ROWS[name].slice(0, 4)) : iceCoastJ(name, etw, A, B, C)));
+  compare(`rows: ${alt.length ? alt.map((n) => n.split(' (')[0] + ' alt').join(' + ') : 'as in 3a'}`, base.coastJ, js, TOL.coastJ);
+}
+console.log(`      330i code-31 row alone: ${fmt(iceCoastJ('', ...ALT_ROWS['BMW 330i Sedan (RWD)'].slice(0, 4)), 1)} s; Mazda3 alt row alone: ${fmt(iceCoastJ('', ...ALT_ROWS['Mazda3 2.5 L 227 hp (6AT)'].slice(0, 4)), 1)} s`);
+
+/**
+ * 3g. Quarter-mile ET if the magazine references subtract a rollout. ROLLOUT_S is
+ * [UNVERIFIED]: about 0.3 s is quoted only secondhand (see report); it is applied
+ * to every ET reference here as an upper-bound what-if, not as a correction.
+ */
+const ROLLOUT_S = 0.3;
+console.log(`\n  3g. Quarter-mile ET with ${ROLLOUT_S} s rollout added back to every reference ([UNVERIFIED] size and applicability)`);
+compare('EV 1/4 mile ET, refs + rollout [n=1]', base.t402, PERF.EV.tQm.map((x) => x + ROLLOUT_S), TOL.tQm);
+compare('ICE 1/4 mile ET, refs + rollout [production]', ICE_MODEL.t402, PERF.ICE.tQm.map((x) => x + ROLLOUT_S), TOL.tQm);
+console.log(`      rollout as a share of the ICE reference median ET: ${fmt((100 * ROLLOUT_S) / median(PERF.ICE.tQm), 2)} %`);
 
 console.log(`\n  Distances: workbench QUARTER_MILE_M = ${QM_SIM} m; US quarter mile = ${QM_US} m (diff ${fmt(pct(QM_SIM, QM_US), 2)} %).`);
 console.log(`  EV at 400 m: ${fmt(base.t400, 3)} s at ${fmt(base.v400, 2)} m/s; at 402.336 m: ${fmt(base.t402, 3)} s at ${fmt(base.v402, 2)} m/s.`);
