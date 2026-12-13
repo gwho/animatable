@@ -12,7 +12,6 @@ import {
   EV_DC_BUS_VOLTAGE_V,
   EV_MAX_RPM,
   getEvElectromagnetics,
-  getEvTorque,
   getPmsmOperatingPoint,
 } from '../index';
 
@@ -37,12 +36,21 @@ describe('B4: over-speed telemetry with field weakening on', () => {
     expect(Math.abs(above.idA - below.idA)).toBeLessThan(1e-6);
   });
 
-  it('characterisation: torque is unchanged by the fix over 0–30,000 rpm, field weakening on and off', () => {
-    // getEvTorque is the pre-fix torque path; the electromagnetics must agree with it bit for bit.
+  it('correctness: torque still follows the hand-written v1 envelope over 0–30,000 rpm, FW on and off', () => {
+    // Independent oracle (not getEvTorque): 400 Nm up to base speed; above it
+    // P_base/ω = 400·4,500/rpm with field weakening up to 18,000 rpm; 0 beyond,
+    // and 0 above base speed without field weakening. Exact arithmetic in the
+    // production code uses rpmToRadPerS on both sides, so compare to 1e-9 N·m.
+    const envelope = (rpm: number, fw: boolean): number => {
+      if (rpm <= EV_BASE_RPM) return 400;
+      if (!fw || rpm > EV_MAX_RPM) return 0;
+      return (400 * EV_BASE_RPM) / rpm;
+    };
     for (const fw of [true, false]) {
       for (const rpm of sweep(0, 30_000, 25)) {
         for (const throttle of [0, 0.5, 1]) {
-          expect(getEvElectromagnetics(rpm, throttle, fw).torqueNm).toBe(getEvTorque(rpm, throttle, fw));
+          const torque = getEvElectromagnetics(rpm, throttle, fw).torqueNm;
+          expect(Math.abs(torque - envelope(rpm, fw) * throttle), `${rpm} rpm, FW ${fw}, throttle ${throttle}`).toBeLessThan(1e-9);
         }
       }
     }
@@ -56,7 +64,7 @@ describe('B4: over-speed telemetry with field weakening on', () => {
     expect(em.netFluxRatio).toBe(1);
   });
 
-  it('the PMSM regime above the limit is still over-speed', () => {
+  it('characterisation: the PMSM regime above the limit is still over-speed', () => {
     expect(getPmsmOperatingPoint(18_100, 1, true).regime).toBe('over-speed');
   });
 });
