@@ -123,3 +123,9 @@ The object `createScenarioRunner(store, prefs, timers)` returns (`src/app/scenar
 ## Merge Danger
 
 The `pr` template's risk section (`CLAUDE.md`, Slices & Pull Requests). It is classified bottom-up: each changed file group gets its own rating (🟢 low, 🟡 medium, 🔴 high), and the overall rating is the maximum, never a gut feel. A change that no CI Gate exercises, such as a `deploy.yml` step, rates at least 🟡. Taught in Slice 07.
+
+## Research Report
+
+A document in `docs/research/` that answers one engineering question before code depends on it, in a fixed 15-section structure with tagged claims ([LAW], [DERIVED], [EMPIRICAL], [APPROX], [UNVERIFIED], [RECOMMENDATION]), a reproducible experiment and an independent review whose disagreements are kept verbatim. A report states findings and recommends; the implementation spec that follows cites it by commit SHA.
+
+*Code:* `docs/research/README.md`, `docs/research/TEMPLATE.md`.
