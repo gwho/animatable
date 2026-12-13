@@ -162,7 +162,7 @@ Worked example, the same input the test suite uses (`physics.test.ts` L182–186
 
 ### Integration
 
-[`integrateLongitudinal`, L96–117](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/vehicleDynamics.ts#L96-L117) is a semi-implicit Euler step with one addition, [L110–112](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/vehicleDynamics.ts#L110-L112):
+[`integrateLongitudinal`, L96–117](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/vehicleDynamics.ts#L96-L117) is one fixed time step: velocity takes an explicit (forward) Euler update using the acceleration from the start of the step, and distance takes the trapezoid of the old and new velocities. The scheme is first order overall: halving `dt` roughly halves the error. It has one addition, [L110–112](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/vehicleDynamics.ts#L110-L112):
 
 - If the car was moving and this step would flip the sign of `v`, set `v = 0` (L111).
 - If the new `v` is inside the dead band, set it to exactly 0 (L112).
