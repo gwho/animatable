@@ -79,7 +79,7 @@ Keep all of them green before pushing.
 
 ## Slices & Pull Requests
 - **One vertical slice, one branch, one PR.** Every slice ships on its own branch named `slice/0N-slug` (e.g. `slice/01-torque-tutorial`), cut from `master`, pushed to `origin`, and opened with `gh pr create` (where `gh` porcelain is unavailable, `gh api repos/gwho/animatable/pulls` with the same title/body). Never stack two slices on one branch.
-- **Phase 2 (Slice 08 on):** work types, branch prefixes (`docs/ fix/ test/ feat/ research/ slice/`) and labels are in `docs/adr/0006-phase-2-work-types.md`; course rules, Definition of Done and the merge procedure are in `docs/specs/phase-2-course-contract.md`; research reports in `docs/research/`; wave retros in `docs/retros/`.
+- **Phase 2 (Slice 08 on):** slices use `slice/NN-slug`; work types, branch prefixes (`docs/ fix/ test/ feat/ research/ slice/`) and labels are in `docs/adr/0006-phase-2-work-types.md`; course rules, Definition of Done and the merge procedure are in `docs/specs/phase-2-course-contract.md`; research reports in `docs/research/`; wave retros in `docs/retros/`.
 - **Commits** use Conventional Commits (`feat(physics): …`, `chore(ci): …`, `docs(adr): …`).
 - **PR descriptions always use the `pr` skill.** If the skill is not installed, follow its template by hand:
   1. `## Summary` — what changed and why, in two or three sentences; link the slice issue (`Closes #N`).

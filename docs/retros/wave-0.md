@@ -22,7 +22,7 @@ All merges were merge commits made against the reviewed head SHA. The two confli
 ### What worked
 
 - **A bit-identical default for every change** (Q1). D1, D2 and D3 were proved comment-only: their ASTs, parsed with rolldown, are identical to the old code, and a deliberate change was caught as a negative control. B4 changes behaviour only above 18,000 rpm. The three T0 characterisation baselines pass unchanged with B4 applied.
-- **Characterisation tests separate from correctness tests** (T0). Mutation probe on the physics: 8 of 40 mutants killed before T0, 29 of 40 after (`t0-mutation-probe.txt`).
+- **Characterisation tests separate from correctness tests** (T0). Mutation probe on the physics: 8 of 40 mutants killed before T0, 29 of 40 after (probe log `t0-mutation-probe.txt` in the owner's planning files, not in the repository).
 - **Hand oracles over re-derived ones.** Review found that B4's first torque test was tautological: it compared the code with itself. The test that replaced it is a hand-written envelope that was shown to fail on the code before the fix.
 - **Cross-engine probes before merging.** The Firefox `local()` font-name bug was found only because the font was checked in three engines (case study in the project files). Chromium alone would have passed.
 - **Claim tags and independent review in research.** The R2 review found a blocking error about what causes the EV's mass difference. It was fixed before merge, and the competing hypotheses are kept in the report.
@@ -30,7 +30,7 @@ All merges were merge commits made against the reviewed head SHA. The two confli
 ### What was more complicated than it needed to be
 
 - `phase2.js` (11.5 KB) needed a hardening commit. Review found an infinite loop in `niceTicks` on extreme ranges and series told apart by colour only. Its API is still small. Do not grow it ahead of a slice (R17.5).
-- The contract plus templates (330 lines of spec, 8 templates) is heavy for one learner-author. It is not trimmed now. After Slice 08, check which Definition of Done items were never useful (F-14).
+- The contract plus templates (340 lines of spec, 8 templates) is heavy for one learner-author. It is not trimmed now. After Slice 08, check which Definition of Done items were never useful (F-14).
 
 ### Physics assumptions corrected
 
@@ -115,21 +115,24 @@ No P0 findings.
 | F-4 | P1 | R2's per-metric tolerances not yet accepted | R2 §12 | Slice 17's acceptance criteria | Owner decision before Slice 17 planning | Decision |
 | F-5 | P2 | axe is not in CI | #49 found by hand; DoD requires a 320 px axe run | Accessibility regressions slip through | Fix #49, then a CI axe step for `course/` at 320 and 1280 px | M |
 | F-6 | P2 | Research experiments are not run in CI | 3 scripts in `docs/research/experiments/`, not in `test:scripts` | A physics change could silently invalidate a report | Run them in `test:scripts`; until then contract R16.5 requires re-running them | S |
-| F-7 | P2 | 11 of 40 mutants survive | `t0-mutation-probe.txt` | Gaps in clutch, motor and rotor-angle tests | B1, Motor v2 and Slice 08 each add oracles that kill their mutants; re-run the probe at each retro | M per wave |
+| F-7 | P2 | 11 of 40 mutants survive | Probe log (planning files) | Gaps in clutch, motor and rotor-angle tests | B1, Motor v2 and Slice 08 each add oracles that kill their mutants; re-run the probe at each retro | M per wave |
 | F-8 | P2 | CodeRabbit is rate-limited and skips stacked bases | 1 of 12 reviewed | Can be mistaken for independent review | Contract R18.8: advisory only | S |
 | F-9 | P2 | Notification volume | About 85 PR events in Wave 0 | Tokens spent on no-ops | Subscribe to a PR when it is marked ready, not when opened | S |
 | F-10 | P2 | Helper scripts lost with each container | `/tmp` scripts recreated | Repeated work | Keep reusable checkers in the project files; move one into `scripts/` only when a slice's DoD needs it in CI (F-5) | S |
 | F-11 | P2 | Screen-reader and Safari checks not done | Manual package M1–M5 open | MathML accessibility unproven | One manual session on Slice 08's lesson | S (owner) |
 | F-12 | P2 | Slice time budget not calibrated | No timing evidence | Slices may run over 80 min | Optional timed walkthrough of Slice 08 | S (owner) |
 | F-13 | P3 | Course-infrastructure PRs used three prefixes | INF1 `docs/`, INF3 `test/`, INF2 `feat/` | Small inconsistency | ADR 0006 states the rule and its evidence (this PR) | S |
-| F-14 | P3 | Process overhead | 330-line contract, 8 templates | Authoring cost per slice | Review after Slice 08's retro; trim unused DoD items | S |
+| F-14 | P3 | Process overhead | 340-line contract, 8 templates | Authoring cost per slice | Review after Slice 08's retro; trim unused DoD items | S |
 | F-15 | P3 | Git hazards in worktrees | D1 lost edit, B4 stash | Lost or wrong code | Agent rule (no `checkout`/`stash` on dirty files) | S |
 
 ## E. Applied to D4 (#54)
 
-- **R18.7** (new): the integration procedure, covering merge commits, the head-SHA precondition, merging `master` in rather than rebasing, glossary order, retargeting stacked PRs, and per-wave batch approval. (F-3)
+- **R18.7** (new): the integration procedure, covering merge commits, the head-SHA precondition, one PR at a time in the planned order, merging `master` in rather than rebasing, glossary order, retargeting stacked PRs, a full check run after each batch, and per-wave batch approval: the procedure the owner set for Wave 0. (F-3)
 - **R18.8** (new): CodeRabbit is advisory and never counts as the independent review. (F-8)
-- **R16.5**: a slice that relies on a research experiment re-runs it at the cited SHA and records the output in Tier 2. (F-6)
+- **R16.5**: a slice that relies on a research experiment re-runs it on the slice's base commit and records the output in Tier 2. (F-6)
 - **R17.3–R17.5**: cite the merged infrastructure SHAs, not PR numbers.
-- **ADR 0006**: required evidence for course infrastructure. (F-13)
-- **Declined for the contract:** F-1, F-2 and F-4 are owner decisions on the physics roadmap, not course rules. F-5, F-7 and F-9–F-12 are follow-up work or one-off owner checks. F-14 waits for evidence from Slice 08.
+- **ADR 0006**: required evidence and the prefix rule for course infrastructure. (F-13)
+- **Course maps**: the intro sentence names both phases instead of "Seven slices", recorded as an allowed Phase 1 touch in §19. The owner may reject this edit at review.
+- **Declined for the contract:** F-1, F-2 and F-4 are owner decisions on the physics roadmap, not course rules. F-5, F-7 and F-9–F-12 are follow-up work or one-off owner checks. F-14 waits for evidence from Slice 08. F-15 is an agent workflow rule, kept in the project's agent notes, not a course rule.
+
+R18.6 names "the next wave's first PR" as the place a retro is applied. For Wave 0 that PR is D4 itself, the last PR of the wave, because D4 was planned to absorb this retro (Q11).
