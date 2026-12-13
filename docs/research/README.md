@@ -14,10 +14,10 @@ Each report owns exactly one block below and edits only its own block, so parall
 
 ### R1: Self-consistent PMSM parameter set for the 800 V class
 
-- **Status:** In progress
+- **Status:** Draft
 - **Issue:** [#31](https://github.com/gwho/animatable/issues/31)
 - **Report:** `R1-pmsm-parameter-set.md`
-- **Investigated SHA:** pending
+- **Investigated SHA:** `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`
 - **Merged SHA:** pending
 - **Feeds:** Motor v2 spec (P8), D2 follow-up wording, Slices 22–23
 
