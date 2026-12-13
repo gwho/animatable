@@ -32,3 +32,14 @@ The naive approach integrates with the raw frame delta (`state += rate * dt`) an
 - Tests can call `step()` N times and assert exact outcomes, with no timers.
 - Renderers must never copy live values into `useState`. This is a review rule in `CLAUDE.md`.
 - Adding a new discrete field means updating the snapshot builder and its equality check, or React will not see the change.
+
+## Amendment (2026-12-13): scope of the determinism claim
+
+The decision above is unchanged. This note narrows what "deterministic" promises.
+
+- **Within one JavaScript engine,** equal inputs and equal step sequences give bit-identical results. The store test `is deterministic for identical inputs` checks this.
+- **Across engines,** results can differ in the last bits on a graded road. `Math.sin`, `Math.cos` and `Math.atan` (used for the road grade in `vehicleDynamics.ts`) are *implementation-approximated* in ECMA-262 (§21.3.2, "Function Properties of the Math Object"), so V8, SpiderMonkey and JavaScriptCore may return different nearest-double results. `Math.atan2` and `Math.hypot` are too, but they feed only Module 3 telemetry (`pmsm.ts`), not the dynamics.
+- **Size of the effect,** measured at `960fbb1` by forcing every one of those five functions one unit in the last place up or down and running 900 fixed steps (15 s) at full throttle: at 0 % and 5 % grade, no change in either car's distance; at 10 % grade, at most 5.7 × 10⁻¹⁴ m. This bounds a one-ulp disagreement; it is not a measurement of a specific pair of engines.
+- **Flat-road runs** call these functions only with argument 0, where every engine we know of returns the exact values 0 and 1, and otherwise use only `+ − × ÷`, `Math.abs/min/max/sign/round`, which IEEE 754 and ECMA-262 define exactly. Flat-road results are therefore expected to match across engines, but this has not been tested in a second engine.
+
+Consequence for tests: exact-equality baselines are valid in CI (one engine, Node). A test that compares graded runs across engines must use a tolerance, not `toBe`.
