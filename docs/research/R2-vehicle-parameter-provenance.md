@@ -78,15 +78,74 @@ Pinned at `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`. The source tree at the inv
 
 ## 4. Physical principles and governing equations
 
-*Pending: added in a later commit of this pull request.*
+**Newton's second law, longitudinal** [LAW]. For a rigid vehicle on a slope $\theta$:
+
+$$m\,\frac{dv}{dt} = F_t - F_{aero} - F_{roll} - mg\sin\theta$$
+
+**Aerodynamic drag** [APPROX, quadratic drag law; valid at the Reynolds numbers of road vehicles, and assumes still air]:
+
+$$F_{aero} = \tfrac12\rho\,C_d A\,v\lvert v\rvert = k\,v\lvert v\rvert,\qquad k = \tfrac12\rho C_d A$$
+
+**Rolling resistance** [APPROX, constant-coefficient model; the real coefficient rises with speed and depends on tyre temperature and pressure]:
+
+$$F_{roll} = C_{rr}\,mg\cos\theta\,\operatorname{sign}(v)$$
+
+**Tractive force through a gear reduction** [DERIVED from conservation of power with a loss factor $\eta$]:
+
+$$F_t = \frac{\tau_{shaft}\,G\,\eta}{r}$$
+
+**EV torque envelope** [APPROX, an idealised PMSM envelope; R1 owns the electromagnetic detail]: $\tau = \tau_{max}$ for $n \le n_{base}$, and $\tau = P_{base}/\omega$ for $n_{base} < n \le n_{max}$, with $P_{base} = \tau_{max}\,\omega_{base}$.
+
+**Road-load (coast-down) polynomial** [EMPIRICAL form]. US certification reduces a coast-down to three "target coefficients" per vehicle: $F_{RL}(v) = A + Bv + Cv^2$, with $A$ in lbf, $B$ in lbf/mph and $C$ in lbf/mph² (the column headers of the EPA test car list, section 9). WLTP uses the same three-term form, written $f_0, f_1, f_2$ (UN GTR No. 15, Annex 4; search record only). In SI units:
+
+$$f_0 = 4.4482216\,A\ \text{N},\qquad f_1 = 9.9503884\,B\ \tfrac{\text{N}}{\text{m/s}},\qquad f_2 = 22.258385\,C\ \tfrac{\text{N}}{(\text{m/s})^2}$$
+
+[DERIVED from the exact definitions 1 lbf = 4.4482216152605 N and 1 mph = 0.44704 m/s.] The workbench's road load is this polynomial with $f_0 = C_{rr}mg$, $f_1 = 0$ and $f_2 = k$.
+
+**Coast-down closed forms** for $m\,dv/dt = -(f_0 + k v^2)$, from $v_0$ to rest [DERIVED by separating variables]:
+
+$$x_{stop} = \frac{m}{2k}\ln\!\left(1 + \frac{k v_0^2}{f_0}\right),\qquad t_{stop} = \frac{m}{\sqrt{k f_0}}\arctan\!\left(v_0\sqrt{\frac{k}{f_0}}\right)$$
+
+**Launch below base speed** [DERIVED, the T0 oracle]: with constant $F$ and $A' = F - f_0$, $v(t) = \sqrt{A'/k}\,\tanh\!\left(t\sqrt{A'k}/m\right)$.
+
+**Elasticity** (used in section 11): $E_{y,p} = \dfrac{\partial y / y}{\partial p / p}$, estimated by a central difference at $p(1 \pm 0.01)$ [DERIVED, numerical]. When $E \approx 1$, a 10 % error in $p$ moves $y$ by about 10 %.
+
+**Ideal-gas air density** [LAW]: $\rho = p/(R_{air}T)$ with $R_{air} = 287.05$ J/(kg·K). This gives 1.225 kg/m³ at 101.325 kPa and 15 °C (ISA sea level), 1.292 kg/m³ at 0 °C and 1.164 kg/m³ at 30 °C. At the SAE J2263 reference condition of 20 °C and 98.21 kPa (from the J2263 abstract, a search record) it gives 1.167 kg/m³ [DERIVED].
 
 ## 5. Variable definitions, SI units and sign conventions
 
-*Pending: added in a later commit of this pull request.*
+| Symbol | Meaning | Unit | Sign convention |
+| --- | --- | --- | --- |
+| $m$ | Vehicle mass, translational only (no rotating-inertia allowance) | kg | > 0 |
+| $v$ | Longitudinal velocity | m/s | + forward |
+| $x$ | Distance travelled | m | + forward |
+| $\theta$ | Road slope angle, $\arctan(\text{grade}/100)$ | rad | + uphill |
+| $C_d$ | Drag coefficient | – | > 0 |
+| $A$ | Frontal area (vehicle) | m² | > 0 |
+| $k$ | $\tfrac12\rho C_dA$ | kg/m | > 0 |
+| $C_{rr}$ | Rolling-resistance coefficient | – | > 0 |
+| $\rho$ | Air density | kg/m³ | > 0 |
+| $g$ | Gravitational acceleration | m/s² | > 0, acts downward |
+| $r$ | Wheel (rolling) radius | m | > 0 |
+| $\tau$ | Shaft torque (engine crank or motor) | N·m | + drives forward in D |
+| $G$ | Overall reduction (gear × final drive for the ICE; single ratio for the EV) | – | > 0; the direction comes from the selector |
+| $\eta$ | Driveline efficiency, shaft to wheel | – | 0 < $\eta$ ≤ 1, applied in drive only |
+| $n$, $\omega$ | Shaft speed | rpm, rad/s | ≥ 0 in the envelope (uses $\lvert n\rvert$) |
+| $P_{base}$ | EV corner power $\tau_{max}\omega_{base}$ | W | > 0 |
+| $A, B, C$ (EPA) | Road-load target coefficients | lbf, lbf/mph, lbf/mph² | Force opposing motion |
+| $f_0, f_1, f_2$ | The same in SI | N, N/(m/s), N/(m/s)² | Force opposing motion |
+| ETW | EPA equivalent test weight (inertia class) | lb (converted at 0.45359237 kg/lb) | > 0 |
 
 ## 6. Assumptions and operating limits
 
-*Pending: added in a later commit of this pull request.*
+1. **Translational mass only** [APPROX]. The workbench uses $m$ without a rotating-inertia allowance. Real launches also accelerate wheels, the motor rotor or engine and the gears. This makes the model slightly quick in low gears. The size of the effect is not quantified here [UNVERIFIED].
+2. **No traction limit** [APPROX]. The wheel force is never capped by tyre grip. In the ICE's first gear it reaches $360 \cdot 3.8 \cdot 3.5 \cdot 0.88 / 0.32 = 13{,}167$ N (1st-gear peak), and the EV reaches 10,687.5 N. Both are close to or above what $mg = 16{,}187$ N times a plausible friction coefficient and drive-axle load share allows. No grip source was consulted, so the size of this effect is [UNVERIFIED].
+3. **Constant $C_{rr}$, $f_1 = 0$, still air, level road** [APPROX]. The EPA references have $f_1 \neq 0$ (−1.0 to +4.2 N/(m/s)). One reference has a negative $f_1$, which shows that the three terms are a curve fit, not separate physical effects.
+4. **Equal mass and road load for both cars** [RECOMMENDATION-level design choice already in the code]. This choice isolates the powertrain difference for teaching. It also makes it impossible to be "in class" for both powertrains at once, because the median EV reference test weight (2,098 kg) is 21 % above the median ICE reference (1,729 kg) (section 7).
+5. **Reference performance figures are not like for like** [APPROX]. Magazine 0–60 mph times often subtract a one-foot rollout, which the workbench does not. Whether each cited test did so is [UNVERIFIED]. Manufacturer 0–100 km/h claims use the manufacturer's own conditions.
+6. **The EPA coefficients are targets at ETW** [APPROX]. They describe road load at a standard reference condition (the J2263 abstract gives 20 °C and 98.21 kPa; search record only). Coasting them at the ETW mass ignores rotating inertia and the driveline drag in neutral that is already folded into $f_0$ and $f_1$.
+7. **The three-term fit is defined only on the coast-down speed range** [APPROX]. The J2263 abstract gives 115 → 15 km/h (search record). Below 15 km/h, a 30 m/s → 0 coast extrapolates the fit. This is why section 12 recommends the 115 → 15 km/h window.
+8. **Validity range of the experiment.** Flat road, full throttle (launch) or zero throttle (coast), field weakening on, 60 Hz. The ICE is not re-implemented, and its numbers are quoted from production.
 
 ## 7. Worked numerical examples
 
