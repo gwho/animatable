@@ -40,10 +40,10 @@ Each report owns exactly one block below and edits only its own block, so parall
 
 ### R3: How production transmissions inhibit reverse at speed
 
-- **Status:** In progress
+- **Status:** Draft
 - **Issue:** [#33](https://github.com/gwho/animatable/issues/33)
 - **Report:** `R3-reverse-inhibit-at-speed.md`
-- **Investigated SHA:** pending
+- **Investigated SHA:** `960fbb1dae5d9875572b9dcb7d086d4c71bcc090`
 - **Merged SHA:** pending
 - **Feeds:** B2 behaviour decision and spec (#41), Slice 18
 
