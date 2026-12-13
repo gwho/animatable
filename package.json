@@ -13,7 +13,8 @@
     "test:coverage": "vitest run --coverage",
     "lint": "oxlint --deny-warnings src",
     "lint:docs": "markdownlint-cli2",
-    "lint:html": "node scripts/validate-html.mjs",
+    "lint:html": "node scripts/validate-html.mjs && node scripts/validate-mathml.mjs",
+    "test:scripts": "node --test scripts/__tests__/*.test.mjs",
     "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
