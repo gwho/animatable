@@ -156,3 +156,65 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R12.1** Each increment ends with a check covering six skills: explain the physical meaning, hand-calculate, read code, predict a parameter change, spot a wrong implementation, state where the model stops being reliable. (Q4)
 - **R12.2** Each objective maps to at least one assessment item; the slice plan lists the mapping.
 - **R12.3** Answers sit in `<details>` (Markdown) or show on answer (lesson), with the reason, not just the value.
+
+## 13. Mathematical verification
+
+- **R13.1** Every hand-calculated number in a tutorial, lesson, lab or companion is reproduced by a named script or test, and the artifact names it (`node --test …` or a Vitest test name). (Teaching policy)
+- **R13.2** Every claim is labelled as one of: **exact identity**, **numerical approximation**, **empirical relation**, **engineering assumption**.
+- **R13.3** Every new equation shows its dimensional check (units of both sides).
+- **R13.4** Where a numerical method is taught, its error order is stated and measured (for example a log–log slope with its tolerance).
+- **R13.5** Independent review of course numbers: a second Claude pass, given only the artifact and the repository (not the author's notes or working), recomputes every number. Disagreements are recorded in the PR, never erased; Jesse decides them.
+
+## 14. Physical validation
+
+- **R14.1** Every comparison with reality states its reference (analytic case, published measurement or class range), the reference's provenance, and the agreement criterion, for example "within 10 % of the class range". (Q3)
+- **R14.2** Unavailable evidence is stated as unavailable. No number, source or measurement is invented. (Q9)
+- **R14.3** Parameter sources come from a merged `docs/research/` report where one exists, cited at its merge SHA.
+
+## 15. Tolerances and uncertainty
+
+- **R15.1** Every tolerance has a written justification: truncation-error order, floating-point round-off, or source uncertainty. (Q8)
+- **R15.2** Comparisons report both absolute and relative difference.
+- **R15.3** Characterisation (golden) baselines are kept apart from correctness tests, and are never presented as proof of correctness. A baseline never blocks a justified fix.
+- **R15.4** Displayed precision does not exceed the model's accuracy. The display format follows the decision of PR-B6 once it merges.
+
+## 16. References
+
+- **R16.1** Code is cited as a GitHub permalink at a commit on `master`, and the tutorial carries the pinned-commit banner (Phase 1 §4.1). A slice may pin a different SHA from its neighbours if it states why.
+- **R16.2** The author and the reviewer each re-read every cited range at the pinned SHA. Line drift is a review finding.
+- **R16.3** A formula hand-ported into a lesson names its source as `file:lines@sha`, and the lab asks the learner to compare it with the real function.
+- **R16.4** A production feature the slice depends on is cited by its merge SHA.
+- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA.
+- **R16.6** Literature gives author, title, edition and section, and is tagged **verified** (the author read that section) or **to verify**. No invented citations. (Q9)
+
+## 17. Browser, offline and maths rendering
+
+- **R17.1** Phase 1 lesson rules are unchanged: works over `file://` and under `/animatable/course/`; relative URLs only; no CDN and no `fetch()`; classic `<script defer>`, never `type="module"`; upper-case `<!DOCTYPE html>`; `<title>` of 70 characters or fewer; html-validate and axe clean; sliders with `<label>` and `aria-valuetext`; feedback in `aria-live="polite"`; visible focus rings; text contrast ≥ 4.5:1. (Phase 1 §4.2)
+- **R17.2** Equations (Q14–Q16):
+  - HTML lessons use native MathML Core. No MathJax, KaTeX or CDN.
+  - Markdown tutorials, labs and companions use GitHub LaTeX (`$…$`, `$$…$$`), with the same symbols and subscripts as the lesson.
+  - Code comments and simple inline expressions use Unicode (`v1 = v0 + (F/m)·Δt`).
+  - SVG and Canvas are for diagrams, plots and interactive visualisations only, never for equations.
+- **R17.3** MathML authoring, in short (the full convention and the snippet set are in the markup reference `course/math/mathml-reference.html`, which lands with INF1, PR #48):
+  - Block: `<div class="eq"><math display="block">…</math></div>`; inline: `<math>` in text.
+  - `<mi>` variables, `<mn>` numbers, `<mo>` operators, `<mtext>` word subscripts; upright d and Δ with `mathvariant="normal"`; functions as `<mi>sin</mi><mo>⁡</mo>` (U+2061).
+  - Every fenced argument and every multi-token numerator, denominator, subscript or limit is wrapped in `<mrow>`.
+  - Bold vectors use Unicode mathematical bold (𝐱, 𝐀); aligned rows use the shared CSS class, not `columnalign`.
+  - Live substitution changes only the text of `<mn class="live">`; numbers are computed at full precision and rounded only for display; one `aria-live="polite"` line announces the result, not the equation.
+  - No `aria-label` on `<math>`. A verbatim reading, if any, goes in a closed `<details>`.
+  - Negative live values show a true minus sign in brackets: `(−3000)`.
+  - `tabindex="0"` with `role="group"` and an `aria-label` only on equations that scroll at 320 px; checked by the 320 px axe run.
+- **R17.4** Fonts and CSS come from INF1 (PR #48): installed math fonts first, then the bundled STIX Two Math fallback in `course/assets/fonts/`. Lessons do not add their own font or equation CSS. MathML structure is checked in CI by `scripts/validate-mathml.mjs` (INF3, PR #50).
+- **R17.5** Shared lesson helpers (Q17):
+  - `course/assets/quiz.js` stays frozen.
+  - Phase 2 helpers go in `course/assets/phase2.js` (INF2, #35): a classic deferred script, no `fetch()` or CDN, numerics kept separate from the DOM, with a small API documented in its header.
+  - It grows only for a concrete need of a slice being built, in a PR of its own or in that slice's PR with the need stated. Everything else stays inline in the lesson.
+
+## 18. Process
+
+- **R18.1** One slice per PR, on `slice/NN-slug`; one verifiable outcome per commit; a draft PR after the first verified increment. Production changes never ride in a slice PR (ADR 0006).
+- **R18.2** `/code-review` runs before each commit, and on the whole PR before it is marked ready.
+- **R18.3** The PR body follows the CLAUDE.md template (Summary, Merge Danger rated bottom-up, Blast Radius, tiered Evidence) and states what was *not* verified.
+- **R18.4** `GLOSSARY.md` entries are appended in merge order; only the PR that owns an entry edits it.
+- **R18.5** The PR author cannot be requested as reviewer; the merge gate is Jesse's explicit approval.
+- **R18.6** Each wave ends with a retro in `docs/retros/wave-N.md` (what happened, what worked, what didn't, what changes). The next wave's first PR links it, and applies or explicitly declines each finding that touches this contract.
