@@ -58,6 +58,11 @@ jobs:
       - name: Validate static HTML (tutorials, lessons)
         run: npm run lint:html
 
+      # node --test for the zero-dependency scripts that gate course content
+      # (validate-mathml) and for shared course assets.
+      - name: Script tests (node --test)
+        run: npm run test:scripts
+
   physics-unit-tests:
     name: Physics unit tests
     runs-on: ubuntu-latest
