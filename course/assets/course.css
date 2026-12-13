@@ -325,3 +325,81 @@ output {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------------------
+   Phase 2 equations (native MathML). Scoped to <math> and .eq containers, so
+   Phase 1 lessons, which use neither, are unaffected and never load the font.
+   Installed math fonts win; the bundled STIX Two Math is the last resort.
+   local() names must be the full or PostScript name: the family name alone
+   does not match, and without them Firefox downloads the file even when STIX
+   is installed. See assets/fonts/README.md.
+   ------------------------------------------------------------------------ */
+@font-face {
+  font-family: "Course Math Fallback";
+  src: local("STIX Two Math Regular"), local("STIXTwoMath-Regular"), url("fonts/STIXTwoMath-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+math {
+  font-family: "STIX Two Math", "Latin Modern Math", "Cambria Math", "Course Math Fallback", math;
+  color: var(--text);
+}
+
+/* Display equations only: enlarging inline math would break line height in prose. */
+math[display="block"] {
+  font-size: 1.15em;
+  margin: 0.75rem 0;
+  padding: 0.25rem 0;
+}
+
+/* Equation card. Overflow lives here, not on <math>, which would clip ascenders. */
+.eq {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+}
+
+/* A live-substituted value inside an equation. */
+.eq .live {
+  color: var(--ev);
+}
+
+.eq-gloss {
+  color: var(--muted);
+}
+
+/* Variable tables: symbol, meaning, SI unit. */
+.var-table {
+  border-collapse: collapse;
+}
+
+.var-table th,
+.var-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.25rem 0.75rem;
+  text-align: left;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* Aligned multi-line equations: MathML Core ignores columnalign and
+   columnspacing, so CSS aligns odd cells right and even cells left. */
+mtable.align mtd {
+  padding-inline: 0;
+}
+
+mtable.align mtd:nth-child(odd) {
+  text-align: right;
+}
+
+mtable.align mtd:nth-child(even) {
+  text-align: left;
+  padding-inline-start: 0.2em;
+}
