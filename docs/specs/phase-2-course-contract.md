@@ -1,6 +1,6 @@
 # Spec: Phase 2 Course Contract (Slice 08 onwards)
 
-Status: **Draft (D4, issue #37).** Final only after the Wave 0 retro is applied. Slice 08 and later cite this file at D4's merge SHA as their contract revision.
+Status: **Final draft (D4, issue #37).** The [Wave 0 retro](../retros/wave-0.md) is applied (section E there). It becomes the contract at D4's merge SHA, which Slice 08 and later cite as their contract revision.
 
 This spec adds rules for Phase 2. It does not rewrite Phase 1. [`bottom-up-course.md`](bottom-up-course.md) still governs Slices 01–07 and every shared convention it names; §19 lists what is shared and what is new. Work types and PR boundaries are recorded in ADR [0006](../adr/0006-phase-2-work-types.md).
 
@@ -184,7 +184,7 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R16.2** The author and the reviewer each re-read every cited range at the pinned SHA. Line drift is a review finding.
 - **R16.3** A formula hand-ported into a lesson names its source as `file:lines@sha`, and the lab asks the learner to compare it with the real function.
 - **R16.4** A production feature the slice depends on is cited by its merge SHA.
-- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA.
+- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA. A slice that relies on a number from a research experiment (`docs/research/experiments/`) re-runs that script on the slice's base commit and records the command, exit code and summary line in Tier 2, because CI does not run the experiments yet. (Wave 0 retro F-6)
 - **R16.6** Literature gives author, title, edition and section, and is tagged **verified** (the author read that section) or **to verify**. No invented citations. (Q9)
 
 ## 17. Browser, offline and maths rendering
@@ -195,7 +195,7 @@ A slice that needs more support than its row states the reason in its slice plan
   - Markdown tutorials, labs and companions use GitHub LaTeX (`$…$`, `$$…$$`), with the same symbols and subscripts as the lesson.
   - Code comments and simple inline expressions use Unicode (`v1 = v0 + (F/m)·Δt`).
   - SVG and Canvas are for diagrams, plots and interactive visualisations only, never for equations.
-- **R17.3** MathML authoring, in short (the full convention and the snippet set are in the markup reference `course/math/mathml-reference.html`, which lands with INF1, PR #48):
+- **R17.3** MathML authoring, in short (the full convention and the snippet set are in the markup reference `course/math/mathml-reference.html`, from INF1, PR #48, merged at `d883e45`):
   - Block: `<div class="eq"><math display="block">…</math></div>`; inline: `<math>` in text.
   - `<mi>` variables, `<mn>` numbers, `<mo>` operators, `<mtext>` word subscripts; upright d and Δ with `mathvariant="normal"`; functions as `<mi>sin</mi><mo>⁡</mo>` (U+2061).
   - Every fenced argument and every multi-token numerator, denominator, subscript or limit is wrapped in `<mrow>`.
@@ -204,10 +204,10 @@ A slice that needs more support than its row states the reason in its slice plan
   - No `aria-label` on `<math>`. A verbatim reading, if any, goes in a closed `<details>`.
   - Negative live values show a true minus sign in brackets: `(−3000)`.
   - `tabindex="0"` with `role="group"` and an `aria-label` only on equations that scroll at 320 px; checked by the 320 px axe run.
-- **R17.4** Fonts and CSS come from INF1 (PR #48): installed math fonts first, then the bundled STIX Two Math fallback in `course/assets/fonts/`. Lessons do not add their own font or equation CSS. MathML structure is checked in CI by `scripts/validate-mathml.mjs` (INF3, PR #50).
+- **R17.4** Fonts and CSS come from INF1 (PR #48, `d883e45`): installed math fonts first, then the bundled STIX Two Math fallback in `course/assets/fonts/`. Lessons do not add their own font or equation CSS. MathML structure is checked in CI by `scripts/validate-mathml.mjs` (INF3, PR #50, `6eaa78e`).
 - **R17.5** Shared lesson helpers (Q17):
   - `course/assets/quiz.js` stays frozen.
-  - Phase 2 helpers go in `course/assets/phase2.js` (INF2, #35): a classic deferred script, no `fetch()` or CDN, numerics kept separate from the DOM, with a small API documented in its header.
+  - Phase 2 helpers go in `course/assets/phase2.js` (INF2, PR #55, `fea176f`): a classic deferred script, no `fetch()` or CDN, numerics kept separate from the DOM, with a small API documented in its header.
   - It grows only for a concrete need of a slice being built, in a PR of its own or in that slice's PR with the need stated. Everything else stays inline in the lesson.
 
 ## 18. Process
@@ -218,6 +218,13 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R18.4** `GLOSSARY.md` entries are appended in merge order; only the PR that owns an entry edits it.
 - **R18.5** The PR author cannot be requested as reviewer; the merge gate is Jesse's explicit approval.
 - **R18.6** Each wave ends with a retro in `docs/retros/wave-N.md` (what happened, what worked, what didn't, what changes). The next wave's first PR links it, and applies or explicitly declines each finding that touches this contract.
+- **R18.7** Integration (Wave 0 retro F-3):
+  - Merge with a merge commit, against the reviewed head SHA (the `sha` precondition), one PR at a time, in the planned order. The owner may approve a whole wave at once.
+  - Resolve a conflict by merging `master` into the branch. Never rebase or force-push a branch that has a PR.
+  - In a `GLOSSARY.md` conflict, keep the entries already on `master` first and the branch's entries after them (R18.4).
+  - A stacked PR is retargeted to `master` as soon as its base PR merges, and before it is merged itself.
+  - After a batch merges, the combined `master` passes `npm run verify`, `lint`, `lint:docs` and `lint:html` before the next batch starts.
+- **R18.8** Automated review bots such as CodeRabbit are advisory. They are rate-limited and skip PRs whose base is not `master`, so they never count as the independent review in §20. (Wave 0 retro F-8)
 
 ## 19. Phase 1 compatibility
 
@@ -266,6 +273,7 @@ Every Phase 2 PR copies the groups that apply to its work type (ADR 0006) into i
 
 - [ ] Scripts are committed, or the lab gives exact commands, with inputs, `dt`, seed and expected output
 - [ ] Tolerances are justified, with absolute and relative differences reported (R15)
+- [ ] Research experiments the slice relies on are re-run on its base commit, with the output in Tier 2 (R16.5)
 
 ### Automated verification
 
@@ -324,7 +332,8 @@ In [`phase-2-templates/`](phase-2-templates/). They live outside `course/`, so t
 | Time budget evidence: per-increment author estimate in Tier 3; optional timed walkthrough; over 80 min forces a split | Owner, D4 open item 5 |
 | Retros in `docs/retros/wave-N.md`, linked from the next wave's first PR | Owner, D4 open item 6 |
 | Independent number review by a second Claude pass without the author's working; Jesse decides disagreements | Owner, D4 open item 7 |
+| Wave 0 retro applied: R16.5 experiment re-run, R18.7 integration procedure, R18.8 bots are advisory; infrastructure cited at merged SHAs | [Wave 0 retro](../retros/wave-0.md), section E |
 
 ## Open questions
 
-- Wave 0 retro findings: applied to this contract before it is finalised (§18, R18.6).
+- None for this contract. Owner decisions that affect later slices, not course rules, are listed in the [Wave 0 retro](../retros/wave-0.md): B2 behaviour (F-1), Motor v2 (F-2) and per-metric validation tolerances (F-4).
