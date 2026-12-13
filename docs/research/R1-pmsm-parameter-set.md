@@ -215,11 +215,90 @@ with `τ_lim = 400 N·m`, `P_lim = P_base = 188.5 kW` (a battery/inverter power 
 
 ## 7. Worked numerical examples
 
-Pending (third commit).
+All hand calculations use `Rs = 0` unless stated; the experiment repeats each one and also solves the `Rs = 10 mΩ` case numerically. Numbers are rounded for display only.
+
+### 7.1 Re-deriving audit finding F10
+
+1. v1 implies `400 N·m` at `i_q = 600 A` with `p = 4`. From `τ = 1.5·p·λm·i_q`: `λm = 400 / (1.5 · 4 · 600) = 0.1111 Wb`. **[DERIVED]**
+2. At `4,500 rpm`: `ω_m = 2π · 4,500 / 60 = 471.24 rad/s`, `ω_e = 4 · 471.24 = 1,884.96 rad/s`.
+3. Open-circuit Back-EMF `E_0 = ω_e·λm = 1,884.96 · 0.1111 = 209.4 V` phase peak, `√3 · 209.4 = 362.8 V` line-line peak. Not `800 V`. **[DERIVED]**
+4. For `E_0` to be `800 V` line-line peak (`461.9 V` phase peak) at `4,500 rpm`: `λm = 461.9 / 1,884.96 = 0.2450 Wb`, and then `400 N·m` needs `i_q = 400 / (6 · 0.2450) = 272.1 A`. **[DERIVED]**
+
+F10's numbers reproduce exactly (experiment section A). Section 11 adds what F10 did not say: the `0.2450 Wb` machine only meets the corner if its inductance is almost zero (`0.015 mH`), and it then cannot field-weaken past about `4,578 rpm`. "Back-EMF equals the bus at base speed" is therefore not a usable design target; the target is "terminal voltage reaches `V_max` at the corner".
+
+### 7.2 Designing the recommended set S1 (design rule 4.7)
+
+1. `V_max = 800 / √3 = 461.88 V` phase peak.
+2. `λm = V_max / (√2 · ω_e,b) = 461.88 / (1.41421 · 1,884.96) = 0.17327 Wb`, rounded to `0.1733 Wb`.
+3. `I_max = 400 / (1.5 · 4 · 0.1733) = 384.69 A`, rounded up to `385 A`.
+4. `L = λm / I_max = 0.1733 / 385 = 0.4501 mH`, rounded to `0.450 mH`. Then `I_ch = 0.1733 / 0.000450 = 385.1 A ≈ I_max`.
+5. Current-limited torque `1.5 · 4 · 0.1733 · 385 = 400.3 N·m`; the `400 N·m` torque limit binds by `0.08 %`.
+
+### 7.3 Corner speed
+
+1. `i_q` for `400 N·m`: `400 / (6 · 0.1733) = 384.69 A`; `L·i_q = 0.000450 · 384.69 = 0.17311 Wb`.
+2. `‖ψ‖ = √(0.1733² + 0.17311²) = √(0.030033 + 0.029968) = 0.24495 Wb`.
+3. `ω_e = 461.88 / 0.24495 = 1,885.6 rad/s` → `ω_m = 471.40 rad/s` → **`4,501.6 rpm`** **[DERIVED]**.
+4. With `Rs = 10 mΩ` (experiment, section D): `4,475.0 rpm` with `i_d = 0`; `4,565.3 rpm` with field weakening (a small negative `i_d` lowers `ψ_d` and the `0.3 N·m` current margin lets `400 N·m` hold a little longer). Both are within 1.5 % of `4,500 rpm`.
+5. Open-circuit Back-EMF at the corner: `E_0 = 1,884.96 · 0.1733 = 326.7 V` phase peak, `565.8 V` line-line peak. The remaining voltage up to `V_max` is the inductive drop `ω_e·L·i_q`, which is 90° away from `E_0`: `√(326.7² + 326.3²) ≈ 461.8 V`.
+
+### 7.4 Torque at 9,000 rpm
+
+1. `ω_e = 4 · 2π · 9,000 / 60 = 3,769.91 rad/s`; `V_max/ω_e = 0.122518 Wb`; squared `0.0150105`.
+2. **Capability** (both limits active, 4.6): `i_d = (0.0150105 − 0.0300329 − 0.0300156) / (2 · 0.1733 · 0.000450) = −0.0450380 / 0.00015597 = −288.8 A`; `i_q = √(385² − 288.76²) = 254.6 A`; `τ_cap = 6 · 0.1733 · 254.6 = 264.8 N·m` (`249.5 kW`). With `Rs = 10 mΩ`: `263.0 N·m`.
+3. **Commanded** (power limit binds): `τ = 188,496 W / 942.48 rad/s = 200.0 N·m`. `i_q = 200 / 1.0398 = 192.34 A`; `(L·i_q)² = 0.0074918`; `√(0.0150105 − 0.0074918) = 0.086711`; `i_d = (0.086711 − 0.1733)/0.000450 = −192.4 A`; `‖i‖ = 272.1 A` (`273.7 A` with `Rs = 10 mΩ`).
+4. v1 shows `I_q = 600 A`, `I_d = −225 A`, `‖I_s‖ = 640.8 A` for the same `200 N·m`.
+
+### 7.5 Field weakening off (`i_d = 0`): the fade instead of the cliff
+
+1. Torque reaches zero where `ω_e·λm = V_max`: `ω_e = 461.88 / 0.1733 = 2,665.2 rad/s` → `ω_m = 666.30 rad/s` → **`6,362.7 rpm`** **[DERIVED]**, independent of `Rs`.
+2. At `5,500 rpm`: `ω_e = 2,303.83 rad/s`; `V_max/ω_e = 0.200483`; `√(0.040194 − 0.030033) = 0.100800`; `i_q = 0.100800 / 0.000450 = 224.0 A`; `τ = 6 · 0.1733 · 224.0 = 232.9 N·m`.
+3. With `Rs = 10 mΩ` the fade starts at `4,475 rpm` and passes `137.8 N·m` at `6,000 rpm` (envelope table below).
+4. v1 instead returns `0 N·m` for every speed above `4,500 rpm`. The physical behaviour is a steep but continuous fade over about `1,900 rpm` (≈ 41 % above the corner). The cliff is an idealisation that holds only for a machine with `L = 0`.
+
+### 7.6 At 18,000 rpm
+
+1. `ω_e = 7,539.82 rad/s` (electrical frequency `1,200 Hz`).
+2. `E_0 = 7,539.82 · 0.1733 = 1,306.7 V` phase peak, `2,263.2 V` line-line peak: if the inverter stopped switching here, the magnets would drive current back into the `800 V` bus through the freewheel diodes **[DERIVED]** (an uncontrolled-generator condition, a safety topic, not modelled). v1's corresponding ghost value is `3,200 V`.
+3. Commanded `100 N·m`: `i_q = 96.2 A`, `i_d = −288.8 A`, `‖i‖ = 304.4 A` (`Rs = 0`); `ψ_d/λm = 24.7 %`. Capability: `138.2 N·m`, so field weakening reaches `18,000 rpm` with margin.
+
+### 7.7 Power balance at one point
+
+`S1` with `Rs = 10 mΩ` at `9,000 rpm`, `i_d = −192.5 A`, `i_q = 192.4 A`: `v_d = 0.01·(−192.5) − 3,769.91 · 0.00045 · 192.4 = −328.32 V`; `v_q = 0.01 · 192.4 + 3,769.91 · 0.00045 · (−192.5) + 3,769.91 · 0.1733 = 328.68 V`; `P_in = 1.5·(v_d·i_d + v_q·i_q) = 189,660.9 W`; `P_cu = 1.5 · 0.01 · (192.5² + 192.4²) = 1,111.1 W`; `τ = 6 · 0.1733 · 192.4 = 200.06 N·m`; `τ·ω_m = 200.06 · 942.48 = 188,549.8 W = P_in − P_cu` **[DERIVED]**. (This test point is chosen to exercise the identity; at `464.6 V` it lies just outside the voltage limit, which the identity does not care about.)
+
+### 7.8 IPM variant I1 (saliency `Lq/Ld = 2`), for Slice 23
+
+Same rule (`λm = Ld·I_max`, MTPA corner at `4,500 rpm`): MTPA angle `120°` exactly (`i_d = −0.5·I`, `i_q = 0.866·I`); `λm = 0.13592 Wb`, `Ld = 0.360 mH`, `Lq = 0.720 mH`, `I_max = 377.6 A`. Capability `261.1 N·m` at `9,000 rpm` and `136.8 N·m` at `18,000 rpm`. With `i_d = 0` the IPM gives only `307.9 N·m` at `I_max`, which is why "`i_d = 0` means no field weakening" is an SPM-only statement.
 
 ## 8. Current vs expected behaviour
 
-Pending (third commit).
+Current = production code at `960fbb1` (full throttle). Expected = recommended set S1 with `Rs = 10 mΩ` and the commanded envelope (4.9), from the experiment. Relative difference is relative to the expected value.
+
+| Case | Current (SHA) | Expected | Abs. diff | Rel. diff |
+| --- | --- | --- | --- | --- |
+| Torque, FW on, 3,000 / 9,000 / 18,000 rpm | 400 / 200 / 100 N·m | 400 / 200 / 100 N·m | 0 | 0 |
+| Torque, FW off, 4,500 rpm | 400 N·m | 395.6 N·m | 4.4 N·m | 1.1 % |
+| Torque, FW off, 6,000 rpm | 0 N·m | 137.8 N·m | 137.8 N·m | 100 % |
+| FW-off zero-torque speed | 4,500 rpm (cliff) | 6,362.7 rpm (fade) | 1,862.7 rpm | 29.3 % |
+| `I_q` at 4,500 rpm | 600 A | 384.7 A | 215.3 A | 56.0 % |
+| `I_q` at 9,000 rpm | 600 A | 192.3 A | 407.7 A | 212 % |
+| `I_d` at 9,000 rpm | −225.0 A | −194.7 A | 30.3 A | 15.6 % |
+| `‖I_s‖` at 9,000 rpm | 640.8 A | 273.7 A | 367.1 A | 134 % |
+| `I_q` at 18,000 rpm (F11) | 600 A | 96.2 A | 503.8 A | 524 % |
+| `I_d` at 18,000 rpm | −337.5 A | −289.9 A | 47.6 A | 16.4 % |
+| `‖I_s‖` at 18,000 rpm (F12) | 688.4 A | 305.4 A | 383.0 A | 125 % |
+| Current scale for arrows | 750 A (`PMSM_MAX_CURRENT_A`) | 385 A (`I_max`) | 365 A | 94.8 % |
+| Back-EMF at 4,500 rpm, read as line-line peak | 800 V | 565.8 V (`E_0`) | 234.2 V | 41.4 % |
+| Open-circuit EMF at 18,000 rpm, line-line peak | 3,200 V ("unweakened") | 2,263.2 V | 936.8 V | 41.4 % |
+| Held voltage in FW | 800 V labelled "Back-EMF" | `‖v‖ = 461.9 V` phase peak (800 V line-line), terminal voltage | 0 if read as line-line terminal voltage | — |
+| Net flux at 18,000 rpm | 25 % | `ψ_d/λm` = 24.7 % | 0.3 pt | 1.2 % |
+
+Dispositions:
+
+- **F10: confirmed [DERIVED].** The v1 readouts imply `λm = 0.1111 Wb` (`209.4 V` phase, `362.8 V` line-line at `4,500 rpm`), not an `800 V` machine. Refinement: the "`800 V` at base speed" target is itself wrong for a real machine; the recommended set reaches the voltage limit at the corner with `E_0 = 565.8 V` line-line and the rest as inductive drop.
+- **F11: confirmed [DERIVED].** v1 scales `I_q` by `1/ratio`, as if `τ ∝ ψ_net · I_q` (a DC-machine analogy). In a PMSM the magnet term is `1.5·p·λm·i_q` regardless of `i_d`, so falling torque means falling `i_q`: `150 A` for the F10 machine, `96.2 A` for S1 at `18,000 rpm`.
+- **F12: confirmed with nuance [DERIVED].** v1 has a constant `PMSM_MAX_CURRENT_A = 750 A` used only to scale arrows; nothing enforces it, and the operating point leaves the `600 A` stall-current magnitude as soon as field weakening starts (`640.8 A` at `9,000 rpm`, `688.4 A` at `18,000 rpm`). S1 never exceeds `I_max = 385 A` (max `0.99926·I_max` on the experiment's 1,500 rpm grid, section D).
+- **FW-off cliff: superseded by a fade [DERIVED].** See 7.5.
 
 ## 9. Supporting evidence and primary references
 
@@ -255,7 +334,287 @@ Pending (final commit).
 
 ## Reproduction
 
-Pending (third commit).
+- **Command:** `node docs/research/experiments/R1-pmsm-envelope.mjs` (exit code `0` when all checks pass, `1` on any FAIL)
+- **Inputs, expected results, actual results, tolerances:** as printed by the experiment. Result at the investigated SHA: **64/64 checks PASS**. Tolerances are absolute for hand-rounded values (half a unit of the last printed digit or slightly more), `1e-6` relative for identities and solver-versus-closed-form comparisons, and `3 %` for "about `4,500 rpm`".
+- **Software:** Node `v22.23.5`, TypeScript `7.0.2` (production comparison only), Linux `6.18`.
+- **Production comparison:** `npx tsc src/physics/index.ts --ignoreConfig --outDir /tmp/r1prod --module commonjs --target es2022`, then `node -e` calling `getPmsmOperatingPoint(rpm, 1, true)` from `/tmp/r1prod/index.js`. Output: `4500 → τ 400, I_q 600, I_d 0, ‖I_s‖ 600, backEmf 800`; `9000 → 200, 600, −225, 640.800, 800 (unweakened 1600)`; `18000 → 100, 600, −337.5, 688.408, 800 (unweakened 3200)`; `PMSM_MAX_CURRENT_A 750`; FW off at `4501 rpm → 0 N·m, voltage-limited`. These match the re-typed v1 formulas in experiment section B.
+
+Envelope printed by the experiment (S1, `Rs = 10 mΩ`):
+
+```text
+  Envelope (full throttle). cap = electrical capability; cmd = min(400, P_base/w, cap); v1 = current code.
+   rpm   | v1 FW | cmd FW | cap FW | v1 off | cmd off(i_d=0) |  i_d(cmd FW) i_q(cmd FW) |I_s|  |  |v|/Vmax | P_cmd kW
+       0 | 400.0 |  400.0 |  400.3 |  400.0 |          400.0 |        0.0     384.7  384.7 |    0.0083 | 0.0
+    1500 | 400.0 |  400.0 |  400.3 |  400.0 |          400.0 |        0.0     384.7  384.7 |    0.3392 | 62.8
+    3000 | 400.0 |  400.0 |  400.3 |  400.0 |          400.0 |        0.0     384.7  384.7 |    0.6724 | 125.7
+    4500 | 400.0 |  400.0 |  400.3 |  400.0 |          395.6 |       -4.3     384.7  384.7 |    1.0000 | 188.5
+    6000 | 300.0 |  300.0 |  358.4 |    0.0 |          137.8 |      -99.5     288.5  305.2 |    1.0000 | 188.5
+    7500 | 240.0 |  240.0 |  305.8 |    0.0 |            0.0 |     -156.6     230.8  278.9 |    1.0000 | 188.5
+    9000 | 200.0 |  200.0 |  263.0 |    0.0 |            0.0 |     -194.7     192.3  273.7 |    1.0000 | 188.5
+   10500 | 171.4 |  171.4 |  229.6 |    0.0 |            0.0 |     -221.9     164.9  276.4 |    1.0000 | 188.5
+   12000 | 150.0 |  150.0 |  203.2 |    0.0 |            0.0 |     -242.3     144.3  282.0 |    1.0000 | 188.5
+   13500 | 133.3 |  133.3 |  182.0 |    0.0 |            0.0 |     -258.2     128.2  288.3 |    1.0000 | 188.5
+   15000 | 120.0 |  120.0 |  164.7 |    0.0 |            0.0 |     -270.9     115.4  294.4 |    1.0000 | 188.5
+   16500 | 109.1 |  109.1 |  150.3 |    0.0 |            0.0 |     -281.3     104.9  300.2 |    1.0000 | 188.5
+   18000 | 100.0 |  100.0 |  138.2 |    0.0 |            0.0 |     -289.9      96.2  305.4 |    1.0000 | 188.5
+```
+
+<details>
+<summary>Full experiment output</summary>
+
+```text
+
+=== Inputs ===
+  Node v22.23.5
+  v1 targets: tau_limit = 400 N*m, base = 4500 rpm, max = 18000 rpm, P_base = 188.4956 kW, V_dc = 800 V, p = 4
+  SVPWM linear-range phase-peak limit V_dc/sqrt(3) = 461.8802 V
+  S1 (SPM, recommended): p=4, lambda_m=0.1733 Wb, Ld=0.45 mH, Lq=0.45 mH, Rs=0.01 ohm, I_max=385 A peak, V_dc=800 V
+
+=== A. Re-derivation of audit finding F10 (v1 currents imply a different magnet flux) ===
+  [PASS] lambda_m for 400 N*m at i_q = 600 A, p = 4 (tau = 1.5 p lambda i_q)
+         inputs: tau=400, p=4, i_q=600
+         expected: 0.111111  actual: 0.111111  tolerance: abs <= 0.00001
+  [PASS] back-EMF phase peak at 4,500 rpm with that lambda_m (V)
+         inputs: w_e=1884.9556 rad/s
+         expected: 209.440000  actual: 209.439510  tolerance: abs <= 0.01
+  [PASS] back-EMF line-line peak at 4,500 rpm (V) = sqrt(3) * phase peak
+         inputs: 
+         expected: 362.760000  actual: 362.759873  tolerance: abs <= 0.01
+  [PASS] lambda_m whose open-circuit EMF is 800 V line-line peak at 4,500 rpm (Wb)
+         inputs: E_ph = 800/sqrt(3)
+         expected: 0.245030  actual: 0.245035  tolerance: abs <= 0.00001
+  [PASS] i_q for 400 N*m with that lambda_m (A)
+         inputs: 
+         expected: 272.070000  actual: 272.069905  tolerance: abs <= 0.01
+
+=== B. v1 readouts re-typed from src/physics/powertrains.ts (audit findings F11, F12) ===
+  [PASS] v1 i_q at 18,000 rpm, full throttle, FW on (A)
+         inputs: rpm=18000
+         expected: 600.000000  actual: 600.000000  tolerance: abs <= 1e-9
+  [PASS] v1 i_d at 18,000 rpm (A)
+         inputs: 
+         expected: -337.500000  actual: -337.500000  tolerance: abs <= 1e-9
+  [PASS] v1 |I_s| at 18,000 rpm (A)
+         inputs: 
+         expected: 688.410000  actual: 688.408491  tolerance: abs <= 0.01
+  [PASS] v1 |I_s| at 18,000 rpm exceeds the 600 A stall current (F12) -> excess (A)
+         inputs: 
+         expected: 88.410000  actual: 88.408491  tolerance: abs <= 0.01
+  [PASS] v1 PMSM_MAX_CURRENT_A = hypot(600, 450) (A)
+         inputs: 
+         expected: 750.000000  actual: 750.000000  tolerance: abs <= 1e-9
+  [PASS] consistent i_q for v1 torque 100 N*m at 18,000 rpm with lambda_m = 0.1111 Wb (F11)
+         inputs: tau=100, SPM
+         expected: 150.000000  actual: 150.000000  tolerance: abs <= 0.000001
+  [PASS] v1 i_q at 9,000 rpm (A)
+         inputs: 
+         expected: 600.000000  actual: 600.000000  tolerance: abs <= 1e-9
+  [PASS] v1 |I_s| at 9,000 rpm (A)
+         inputs: 
+         expected: 640.800000  actual: 640.800281  tolerance: abs <= 0.05
+  [PASS] v1 unweakened back-EMF at 18,000 rpm (V)
+         inputs: 
+         expected: 3200.000000  actual: 3200.000000  tolerance: abs <= 1e-9
+
+=== C. Recommended set S1: design equations (hand-calculation values, Rs = 0) ===
+  [PASS] design lambda_m = (V_dc/sqrt3)/(sqrt2 * w_e,base) for I_ch = I_max (Wb)
+         inputs: w_e,base=1884.9556
+         expected: 0.173270  actual: 0.173266  tolerance: abs <= 0.00001
+  [PASS] characteristic current lambda_m / L (A)
+         inputs: 
+         expected: 385.110000  actual: 385.111111  tolerance: abs <= 0.01
+  [PASS] current-limited torque 1.5 p lambda_m I_max (N*m)
+         inputs: 
+         expected: 400.320000  actual: 400.323000  tolerance: abs <= 0.01
+  [PASS] i_q for 400 N*m (A)
+         inputs: 
+         expected: 384.690000  actual: 384.689363  tolerance: abs <= 0.01
+  [PASS] corner speed, i_d = 0, Rs = 0 (rpm)
+         inputs: 
+         expected: 4501.600000  actual: 4501.580230  tolerance: abs <= 0.5
+  [PASS] open-circuit EMF at 4,500 rpm, phase peak (V)
+         inputs: 
+         expected: 326.670000  actual: 326.662804  tolerance: abs <= 0.01
+  [PASS] open-circuit EMF at 4,500 rpm, line-line peak (V)
+         inputs: 
+         expected: 565.800000  actual: 565.796574  tolerance: abs <= 0.01
+  [PASS] open-circuit EMF at 18,000 rpm, line-line peak (V)
+         inputs: 
+         expected: 2263.200000  actual: 2263.186295  tolerance: abs <= 0.1
+  [PASS] FW off, i_d = 0: zero-torque speed V/(p lambda) (rpm)
+         inputs: 
+         expected: 6362.800000  actual: 6362.710853  tolerance: abs <= 0.5
+  [PASS] FW off, i_d = 0: torque at 5,500 rpm (N*m)
+         inputs: 
+         expected: 233.000000  actual: 232.915170  tolerance: abs <= 0.5
+  [PASS] FW on: i_d at 9,000 rpm on both limits (A)
+         inputs: 
+         expected: -288.800000  actual: -288.760061  tolerance: abs <= 0.2
+  [PASS] FW on: capability torque at 9,000 rpm (N*m)
+         inputs: 
+         expected: 264.600000  actual: 264.776912  tolerance: abs <= 0.3
+  [PASS] numerical optimiser agrees with the closed form at 9,000 rpm (N*m)
+         inputs: grid+golden over gamma
+         expected: 264.776912  actual: 264.776912  tolerance: rel <= 0.000001
+  [PASS] commanded 200 N*m at 9,000 rpm: i_q (A)
+         inputs: 
+         expected: 192.400000  actual: 192.344682  tolerance: abs <= 0.1
+  [PASS] commanded 200 N*m at 9,000 rpm: i_d closed form vs solver (A)
+         inputs: 
+         expected: -192.420491  actual: -192.420491  tolerance: abs <= 0.001
+  [PASS] commanded 200 N*m at 9,000 rpm: i_d (A)
+         inputs: 
+         expected: -192.500000  actual: -192.420491  tolerance: abs <= 0.2
+  [PASS] commanded 200 N*m at 9,000 rpm: |I_s| (A)
+         inputs: 
+         expected: 272.100000  actual: 272.070068  tolerance: abs <= 0.2
+  [PASS] commanded 100 N*m at 18,000 rpm: i_q (A)
+         inputs: 
+         expected: 96.200000  actual: 96.172341  tolerance: abs <= 0.1
+  [PASS] commanded 100 N*m at 18,000 rpm: i_d (A)
+         inputs: 
+         expected: -288.800000  actual: -288.765801  tolerance: abs <= 0.3
+  [PASS] commanded 100 N*m at 18,000 rpm: |I_s| (A)
+         inputs: 
+         expected: 304.400000  actual: 304.359667  tolerance: abs <= 0.3
+
+=== D. Recommended set S1 with Rs = 10 mOhm: corner speeds and envelope ===
+  corner (400 N*m no longer reachable), FW on : 4565.3 rpm
+  corner, FW off (i_d = 0)                    : 4475.0 rpm
+  FW off torque reaches 0 N*m at              : 6362.7 rpm
+  [PASS] corner speed with FW, Rs = 10 mOhm, within 3 % of 4,500 rpm
+         inputs: 
+         expected: 4500.000000  actual: 4565.252812  tolerance: rel <= 0.03
+  [PASS] corner speed with i_d = 0, Rs = 10 mOhm, within 3 % of 4,500 rpm
+         inputs: 
+         expected: 4500.000000  actual: 4474.976440  tolerance: rel <= 0.03
+  [PASS] FW-off zero-torque speed is independent of Rs (rpm)
+         inputs: i_q -> 0 so Rs*i_q -> 0
+         expected: 6362.800000  actual: 6362.710853  tolerance: abs <= 0.5
+
+  Envelope (full throttle). cap = electrical capability; cmd = min(400, P_base/w, cap); v1 = current code.
+   rpm   | v1 FW | cmd FW | cap FW | v1 off | cmd off(i_d=0) |  i_d(cmd FW) i_q(cmd FW) |I_s|  |  |v|/Vmax | P_cmd kW
+       0 | 400.0 |  400.0 |  400.3 |  400.0 |          400.0 |        0.0     384.7  384.7 |    0.0083 | 0.0
+    1500 | 400.0 |  400.0 |  400.3 |  400.0 |          400.0 |        0.0     384.7  384.7 |    0.3392 | 62.8
+    3000 | 400.0 |  400.0 |  400.3 |  400.0 |          400.0 |        0.0     384.7  384.7 |    0.6724 | 125.7
+    4500 | 400.0 |  400.0 |  400.3 |  400.0 |          395.6 |       -4.3     384.7  384.7 |    1.0000 | 188.5
+    6000 | 300.0 |  300.0 |  358.4 |    0.0 |          137.8 |      -99.5     288.5  305.2 |    1.0000 | 188.5
+    7500 | 240.0 |  240.0 |  305.8 |    0.0 |            0.0 |     -156.6     230.8  278.9 |    1.0000 | 188.5
+    9000 | 200.0 |  200.0 |  263.0 |    0.0 |            0.0 |     -194.7     192.3  273.7 |    1.0000 | 188.5
+   10500 | 171.4 |  171.4 |  229.6 |    0.0 |            0.0 |     -221.9     164.9  276.4 |    1.0000 | 188.5
+   12000 | 150.0 |  150.0 |  203.2 |    0.0 |            0.0 |     -242.3     144.3  282.0 |    1.0000 | 188.5
+   13500 | 133.3 |  133.3 |  182.0 |    0.0 |            0.0 |     -258.2     128.2  288.3 |    1.0000 | 188.5
+   15000 | 120.0 |  120.0 |  164.7 |    0.0 |            0.0 |     -270.9     115.4  294.4 |    1.0000 | 188.5
+   16500 | 109.1 |  109.1 |  150.3 |    0.0 |            0.0 |     -281.3     104.9  300.2 |    1.0000 | 188.5
+   18000 | 100.0 |  100.0 |  138.2 |    0.0 |            0.0 |     -289.9      96.2  305.4 |    1.0000 | 188.5
+  [PASS] every commanded FW point 0..18,000 rpm is feasible (1 = yes)
+         inputs: 
+         expected: 1.000000  actual: 1.000000  tolerance: abs <= 0
+  [PASS] max |I_s| / I_max over the commanded envelope
+         inputs: 
+         expected: 1.000000  actual: 0.999256  tolerance: actual <= expected + 1e-9
+  [PASS] max |v| / V_max over the commanded envelope
+         inputs: 
+         expected: 1.000000  actual: 1.000000  tolerance: actual <= expected + 1e-9
+  [PASS] commanded torque at 18,000 rpm equals v1 (100 N*m)
+         inputs: 
+         expected: 100.000000  actual: 100.000000  tolerance: abs <= 1e-9
+  [PASS] capability at 18,000 rpm exceeds 100 N*m (FW reaches 18,000 rpm)
+         inputs: 
+         expected: 100.000000  actual: 138.192393  tolerance: actual >= expected - 0
+  [PASS] d-axis flux ratio (lambda_m + Ld i_d)/lambda_m at 18,000 rpm, commanded 100 N*m
+         inputs: 
+         expected: 0.247000  actual: 0.247205  tolerance: abs <= 0.002
+  [PASS] inverter utilisation P_base / (1.5 V_max I_max) at the corner
+         inputs: 
+         expected: 0.706680  actual: 0.706675  tolerance: abs <= 0.0001
+  [PASS] electrical frequency at 18,000 rpm, p = 4 (Hz)
+         inputs: 
+         expected: 1200.000000  actual: 1200.000000  tolerance: abs <= 1e-9
+
+=== E. Power balance 1.5(v_d i_d + v_q i_q) - 1.5 Rs (i_d^2 + i_q^2) = tau * w_mech ===
+  [PASS] power balance, S1 (SPM, recommended), 1000 rpm, i_d=0, i_q=384.7 (W)
+         inputs: P_in=44108.972 W, P_cu=2219.911 W
+         expected: 41889.060248  actual: 41889.060248  tolerance: rel <= 0.000001
+  [PASS] power balance, S1 (SPM, recommended), 4500 rpm, i_d=-50, i_q=380 (W)
+         inputs: P_in=188401.298 W, P_cu=2203.500 W
+         expected: 1.861978e+5  actual: 1.861978e+5  tolerance: rel <= 0.000001
+  [PASS] power balance, S1 (SPM, recommended), 9000 rpm, i_d=-192.5, i_q=192.4 (W)
+         inputs: P_in=189660.881 W, P_cu=1111.110 W
+         expected: 1.885498e+5  actual: 1.885498e+5  tolerance: rel <= 0.000001
+  [PASS] power balance, S1 (SPM, recommended), 18000 rpm, i_d=-288.8, i_q=96.2 (W)
+         inputs: P_in=189939.669 W, P_cu=1389.898 W
+         expected: 1.885498e+5  actual: 1.885498e+5  tolerance: rel <= 0.000001
+  [PASS] power balance, I1 (IPM, Lq/Ld=2), 3000 rpm, i_d=-150, i_q=300 (W)
+         inputs: P_in=107396.653 W, P_cu=0.000 W
+         expected: 1.073967e+5  actual: 1.073967e+5  tolerance: rel <= 0.000001
+  [PASS] power balance, I1 (IPM, Lq/Ld=2), 12000 rpm, i_d=-300, i_q=120 (W)
+         inputs: P_in=220690.866 W, P_cu=0.000 W
+         expected: 2.206909e+5  actual: 2.206909e+5  tolerance: rel <= 0.000001
+
+=== F. IPM variant I1 (saliency Lq/Ld = 2) for Slice 23, same design rule (I_ch = I_max, MTPA corner at 4,500 rpm, Rs = 0) ===
+  derived: lambda_m=0.13592 Wb, Ld=0.3600 mH, Lq=0.7200 mH, I_max=377.57 A
+  [PASS] I1 MTPA current angle at I_max (deg)
+         inputs: xi=2, lambda=Ld*I
+         expected: 120.000000  actual: 120.000000  tolerance: abs <= 1e-9
+  [PASS] I1 lambda_m (Wb)
+         inputs: 
+         expected: 0.135920  actual: 0.135921  tolerance: abs <= 0.00001
+  [PASS] I1 I_max (A)
+         inputs: 
+         expected: 377.600000  actual: 377.572447  tolerance: abs <= 0.1
+  [PASS] I1 capability at 4,500 rpm equals 400 N*m (optimiser vs design)
+         inputs: 
+         expected: 400.000000  actual: 400.000000  tolerance: rel <= 0.0001
+  I1 capability at 9,000 rpm: 261.1 N*m; at 18,000 rpm: 136.8 N*m
+  [PASS] I1 capability at 18,000 rpm exceeds v1 100 N*m
+         inputs: 
+         expected: 100.000000  actual: 136.776978  tolerance: actual >= expected - 0
+  [PASS] I1 torque with i_d = 0 at I_max (N*m): below 400, so i_d = 0 is not MTPA for an IPM
+         inputs: 
+         expected: 307.900000  actual: 307.920144  tolerance: abs <= 0.1
+
+=== G. Sensitivity: SPM family with corner at 4,500 rpm (Rs = 0), varying lambda_m ===
+  lambda_m Wb | I for 400 N*m | L mH   | I_ch/I_max | max speed rpm | cap@18k N*m | inverter kVA = 1.5 V I
+  0.1111      |         600.0 | 0.3640 |  0.509 |     unbounded |       112.2 | 415.7
+  0.1500      |         444.4 | 0.4360 |  0.774 |     unbounded |       126.5 | 307.9
+  0.1733      |         384.7 | 0.4503 |  1.000 |      16192926 |       139.2 | 266.5
+  0.1900      |         350.9 | 0.4410 |  1.228 |         31266 |       115.6 | 243.1
+  0.2100      |         317.5 | 0.3977 |  1.663 |         13168 |         0.0 | 219.9
+  0.2300      |         289.9 | 0.2916 |  2.722 |          7579 |         0.0 | 200.8
+  0.2450      |         272.1 | 0.0152 | 59.104 |          4578 |         0.0 | 188.5
+  S1, Rs = 20 mOhm: corner 4537 rpm, capability at 18,000 rpm 137.1 N*m
+  S1, V_max = 0.95 * V_dc/sqrt3 (control margin): corner 4336 rpm, capability at 18,000 rpm 131.4 N*m
+
+=== H. Voltage-limit conventions from the eight inverter switching states (V_dc = 800 V) ===
+  [PASS] active space-vector magnitude 2 V_dc / 3 (V)
+         inputs: 6 active states
+         expected: 533.333000  actual: 533.333333  tolerance: abs <= 0.001
+  [PASS] SVPWM linear limit = hexagon inscribed radius = V_dc/sqrt(3), phase peak (V)
+         inputs: 
+         expected: 461.880000  actual: 461.880215  tolerance: abs <= 0.001
+  [PASS] same limit as a line-line peak = V_dc (V)
+         inputs: 
+         expected: 800.000000  actual: 800.000000  tolerance: abs <= 1e-9
+  [PASS] sine-triangle PWM linear limit V_dc/2, phase peak (V)
+         inputs: for comparison
+         expected: 400.000000  actual: 400.000000  tolerance: abs <= 1e-9
+  [PASS] six-step fundamental phase peak 2 V_dc / pi (V), numerical Fourier
+         inputs: N=600000
+         expected: 509.295818  actual: 509.295818  tolerance: abs <= 0.001
+
+=== I. Drivetrain context (EV_REDUCTION_RATIO = 9.0, WHEEL_RADIUS_M = 0.32) ===
+  [PASS] road speed at the 4,500 rpm corner (km/h)
+         inputs: 
+         expected: 60.320000  actual: 60.318579  tolerance: abs <= 0.01
+  [PASS] road speed at 18,000 rpm (km/h)
+         inputs: 
+         expected: 241.270000  actual: 241.274316  tolerance: abs <= 0.01
+
+64/64 checks passed.
+```
+
+</details>
 
 ## Independent review
 
