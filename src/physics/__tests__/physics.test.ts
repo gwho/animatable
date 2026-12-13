@@ -311,7 +311,12 @@ describe('architectural invariants', () => {
     const { readdirSync, readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const dir = join(import.meta.dirname, '..');
-    const sources = readdirSync(dir).filter((f) => f.endsWith('.ts'));
+    // Recursive, so a future subfolder (e.g. src/physics/models/) is scanned
+    // too. Test files are not shipped and quote the forbidden names, so skip them.
+    const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(
+      (f) => f.endsWith('.ts') && !f.split(/[\\/]/).includes('__tests__'),
+    );
+    expect(sources).toContain('simulationStore.ts');
     expect(sources.length).toBeGreaterThan(0);
     for (const file of sources) {
       const code = readFileSync(join(dir, file), 'utf8');
