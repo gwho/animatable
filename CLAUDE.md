@@ -56,7 +56,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - **ICE Shift Interrupt:** Upshifts occur at `6,200 RPM` and trigger a `300 ms` `isShifting` window where engine torque transmitted to the wheels drops to `0 Nm`.
 - **EV Constant Torque vs. Field Weakening:** Delivers `400 Nm` flat from `0` to `4,500 RPM` (base speed). Above `4,500 RPM`:
   - If `fieldWeakening === true`: Injects negative d-axis current ($-I_d$), weakening net rotor flux so torque decays hyperbolically ($\tau = P_{\text{base}} / \omega$) up to `18,000 RPM` while holding Back-EMF under the `800 V` DC bus ceiling.
-  - If `fieldWeakening === false`: Back-EMF hits `800 V` at `4,500 RPM`, collapsing stator current and dropping torque to `0 Nm`.
+  - If `fieldWeakening === false`: Back-EMF hits `800 V` at `4,500 RPM`, collapsing stator current and dropping torque to `0 Nm`. This cliff is an *idealised model behaviour* (the R = L = 0 limit, back-EMF compared directly with the bus); real machines fade gradually. Teach it as a model limitation, not as motor physics.
 
 ## Verification Commands
 - `npm run verify` — typecheck + tests + build in one go; must exit 0 before pushing

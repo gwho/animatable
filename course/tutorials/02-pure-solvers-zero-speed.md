@@ -72,7 +72,7 @@ Each region is blended with `smoothstep`, which has zero slope at both edges ([`
 [`powertrains.ts` L72–90](https://github.com/gwho/animatable/blob/d8e397b5eb965c641c0c4dfafdf9f7c31a77c332/src/physics/powertrains.ts#L72-L90) is shorter, because a permanent-magnet motor's limits are simpler:
 
 - **At or below base speed** (`|rpm| ≤ 4,500`, L76): a flat 400 Nm, from 0 RPM. There is no stall and no idle.
-- **Above base speed without Field Weakening** (L77–81): 0 Nm. Back-EMF has reached the 800 V bus, so the inverter cannot push current.
+- **Above base speed without Field Weakening** (L77–81): 0 Nm. Back-EMF has reached the 800 V bus, so the inverter cannot push current. This cliff is an *idealised model behaviour* (the R = L = 0 limit): a real motor's torque fades gradually above base speed instead of dropping to zero in one RPM.
 - **Above 18,000 RPM** (L82): 0 Nm, the mechanical limit.
 - **Otherwise, with Field Weakening** (L83–84): `EV_BASE_POWER_W / ω`. Torque falls as speed rises, so power stays at about 188.5 kW. At 9,000 RPM that is 200 Nm; at 18,000 RPM, 100 Nm.
 

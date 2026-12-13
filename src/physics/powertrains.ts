@@ -53,7 +53,7 @@ export function getIceTorque(rpm: number, throttle: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Electric traction motor (interior PMSM)
+// Electric traction motor: PMSM (non-salient idealisation, τ ∝ I_q only; no reluctance torque)
 // ---------------------------------------------------------------------------
 
 export const EV_STALL_TORQUE_NM = 400;
