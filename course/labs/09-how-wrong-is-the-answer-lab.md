@@ -67,7 +67,7 @@ Then run `npx vitest run`.
 
 **Symptom:** the EV records the end of the step that crossed 400 m, and the readout shows **13.4 s** instead of 13.3 s.
 
-**Failing tests (reproduced at 9506a8c):** 3 of 186.
+**Failing tests (reproduced at 9506a8c with `npx vitest run`, by hand: the count is not in the number tests):** 3 of 186.
 
 - `baselines.test.ts` › `characterisation: quarter-mile (400 m) elapsed time and trap speed`
 - `physics.test.ts` › `records each vehicle once per run, interpolated, and clears on reset`
@@ -163,7 +163,7 @@ describe('lab 09: richardsonError', () => {
   | `richardsonError(50, 50.6, 2)` | 0.2 | $(50.6 - 50)/(2^2 - 1)$ |
   | `richardsonError(13.343745, 13.345709)` | 0.0019644 s | Tutorial Example B |
 
-- **First failing test:** run `npx vitest run src/physics/__tests__/lab09-error.test.ts`. All 6 tests fail (reproduced): the stubs return 0, so the first test reads 0 where 2 is expected. The last test takes about a second; it runs the store over 100,000 steps at the finest step.
+- **First failing test:** run `npx vitest run src/physics/__tests__/lab09-error.test.ts`. All 6 tests fail (reproduced): the stubs return 0, so the first test reads 0 where 2 is expected. The last test takes about a second: four runs, about 156,000 store steps, most of them at the two finest steps.
 
 <details>
 <summary>Hint 1: estimateOrder</summary>

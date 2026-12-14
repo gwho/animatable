@@ -50,7 +50,13 @@ function launchSpeed(hz) {
 }
 
 // --- Example B: the 400 m time, which has no closed form ----------------------
+const quarterMileCache = new Map();
+/** Memoised: every run is deterministic, and the 1/128 sweep is about 100,000 steps. */
 function quarterMile(subdivisions) {
+  if (!quarterMileCache.has(subdivisions)) quarterMileCache.set(subdivisions, runQuarterMile(subdivisions));
+  return quarterMileCache.get(subdivisions);
+}
+function runQuarterMile(subdivisions) {
   const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
   const { ev, ice } = store.getMutableState();
   while (ev.quarterMile === null || ice.quarterMile === null) store.step(P.FIXED_DT / subdivisions);
@@ -228,7 +234,7 @@ describe('Slice 09: tutorial L3 note and check yourself', () => {
     [13.35, 13.35, 13.35, 13.347917].forEach((q, i) => quoted(endOfStep(2 ** i), q, 5e-7, `k=${2 ** i}`));
     assert.equal(endOfStep(1).toFixed(2), '13.35');
     // Lab stage 2: 801 additions of 1/60 land just above 13.35, so today's 1-dp readout shows 13.4.
-    assert.ok(endOfStep(1) > 13.35 && endOfStep(1) - 13.35 < 1e-9, `${endOfStep(1)}`);
+    assert.equal(endOfStep(1), 13.350000000000243);
     assert.equal(endOfStep(1).toFixed(1), '13.4');
     quoted(13.35 * 60, 801, 1e-9);
   });
@@ -253,6 +259,7 @@ describe('Slice 09: lab 09 quoted numbers', () => {
 
   it('stage 3: about 102,500 steps at 1/7,680 s; opposite-sign errors give NaN', () => {
     quoted(13.35 * 7680, 102500, 50);
+    quoted((1 + 2 + 64 + 128) * 13.35 * 60, 156000, 500);
     assert.ok(Number.isNaN(Math.log(0.1 / -0.05) / Math.log(2)));
   });
 
@@ -343,6 +350,22 @@ describe('Slice 09: lesson 0009 widgets and quoted numbers', async () => {
 
   it('the hand-ported launch equals the store exactly from 16 Hz to 1,024 Hz', () => {
     [16, 32, 64, 128, 256, 512, 1024].forEach((hz) => assert.equal(handLaunch(hz), launchSpeed(hz), `${hz} Hz`));
+  });
+
+  it('the hand-ported coast-down equals integrateLongitudinal + computeLongitudinalForces from 16 Hz up', () => {
+    const coastAccel = (v) => (v === 0 ? 0 : (-k * v * Math.abs(v) - Math.sign(v) * rollingN) / m);
+    const handCoast = (dt) => {
+      let v = 30;
+      let x = 0;
+      while (v > 0) {
+        let v1 = v + coastAccel(v) * dt;
+        if (Math.sign(v1) !== Math.sign(v)) v1 = 0;
+        x += 0.5 * (v + v1) * dt;
+        v = v1;
+      }
+      return x;
+    };
+    [16, 32, 64, 128, 256, 512, 1024].forEach((hz) => assert.equal(handCoast(1 / hz), coastDistance(1 / hz), `${hz} Hz`));
   });
 
   it('section 3: launch order rises from 0.913 (2 → 4 Hz) to 0.9997 (512 → 1,024 Hz); coast order 1.000', () => {
