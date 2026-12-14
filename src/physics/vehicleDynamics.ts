@@ -124,3 +124,254 @@ export function integrateLongitudinal(
   state.velocityMps = v1;
   return state;
 }
+
+// ---------------------------------------------------------------------------
+// Boundary-aware step for a tractive force with one jump discontinuity (B3)
+// ---------------------------------------------------------------------------
+
+/**
+ * A jump in the tractive force at the road speeds ±`speedMps`. "Inside" is
+ * |v| ≤ v_b, "outside" is |v| > v_b. The wheel torques are signed with the
+ * selected direction, exactly as the drivetrain would return them on each
+ * side of the boundary. This integrator knows nothing about motors.
+ */
+export interface TractiveBoundary {
+  /** Boundary speed magnitude v_b > 0 (m/s). */
+  speedMps: number;
+  /** Wheel torque on the inside limit, |v| → v_b from below (Nm). */
+  insideWheelTorqueNm: number;
+  /** Wheel torque on the outside limit, |v| → v_b from above (Nm). */
+  outsideWheelTorqueNm: number;
+}
+
+/**
+ * - `none`: no boundary event; today's Euler step, unchanged in every bit.
+ * - `transversal`: crossed ±v_b inside the step and kept going (split at t_c).
+ * - `sliding`: held exactly at ±v_b with the equilibrium force.
+ * - `departure`: started exactly on ±v_b and left it.
+ */
+export type BoundaryStepOutcome = 'none' | 'transversal' | 'sliding' | 'departure';
+
+/** Which force acted over the final sub-interval of the step. */
+export type BoundaryForceSide = 'start' | 'inside' | 'outside' | 'equilibrium';
+
+export interface BoundaryStepResult {
+  outcome: BoundaryStepOutcome;
+  /** Force applied over the final sub-interval. `start` = the start-of-step torque. */
+  side: BoundaryForceSide;
+  /** Wheel torque applied over the final sub-interval (Nm). */
+  wheelTorqueNm: number;
+  /** Time from the start of the step to the crossing (s); 0 without a crossing. */
+  crossingTimeS: number;
+  /** Tractive work over the whole step, summed over its sub-intervals (J). */
+  tractiveWorkJ: number;
+  /** Road-load work (aero + grade + rolling) over the whole step (J). */
+  roadWorkJ: number;
+}
+
+export function createBoundaryStepResult(): BoundaryStepResult {
+  return { outcome: 'none', side: 'start', wheelTorqueNm: 0, crossingTimeS: 0, tractiveWorkJ: 0, roadWorkJ: 0 };
+}
+
+type BoundaryRule = 'slide' | 'inside' | 'outside';
+
+/**
+ * Filippov classification at the boundary point `vb` (signed). With
+ * s = sign(vb) the outward direction and f± the one-sided accelerations:
+ *   1. s·f_in ≥ 0 and s·f_out ≤ 0  → slide (both sides push onto the boundary);
+ *   2. s·f_in < 0 and s·f_out > 0  → inside (repulsive: non-unique, tie-break
+ *      matches the closed `<=` interval of the envelope);
+ *   3. s·f_out > 0                 → outside;
+ *   4. otherwise                   → inside.
+ * `roadN` is the road load at vb (aero + grade + rolling), which does not
+ * depend on the tractive force because vb ≠ 0.
+ */
+function classifyBoundary(vb: number, boundary: Readonly<TractiveBoundary>, roadN: number, params: Readonly<VehicleParams>): BoundaryRule {
+  const s = Math.sign(vb);
+  const fIn = (boundary.insideWheelTorqueNm / params.wheelRadiusM + roadN) / params.massKg;
+  const fOut = (boundary.outsideWheelTorqueNm / params.wheelRadiusM + roadN) / params.massKg;
+  if (s * fIn >= 0 && s * fOut <= 0) return 'slide';
+  if (s * fIn < 0 && s * fOut > 0) return 'inside';
+  if (s * fOut > 0) return 'outside';
+  return 'inside';
+}
+
+function sideTorque(boundary: Readonly<TractiveBoundary>, rule: 'inside' | 'outside'): number {
+  return rule === 'inside' ? boundary.insideWheelTorqueNm : boundary.outsideWheelTorqueNm;
+}
+
+/** Road load at a non-zero speed: every force term except traction (N). */
+function roadLoadN(velocityMps: number, gradePercent: number, params: Readonly<VehicleParams>, out: ForceBreakdown): number {
+  return computeLongitudinalForces(0, velocityMps, gradePercent, params, out).netN;
+}
+
+/** Fills `forces` for the held state: F_t = F_eq = −road, net force and acceleration exactly 0. */
+function writeHeldForces(vb: number, gradePercent: number, params: Readonly<VehicleParams>, forces: ForceBreakdown): number {
+  const roadN = roadLoadN(vb, gradePercent, params, forces);
+  forces.tractiveN = -roadN;
+  forces.netN = 0;
+  forces.accelerationMps2 = 0;
+  return -roadN;
+}
+
+/**
+ * One step of {@link integrateLongitudinal} that respects a jump in the
+ * tractive force at ±v_b (B3, #40; design: b3-sliding-mode-design.md §4a).
+ *
+ * Within a step, explicit Euler treats the acceleration as constant, so the
+ * crossing time t_c = (v_b − v₀)/a₀ is the exact crossing time of that model
+ * (an engineering assumption, not an identity; its error is O(dt²) locally).
+ * The step is split at t_c and the remainder follows the Filippov rule at
+ * v_b: hold v_b with the equilibrium force, or continue with the destination
+ * side's force. A step that starts exactly on v_b (the integrator writes v_b
+ * itself, so exact equality is reachable) is classified before it moves.
+ *
+ * Runs only when the jump is non-zero; otherwise, and in every step without a
+ * crossing, it is exactly `integrateLongitudinal`. No tolerances: crossing is
+ * a strict sign change, "on the boundary" is exact equality, and t_c is
+ * clamped into [0, dt] only to absorb rounding.
+ *
+ * `wheelTorqueNm` is the torque at the start-of-step speed. `forces` receives
+ * the forces over the final sub-interval. The boundary speed is passed in
+ * every step; callers must not cache it across a mode change.
+ */
+export function integrateLongitudinalWithBoundary(
+  state: LongitudinalState,
+  wheelTorqueNm: number,
+  gradePercent: number,
+  dt: number,
+  boundary: Readonly<TractiveBoundary>,
+  params: Readonly<VehicleParams> = VEHICLE_PARAMS,
+  forces: ForceBreakdown = createForceBreakdown(),
+  out: BoundaryStepResult = createBoundaryStepResult(),
+): BoundaryStepResult {
+  const v0 = finiteOr(state.velocityMps, 0);
+  const step = Math.max(0, finiteOr(dt, 0));
+  const vbAbs = boundary.speedMps;
+  const f0 = computeLongitudinalForces(wheelTorqueNm, state.velocityMps, gradePercent, params, forces);
+  out.outcome = 'none';
+  out.side = 'start';
+  out.wheelTorqueNm = wheelTorqueNm;
+  out.crossingTimeS = 0;
+
+  const hasJump =
+    step > 0 &&
+    Number.isFinite(vbAbs) &&
+    vbAbs > 0 &&
+    Number.isFinite(boundary.insideWheelTorqueNm) &&
+    Number.isFinite(boundary.outsideWheelTorqueNm) &&
+    boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;
+
+  if (hasJump) {
+    // Both boundaries, +v_b and −v_b, checked without allocating (hot path).
+    if (v0 === vbAbs || v0 === -vbAbs) {
+      return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out);
+    }
+    const a0 = f0.accelerationMps2;
+    if (a0 !== 0 && Number.isFinite(a0)) {
+      const v1 = v0 + a0 * step;
+      // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
+      const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
+      if (vb !== 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out);
+    }
+  }
+
+  const tractiveN = f0.tractiveN;
+  const roadN = f0.netN - f0.tractiveN;
+  // Work fields assume the plain Euler update; in a step where integrateLongitudinal
+  // clamps a sign reversal to an exact stop they no longer sum to ΔKE.
+  integrateLongitudinal(state, f0.accelerationMps2, dt);
+  const dx = 0.5 * (v0 + state.velocityMps) * step;
+  out.tractiveWorkJ = tractiveN * dx;
+  out.roadWorkJ = roadN * dx;
+  return out;
+}
+
+function stepFromBoundary(
+  state: LongitudinalState,
+  vb: number,
+  gradePercent: number,
+  step: number,
+  boundary: Readonly<TractiveBoundary>,
+  params: Readonly<VehicleParams>,
+  forces: ForceBreakdown,
+  out: BoundaryStepResult,
+): BoundaryStepResult {
+  const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params);
+  if (rule === 'slide') {
+    const eqN = writeHeldForces(vb, gradePercent, params, forces);
+    const dx = vb * step;
+    state.velocityMps = vb;
+    state.distanceM = finiteOr(state.distanceM + dx, 0);
+    out.outcome = 'sliding';
+    out.side = 'equilibrium';
+    out.wheelTorqueNm = eqN * params.wheelRadiusM;
+    out.tractiveWorkJ = eqN * dx;
+    out.roadWorkJ = -eqN * dx;
+    return out;
+  }
+  const torque = sideTorque(boundary, rule);
+  const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces);
+  integrateLongitudinal(state, f.accelerationMps2, step);
+  const dx = 0.5 * (vb + state.velocityMps) * step;
+  out.outcome = 'departure';
+  out.side = rule;
+  out.wheelTorqueNm = torque;
+  out.tractiveWorkJ = f.tractiveN * dx;
+  out.roadWorkJ = (f.netN - f.tractiveN) * dx;
+  return out;
+}
+
+function splitAtCrossing(
+  state: LongitudinalState,
+  v0: number,
+  a0: number,
+  vb: number,
+  gradePercent: number,
+  step: number,
+  boundary: Readonly<TractiveBoundary>,
+  params: Readonly<VehicleParams>,
+  forces: ForceBreakdown,
+  out: BoundaryStepResult,
+): BoundaryStepResult {
+  // First sub-interval: the start-of-step force carries the car to v_b.
+  const tractive0N = forces.tractiveN;
+  const road0N = forces.netN - forces.tractiveN;
+  const tc = clamp((vb - v0) / a0, 0, step);
+  const dx1 = 0.5 * (v0 + vb) * tc;
+  const rem = step - tc;
+  out.crossingTimeS = tc;
+
+  const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params);
+  if (rule === 'slide') {
+    const eqN = writeHeldForces(vb, gradePercent, params, forces);
+    const dx2 = vb * rem;
+    state.velocityMps = vb;
+    state.distanceM = finiteOr(state.distanceM + dx1 + dx2, 0);
+    out.outcome = 'sliding';
+    out.side = 'equilibrium';
+    out.wheelTorqueNm = eqN * params.wheelRadiusM;
+    out.tractiveWorkJ = tractive0N * dx1 + eqN * dx2;
+    out.roadWorkJ = road0N * dx1 - eqN * dx2;
+    return out;
+  }
+
+  // Second sub-interval: the destination side's force, evaluated at v_b (the
+  // readouts report this value, per the "final sub-interval" meaning). If the
+  // Euler step overshot outward but the rule says inside, the car bounces back
+  // from v_b; that is still reported as 'transversal' (an event at t_c).
+  // No sign-reversal clamp here: v_b is far from 0 for any caller with a
+  // realistic boundary, so v2 cannot pass through zero in one step.
+  const torque = sideTorque(boundary, rule);
+  const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces);
+  const v2 = vb + f.accelerationMps2 * rem;
+  const dx2 = 0.5 * (vb + v2) * rem;
+  state.velocityMps = finiteOr(v2, 0);
+  state.distanceM = finiteOr(state.distanceM + dx1 + dx2, 0);
+  out.outcome = 'transversal';
+  out.side = rule;
+  out.wheelTorqueNm = torque;
+  out.tractiveWorkJ = tractive0N * dx1 + f.tractiveN * dx2;
+  out.roadWorkJ = road0N * dx1 + (f.netN - f.tractiveN) * dx2;
+  return out;
+}

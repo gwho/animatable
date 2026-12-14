@@ -63,14 +63,18 @@ describe('characterisation: drag-strip baselines at 60 Hz (measured at 960fbb1)'
     closeTo(t.ice, 6.010885442351664, SAME_ENGINE_TOL);
   });
 
-  // Expected to change in B3 (#40): the field-weakening-off cliff chatters
-  // around base speed today; B3 replaces it with an equilibrium torque.
-  it('characterisation: EV speed envelope with field weakening off, after 20 s (expected to change in B3)', () => {
+  // Re-baselined in B3 (#40). At 960fbb1/08ddbee the field-weakening-off cliff
+  // chattered: v = 16.81836787947793 m/s, 4,517.805507476575 rpm, x = 313.8739466578122 m.
+  // B3 holds the car at the cliff speed with the equilibrium torque, so v is
+  // exactly v_b = 16.755160819145566 m/s (Δv = −0.0632 m/s, −0.376 %), the motor
+  // reads exactly 4,500 rpm (−17.8 rpm) and x = 312.9927736744263 m
+  // (Δx = −0.8812 m, −0.281 %). Correctness lives in torqueCliff.test.ts.
+  it('characterisation: EV speed envelope with field weakening off, after 20 s (re-baselined in B3)', () => {
     const store = createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
     for (let i = 0; i < 20 * 60; i += 1) store.step(FIXED_DT);
     const { ev } = store.getMutableState();
-    closeTo(ev.velocityMps, 16.81836787947793, SAME_ENGINE_TOL);
-    closeTo(ev.motorRpm, 4517.805507476575, 1e-6); // rpm ≈ 270 × v: same relative tolerance
-    closeTo(ev.distanceM, 313.8739466578122, SAME_ENGINE_TOL);
+    closeTo(ev.velocityMps, 16.755160819145566, SAME_ENGINE_TOL);
+    closeTo(ev.motorRpm, 4_500, 1e-6); // rpm ≈ 270 × v: same relative tolerance
+    closeTo(ev.distanceM, 312.9927736744263, SAME_ENGINE_TOL);
   });
 });

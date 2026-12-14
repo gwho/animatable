@@ -99,7 +99,18 @@ export interface IceVehicleState extends VehicleKinematics, IceDrivetrainState {
 export interface EvDrivetrainState {
   /** Signed rotor speed (rpm); negative while turning backwards. */
   motorRpm: number;
+  /**
+   * Shaft torque delivered over the final sub-interval of the step (Nm). Equals
+   * the requested torque except at a torque cliff, where it is the equilibrium
+   * torque while the speed is held (B3).
+   */
   motorTorqueNm: number;
+  /** Throttle × envelope at the operating point (Nm). */
+  requestedTorqueNm: number;
+  /** Full-load envelope at the operating point (Nm). */
+  availableTorqueNm: number;
+  /** True while the car is held exactly at a torque-cliff speed (end of step). */
+  isBoundaryHeld: boolean;
   phaseSequence: PhaseSequence;
   em: EvElectromagneticState;
 }
