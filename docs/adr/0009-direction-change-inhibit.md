@@ -19,6 +19,15 @@ The owner chose **B-2 with M-1** on 2026-12-14.
 - **Thresholds are modelling assumptions** (T-2): ICE 0.5 m/s, EV 8 km/h, both inclusive. The ICE value reflects that the unsynchronised sliding idler needs a nearly stopped output shaft; the only AMT figure found was 2 km/h. The EV value is the only EV figure found, a controller choice rather than a meshing limit. Each rests on a single search excerpt that was not checked against the full source (R3 §9, §11, [UNVERIFIED]); the qualitative finding, that controllers prevent engagement at speed, has several independent sources.
 - **Symmetric.** The same rule applies to D selected while reversing.
 
+### Owner decisions on the implementation (2026-12-14)
+
+After reviewing the implementation, the owner accepted two choices that R3's B-2 recommendation left open. Both follow from B-2's rule that the latch ends only on renewed driver intent, never on its own.
+
+1. **Pressing the gear already selected is a deliberate reselection,** provided it is a genuine new user action. B-2 asks for a new selection; R3 read that as leaving R and selecting it again. A fresh press of the shown gear carries the same intent, so it counts. It can only end a latch, never start one: a car that is not latched is already in that gear (for example rolling back in D on a hill), and pressing D again leaves it there. A different gear is judged in full. What does *not* count: an auto-repeated keydown while a key is held (the gear selector sets `ignoreKeyRepeat`, so a held Enter, arrow, Home or End key is one press), a held mouse button (a click fires once, on release), a React re-render, a simulation step, a speed teleport, or any control other than the gear selector.
+2. **A latched car stays in N when its direction of travel changes** through gravity, the road grade or any other external force, even once the commanded gear matches the new motion. B-2 forbids engaging the rejected gear automatically; engaging it because the car rolled back would be exactly that.
+
+Reset restarts both cars at rest with clear flags and keeps the controls, as in Phase 1. A kept R is then judged like a selection made at rest, which is permitted, so the result is the same state as selecting R in a fresh store.
+
 ### Relation to the opt-in policy (Q1, M-2)
 
 This is a correctness fix, not a new model version, so it is on by default (M-1) rather than behind a flag (M-2). The old behaviour is not a valid model to compare against: it engages a gear no real car would engage, and its numbers (the 415.5 kW slip, plugging at speed) teach something false. Q2 and Q8 cover this case, as they did for B1 and B3. Runs that never select against the direction of travel are bit-identical, so every characterisation baseline is unchanged.
@@ -39,5 +48,5 @@ This is a correctness fix, not a new model version, so it is on by default (M-1)
 ## Consequences
 
 - The UI snapshot gains `ice.isDirectionInhibited` and `ev.isDirectionInhibited` (ADR 0002: discrete state only). Module 4 shows the commanded gear, each car's effective gear and the refusal.
-- **Documented limit:** a latched car that stops and rolls the other way, for example on a grade, stays in N until the driver reselects, even though the commanded gear now matches the motion. This is deliberate: engaging it would be an automatic engagement.
+- **Accepted limit (owner decision 2):** a latched car that stops and rolls the other way, for example on a grade, stays in N until the driver reselects, even though the commanded gear now matches the motion. A learner may read this as the simulator ignoring a sensible gear; Module 4's status line keeps saying that a new selection is needed.
 - Scenario D at speed now demonstrates the refusal instead of an impossible engagement.
