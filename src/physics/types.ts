@@ -82,9 +82,11 @@ export interface IceDrivetrainState {
   /** Total heat dumped into the clutch since reset (J). */
   clutchEnergyJ: number;
   /**
-   * Gearbox input-shaft speed (rpm): the clutch-disc side. Equals engine rpm
-   * when the clutch is locked; lower while it slips. In N/P it free-spins with
-   * the engine (clutch engaged, gearbox disconnected).
+   * Gearbox input-shaft speed (rpm): the clutch-disc side. Signed: negative
+   * when the car moves against the selected gear (R at forward speed, rolling
+   * back in D), because the wheels then drive the shaft backwards. Equals
+   * engine rpm when the clutch is locked; lower while it slips. In N/P it
+   * free-spins with the engine (clutch engaged, gearbox disconnected).
    */
   inputShaftRpm: number;
 }

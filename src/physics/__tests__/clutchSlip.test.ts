@@ -86,10 +86,28 @@ describe('B1: clutch slip power against the selected direction', () => {
     expect(Object.is(s.inputShaftRpm, 0)).toBe(true);
   });
 
-  it('correctness: the engine never runs backwards (engine speed stays ≥ idle while slipping)', () => {
+  it('correctness: a locked clutch keeps both faces at one speed when moving against the gear', () => {
+    // Locked clutch + R at +100 km/h: the clamped engine side reads 0 rpm, the
+    // engine stalls, and the input shaft must report the same 0 rpm, not −9,864.
     const s = createIceDrivetrainState();
+    stepIceDrivetrain(s, input({ velocityMps: 100 / 3.6, gearSelector: 'R', clutchMode: 'locked-clutch' }));
+    expect(s.clutchState).toBe('locked');
+    expect(s.inputShaftRpm).toBe(s.engineRpm);
+    expect(s.isStalled).toBe(true);
+    stepIceDrivetrain(s, input({ velocityMps: 100 / 3.6, gearSelector: 'R', clutchMode: 'locked-clutch' }));
+    expect(s.clutchState).toBe('locked');
+    expect(s.engineRpm).toBe(0);
+    expect(s.inputShaftRpm).toBe(s.engineRpm);
+    expect(s.clutchSlipPowerW).toBe(0);
+  });
+
+  it('correctness: a stalled engine with the clutch released leaves the input shaft to the wheels (signed)', () => {
+    const s = createIceDrivetrainState();
+    s.isStalled = true;
     stepIceDrivetrain(s, input({ velocityMps: 100 / 3.6, gearSelector: 'R' }));
-    expect(s.engineRpm).toBeGreaterThan(0);
+    expect(s.clutchState).toBe('open');
+    expect(s.engineRpm).toBe(0);
+    expect(Math.abs(s.inputShaftRpm - R_AT_100_INPUT_RPM)).toBeLessThan(1e-9);
   });
 
   it('correctness: forward launch unchanged — slip power still τ·(ω_target − ω_input) with ω_input ≥ 0', () => {

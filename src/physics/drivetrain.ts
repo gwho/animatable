@@ -71,6 +71,20 @@ export function wheelCoupledRpm(velocityMps: number, direction: -1 | 0 | 1, over
   return radPerSToRpm(wheelRadPerS * overallRatio);
 }
 
+/**
+ * Signed gearbox input-shaft speed (rpm) for a given road speed: positive when
+ * the car moves in the selected direction, negative when it moves against it
+ * (R at forward speed, or rolling back in D). Unlike {@link wheelCoupledRpm}
+ * there is no clamp: this is the clutch-disc side, which the wheels drive in
+ * either direction. Clutch slip speed is measured against this value (B1, #39).
+ * For motion in the selected direction it equals `wheelCoupledRpm` bit for bit.
+ */
+export function signedInputShaftRpm(velocityMps: number, direction: -1 | 0 | 1, overallRatio: number): number {
+  // `+ 0` turns −0 (R at standstill) into +0.
+  const wheelRadPerS = (direction * finiteOr(velocityMps, 0) + 0) / WHEEL_RADIUS_M;
+  return radPerSToRpm(wheelRadPerS * overallRatio);
+}
+
 export function createIceDrivetrainState(): IceDrivetrainState {
   return {
     gear: 1,
@@ -153,6 +167,7 @@ function computeIceWheelTorque(
   const overall = (gear: number): number =>
     (isReverse ? ICE_REVERSE_RATIO : getIceGearRatio(gear)) * ICE_FINAL_DRIVE;
   const coupled = (gear: number): number => wheelCoupledRpm(v, direction, overall(gear));
+  const inputShaft = (gear: number): number => signedInputShaftRpm(v, direction, overall(gear));
 
   // --- Stalled: no combustion; a locked clutch lets the wheels drag the crank.
   if (state.isStalled) {
@@ -160,8 +175,10 @@ function computeIceWheelTorque(
     state.shiftTimerS = 0;
     state.engineTorqueNm = 0;
     state.clutchState = input.clutchMode === 'locked-clutch' ? 'locked' : 'open';
-    state.inputShaftRpm = coupled(state.gear);
-    state.engineRpm = state.clutchState === 'locked' ? state.inputShaftRpm : 0;
+    // A locked clutch turns both faces together; the engine cannot run backwards,
+    // so the clamped speed wins. An open clutch leaves the input shaft to the wheels.
+    state.engineRpm = state.clutchState === 'locked' ? coupled(state.gear) : 0;
+    state.inputShaftRpm = state.clutchState === 'locked' ? state.engineRpm : inputShaft(state.gear);
     return 0;
   }
 
@@ -206,12 +223,13 @@ function computeIceWheelTorque(
 
   const ratio = overall(state.gear);
   const coupledRpm = coupled(state.gear);
-  state.inputShaftRpm = coupledRpm;
+  state.inputShaftRpm = inputShaft(state.gear);
   let engineTorque: number;
 
   if (input.clutchMode === 'locked-clutch') {
     state.clutchState = 'locked';
     state.engineRpm = coupledRpm;
+    state.inputShaftRpm = coupledRpm; // locked: both clutch faces at the engine's speed
     if (coupledRpm < ICE_STALL_RPM) {
       // Road speed drags the crank below the combustion threshold.
       state.isStalled = true;
@@ -231,10 +249,12 @@ function computeIceWheelTorque(
       engineTorque = 0;
     } else {
       // Engine held at the slip speed; clutch passes the full engine torque.
+      // Slip speed = engine side − signed input side (B1, #39). Slipping implies
+      // inputShaftRpm ≤ coupledRpm < slipTargetRpm, so the power is positive.
       state.clutchState = 'slipping';
       state.engineRpm = slipTargetRpm;
       engineTorque = getIceTorque(slipTargetRpm, throttle);
-      state.clutchSlipPowerW = engineTorque * rpmToRadPerS(slipTargetRpm - coupledRpm);
+      state.clutchSlipPowerW = engineTorque * rpmToRadPerS(slipTargetRpm - state.inputShaftRpm);
     }
   }
 
