@@ -14,12 +14,41 @@
  * (vehicleDynamics.ts VEHICLE_PARAMS), never read back from the code.
  */
 import { describe, expect, it } from 'vitest';
-import { createSimulationStore } from '../index';
+import {
+  createSimulationStore,
+  effectiveSelector,
+  EV_DIRECTION_INHIBIT_MPS,
+  FIXED_DT,
+  ICE_DIRECTION_INHIBIT_MPS,
+  isDirectionChangeInhibited,
+  type SimulationStore,
+} from '../index';
 
 const KMH_100 = 100 / 3.6;
 
+/**
+ * Coast in neutral on flat ground: m·dv/dt = −(k·v² + c), k = ½ρC_dA, c = C_rr·m·g.
+ * With a² = c/k, t(v0 → v1) = m/(k·a)·[atan(v0/a) − atan(v1/a)] (exact for this ODE).
+ *   k = 0.5·1.225·0.28·2.3 = 0.39445 kg/m; c = 0.012·1,650·9.81 = 194.238 N; a = 22.1907 m/s
+ *   100 km/h → 8 km/h  : 150.226 s (EV may reselect from here)
+ *   100 km/h → 0.5 m/s : 164.794 s (ICE may reselect from here)
+ */
+const M = 1650;
+const K = 0.5 * 1.225 * 0.28 * 2.3;
+const C = 0.012 * M * 9.81;
+const A = Math.sqrt(C / K);
+const coastTimeS = (v0: number, v1: number): number => (M / (K * A)) * (Math.atan(v0 / A) - Math.atan(v1 / A));
+
+function atSpeed(v: number, selector: 'D' | 'R' = 'D'): SimulationStore {
+  const store = createSimulationStore();
+  store.setGearSelector(selector === 'D' ? 'N' : 'D');
+  store.setGearSelector(selector);
+  store.setVehicleSpeed(v);
+  return store;
+}
+
 describe('B2 reproduction: reverse requested at 100 km/h', () => {
-  it.fails('correctness: R selected at +100 km/h does not drive either car backwards', () => {
+  it('correctness: R selected at +100 km/h does not drive either car backwards', () => {
     const store = createSimulationStore();
     store.setVehicleSpeed(KMH_100);
     store.setThrottle(1);
@@ -32,5 +61,271 @@ describe('B2 reproduction: reverse requested at 100 km/h', () => {
     expect(s.ice.wheelTorqueNm).toBe(0);
     expect(s.ev.wheelTorqueNm).toBe(0);
     expect(s.ev.phaseSequence).toBe('ABC');
+  });
+});
+
+describe('B2: isDirectionChangeInhibited and effectiveSelector', () => {
+  it('thresholds are the R3 modelling assumptions: ICE 0.5 m/s, EV 8 km/h', () => {
+    expect(ICE_DIRECTION_INHIBIT_MPS).toBe(0.5);
+    expect(EV_DIRECTION_INHIBIT_MPS).toBe(8 / 3.6);
+  });
+
+  it('inhibits only a D or R selection against the travel direction above the threshold', () => {
+    const th = 0.5;
+    expect(isDirectionChangeInhibited('R', 10, th)).toBe(true);
+    expect(isDirectionChangeInhibited('D', -10, th)).toBe(true);
+    expect(isDirectionChangeInhibited('R', -10, th)).toBe(false);
+    expect(isDirectionChangeInhibited('D', 10, th)).toBe(false);
+    for (const sel of ['N', 'P'] as const) {
+      expect(isDirectionChangeInhibited(sel, 10, th)).toBe(false);
+      expect(isDirectionChangeInhibited(sel, -10, th)).toBe(false);
+    }
+  });
+
+  it('boundary: exactly at the threshold engages; 1e-6 m/s above it inhibits', () => {
+    expect(isDirectionChangeInhibited('R', 0.5, 0.5)).toBe(false);
+    expect(isDirectionChangeInhibited('R', 0.5 + 1e-6, 0.5)).toBe(true);
+    expect(isDirectionChangeInhibited('D', -0.5, 0.5)).toBe(false);
+    expect(isDirectionChangeInhibited('D', -0.5 - 1e-6, 0.5)).toBe(true);
+  });
+
+  it('NaN speed counts as standstill; infinite speed against the selection fails closed', () => {
+    expect(isDirectionChangeInhibited('R', Number.NaN, 0.5)).toBe(false);
+    expect(isDirectionChangeInhibited('R', Number.POSITIVE_INFINITY, 0.5)).toBe(true);
+    expect(isDirectionChangeInhibited('D', Number.NEGATIVE_INFINITY, 0.5)).toBe(true);
+    expect(isDirectionChangeInhibited('D', Number.POSITIVE_INFINITY, 0.5)).toBe(false);
+  });
+
+  it('effective selector is N while inhibited, the commanded selector otherwise', () => {
+    expect(effectiveSelector('R', true)).toBe('N');
+    expect(effectiveSelector('R', false)).toBe('R');
+    expect(effectiveSelector('D', false)).toBe('D');
+  });
+});
+
+describe('B2: store behaviour (latched neutral, deliberate reselection)', () => {
+  it('correctness: R at +100 km/h, full throttle: both cars coast in N, ICE clutch open, EV keeps ABC', () => {
+    const store = atSpeed(KMH_100);
+    store.setThrottle(1);
+    store.setGearSelector('R');
+    const ui = store.getUiSnapshot();
+    expect(ui.controls.gearSelector).toBe('R'); // commanded gear is kept
+    expect(ui.ice.isDirectionInhibited).toBe(true);
+    expect(ui.ev.isDirectionInhibited).toBe(true);
+    for (let i = 0; i < 600; i += 1) {
+      store.step();
+      const s = store.getMutableState();
+      expect(s.ice.wheelTorqueNm).toBe(0);
+      expect(s.ev.wheelTorqueNm).toBe(0);
+      expect(s.ice.clutchState).toBe('open');
+      expect(s.ice.clutchSlipPowerW).toBe(0);
+      expect(s.ev.phaseSequence).toBe('ABC');
+      expect(s.ev.motorTorqueNm).toBe(0);
+    }
+  });
+
+  it('correctness: the inhibited coast-down follows the closed form to within one step', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    let tEv: number | null = null;
+    let tIce: number | null = null;
+    for (let i = 1; i <= 200 * 60 && tIce === null; i += 1) {
+      store.step();
+      const s = store.getMutableState();
+      if (tEv === null && s.ev.velocityMps <= EV_DIRECTION_INHIBIT_MPS) tEv = i * FIXED_DT;
+      if (tIce === null && s.ice.velocityMps <= ICE_DIRECTION_INHIBIT_MPS) tIce = i * FIXED_DT;
+    }
+    // Explicit Euler with a frozen-acceleration step: the crossing time agrees
+    // with the closed form to within one 1/60 s step.
+    expect(Math.abs((tEv ?? Infinity) - coastTimeS(KMH_100, 8 / 3.6))).toBeLessThanOrEqual(FIXED_DT);
+    expect(Math.abs((tIce ?? Infinity) - coastTimeS(KMH_100, 0.5))).toBeLessThanOrEqual(FIXED_DT);
+    expect(coastTimeS(KMH_100, 8 / 3.6)).toBeCloseTo(150.226, 3);
+    expect(coastTimeS(KMH_100, 0.5)).toBeCloseTo(164.794, 3);
+  });
+
+  it('correctness: the latch holds through rest; R never engages by itself', () => {
+    const store = atSpeed(KMH_100);
+    store.setThrottle(1);
+    store.setGearSelector('R');
+    for (let i = 0; i < 200 * 60; i += 1) store.step();
+    const s = store.getMutableState();
+    expect(s.ice.velocityMps).toBe(0);
+    expect(s.ev.velocityMps).toBe(0);
+    expect(s.ice.isDirectionInhibited).toBe(true);
+    expect(s.ev.isDirectionInhibited).toBe(true);
+    expect(s.ice.wheelTorqueNm).toBe(0);
+    expect(s.ev.wheelTorqueNm).toBe(0);
+  });
+
+  it('correctness: a deliberate N → R reselection once slow engages R and the car reverses', () => {
+    const store = atSpeed(KMH_100);
+    store.setThrottle(1);
+    store.setGearSelector('R');
+    for (let i = 0; i < 200 * 60; i += 1) store.step();
+    store.setGearSelector('N');
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+    store.step();
+    const s = store.getMutableState();
+    expect(s.ice.wheelTorqueNm).toBeLessThan(0);
+    expect(s.ev.wheelTorqueNm).toBeLessThan(0);
+    expect(s.ev.phaseSequence).toBe('ACB');
+    for (let i = 0; i < 60; i += 1) store.step();
+    expect(store.getMutableState().ice.velocityMps).toBeLessThan(0);
+    expect(store.getMutableState().ev.velocityMps).toBeLessThan(0);
+  });
+
+  it('reselecting R while still too fast stays inhibited', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    store.setGearSelector('N');
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
+  });
+
+  it('per car: between 0.5 m/s and 8 km/h the EV engages R while the ICE is inhibited', () => {
+    const store = atSpeed(1);
+    store.setThrottle(1);
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+    store.step();
+    expect(store.getMutableState().ice.wheelTorqueNm).toBe(0);
+    expect(store.getMutableState().ev.wheelTorqueNm).toBeLessThan(0);
+  });
+
+  it('boundary in the store: R at exactly 0.5 m/s engages both cars; at 0.5 + 1e-6 the ICE is inhibited', () => {
+    const exact = atSpeed(0.5);
+    exact.setGearSelector('R');
+    expect(exact.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(exact.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+    const above = atSpeed(0.5 + 1e-6);
+    above.setGearSelector('R');
+    expect(above.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(above.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('symmetry: D selected while reversing at 5 m/s is inhibited in both cars and latches', () => {
+    const store = atSpeed(-5, 'R');
+    store.setThrottle(1);
+    store.step(); // R engaged while reversing: phase sequence ACB
+    expect(store.getMutableState().ev.phaseSequence).toBe('ACB');
+    store.setGearSelector('D');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
+    for (let i = 0; i < 60; i += 1) {
+      store.step();
+      expect(store.getMutableState().ice.wheelTorqueNm).toBe(0);
+      expect(store.getMutableState().ev.wheelTorqueNm).toBe(0);
+    }
+    expect(store.getMutableState().ev.phaseSequence).toBe('ACB');
+  });
+
+  it('same-direction operation is unchanged: D while moving forward and R while reversing engage at any speed', () => {
+    const fwd = atSpeed(KMH_100, 'R');
+    fwd.setGearSelector('D');
+    expect(fwd.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    const back = atSpeed(-5, 'D');
+    back.setGearSelector('R');
+    expect(back.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('a gear engaged at low speed stays engaged when the car is pushed against it (inhibit acts on selection)', () => {
+    // D engaged at rest on a 20 % downhill-backwards grade with no throttle:
+    // the car rolls back in D; the gear stays engaged, it is not a new selection.
+    const store = createSimulationStore();
+    store.setGrade(20);
+    for (let i = 0; i < 300; i += 1) store.step();
+    const s = store.getMutableState();
+    expect(s.ice.velocityMps).toBeLessThan(-ICE_DIRECTION_INHIBIT_MPS);
+    expect(s.ice.isDirectionInhibited).toBe(false);
+    expect(s.ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('a speed teleport against an engaged gear latches the inhibit (never recreates the B2 state)', () => {
+    const store = createSimulationStore();
+    store.setGearSelector('R'); // engaged at rest
+    store.setVehicleSpeed(KMH_100);
+    store.setThrottle(1);
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
+    store.step();
+    expect(store.getMutableState().ice.wheelTorqueNm).toBe(0);
+    expect(store.getMutableState().ev.wheelTorqueNm).toBe(0);
+    expect(store.getMutableState().ev.phaseSequence).toBe('ABC');
+  });
+
+  it('a teleport never clears a latch: dropping to rest after a refused R still needs a new selection', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    store.setVehicleSpeed(0);
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
+  });
+
+  it('pressing the already-selected R again once slow is a deliberate reselection', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    store.setVehicleSpeed(0.3);
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('documented limit: a latched car that stops and rolls the other way stays in N until reselected', () => {
+    // R refused at 3 m/s forward on a 15 % grade (uphill forwards): the car
+    // stops and rolls back. R now matches the travel direction, but the latch
+    // still holds N: engaging it would be an automatic engagement (Jesse, B-2).
+    const store = atSpeed(3);
+    store.setGrade(15);
+    store.setGearSelector('R');
+    for (let i = 0; i < 300; i += 1) store.step();
+    const s = store.getMutableState();
+    expect(s.ice.velocityMps).toBeLessThan(0);
+    expect(s.ice.isDirectionInhibited).toBe(true);
+    expect(s.ice.wheelTorqueNm).toBe(0);
+  });
+
+  it('paused: the flag is set at selection time, before any step (Scenario D at speed)', () => {
+    const store = atSpeed(KMH_100);
+    store.pause();
+    store.setGearSelector('R');
+    expect(store.getMutableState().stepCount).toBe(0);
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
+  });
+
+  it('reset clears both flags', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    store.reset();
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('determinism: two identical inhibited runs give identical state', () => {
+    const run = () => {
+      const store = atSpeed(KMH_100);
+      store.setThrottle(0.7);
+      store.setGearSelector('R');
+      for (let i = 0; i < 600; i += 1) store.step();
+      const s = store.getMutableState();
+      return [s.ice.velocityMps, s.ice.distanceM, s.ice.engineRpm, s.ev.velocityMps, s.ev.distanceM, s.ev.motorRpm];
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it('backward compatibility: R from rest still inverts the EV phase sequence and drives backwards', () => {
+    const store = createSimulationStore();
+    store.setGearSelector('R');
+    store.setThrottle(1);
+    for (let i = 0; i < 60; i += 1) store.step();
+    const s = store.getMutableState();
+    expect(s.ev.isDirectionInhibited).toBe(false);
+    expect(s.ev.phaseSequence).toBe('ACB');
+    expect(s.ev.velocityMps).toBeLessThan(0);
+    expect(s.ice.velocityMps).toBeLessThan(0);
   });
 });

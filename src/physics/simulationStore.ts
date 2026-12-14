@@ -18,6 +18,10 @@ import {
   evMotorRpm,
   getEvWheelBoundary,
   selectorDirection,
+  effectiveSelector,
+  isDirectionChangeInhibited,
+  ICE_DIRECTION_INHIBIT_MPS,
+  EV_DIRECTION_INHIBIT_MPS,
   stepEvDrivetrain,
   stepIceDrivetrain,
   WHEEL_RADIUS_M,
@@ -255,6 +259,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         gear: state.ice.gear,
         isShifting: state.ice.isShifting,
         isStalled: state.ice.isStalled,
+        isDirectionInhibited: state.ice.isDirectionInhibited,
+      }),
+      ev: Object.freeze({
+        isDirectionInhibited: state.ev.isDirectionInhibited,
       }),
     });
   }
@@ -268,7 +276,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       s.controls === state.controls &&
       s.ice.gear === state.ice.gear &&
       s.ice.isShifting === state.ice.isShifting &&
-      s.ice.isStalled === state.ice.isStalled
+      s.ice.isStalled === state.ice.isStalled &&
+      s.ice.isDirectionInhibited === state.ice.isDirectionInhibited &&
+      s.ev.isDirectionInhibited === state.ev.isDirectionInhibited
     ) {
       return;
     }
@@ -279,13 +289,16 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   function stepOnce(dt: number): void {
     const c = state.controls;
     const { ice, ev } = state;
+    // Each car acts on its own effective selector: N while its direction change is inhibited (B2).
+    const iceSelector = effectiveSelector(c.gearSelector, ice.isDirectionInhibited);
+    const evSelector = effectiveSelector(c.gearSelector, ev.isDirectionInhibited);
 
     const iceWheelTorque = stepIceDrivetrain(ice, {
       velocityMps: ice.velocityMps,
       throttle: c.throttle,
       gearMode: c.iceGearMode,
       clutchMode: c.iceClutchMode,
-      gearSelector: c.gearSelector,
+      gearSelector: iceSelector,
       dt,
     });
     const iceBefore = { d: ice.distanceM, v: ice.velocityMps };
@@ -297,13 +310,13 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       velocityMps: ev.velocityMps,
       throttle: c.throttle,
       fieldWeakening: c.fieldWeakening,
-      gearSelector: c.gearSelector,
+      gearSelector: evSelector,
     };
     const evWheelTorque = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt, evBoundary, evBoundaryResult);
-    applyEvBoundaryTelemetry(ev, evBoundaryResult, c);
+    applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, dt);
 
@@ -316,11 +329,16 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
    * acted over the final sub-interval (B3 time semantics). Steps without an
    * event keep stepEvDrivetrain's values untouched.
    */
-  function applyEvBoundaryTelemetry(ev: EvVehicleState, res: Readonly<BoundaryStepResult>, c: Readonly<SimulationControls>): void {
+  function applyEvBoundaryTelemetry(
+    ev: EvVehicleState,
+    res: Readonly<BoundaryStepResult>,
+    c: Readonly<SimulationControls>,
+    selector: GearSelector,
+  ): void {
     if (res.outcome === 'none') return;
     const b = evBoundary;
     if (res.side === 'equilibrium') {
-      const direction = selectorDirection(c.gearSelector);
+      const direction = selectorDirection(selector);
       // τ_eq = F_eq·r/(G·η·d); direction ≠ 0 because a jump needs throttle in D or R.
       const torque = res.wheelTorqueNm / (EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction);
       ev.motorRpm = Math.sign(ev.velocityMps) * b.boundaryRpm;
@@ -366,13 +384,29 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     if (controlsEqual(next, state.controls)) return;
     const releasedClutch =
       state.controls.iceClutchMode === 'locked-clutch' && next.iceClutchMode === 'auto-slip';
+    const selectorChanged = next.gearSelector !== state.controls.gearSelector;
     state.controls = Object.freeze(next);
+    if (selectorChanged) judgeDirection(next.gearSelector, false);
     if (releasedClutch && state.ice.isStalled) {
       // Clutch release lets the driver restart the engine.
       state.ice.isStalled = false;
       state.ice.engineRpm = ICE_IDLE_RPM;
     }
     syncSnapshot();
+  }
+
+  /**
+   * B2 (B-2 latch). A selection is judged against each car's current speed when
+   * it is made, not in stepOnce, so the result is right while paused. With
+   * `latchOnly` (a speed teleport) a flag can only be set, never cleared:
+   * nothing but a new selection engages a refused gear, so falling speed never
+   * does. A gear engaged at low speed stays engaged as the car speeds up.
+   */
+  function judgeDirection(selector: GearSelector, latchOnly: boolean): void {
+    const ice = isDirectionChangeInhibited(selector, state.ice.velocityMps, ICE_DIRECTION_INHIBIT_MPS);
+    const ev = isDirectionChangeInhibited(selector, state.ev.velocityMps, EV_DIRECTION_INHIBIT_MPS);
+    state.ice.isDirectionInhibited = ice || (latchOnly && state.ice.isDirectionInhibited);
+    state.ev.isDirectionInhibited = ev || (latchOnly && state.ev.isDirectionInhibited);
   }
 
   function onFrame(nowMs: number): void {
@@ -452,7 +486,16 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     setIceGearMode: (iceGearMode) => setControls({ iceGearMode }),
     setIceClutchMode: (iceClutchMode) => setControls({ iceClutchMode }),
     setFieldWeakening: (fieldWeakening) => setControls({ fieldWeakening }),
-    setGearSelector: (gearSelector) => setControls({ gearSelector }),
+    setGearSelector(gearSelector) {
+      if (gearSelector === state.controls.gearSelector) {
+        // Pressing the gear already shown is a deliberate new selection: it
+        // re-judges a latched refusal (B2) without changing the controls.
+        judgeDirection(gearSelector, false);
+        syncSnapshot();
+        return;
+      }
+      setControls({ gearSelector });
+    },
     setTimeScale: (timeScale) => setControls({ timeScale }),
     setControls,
 
@@ -464,7 +507,11 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       }
       // A teleport ends any torque-cliff hold; the next step re-classifies (B3).
       state.ev.isBoundaryHeld = false;
+      // An engaged gear cannot be teleported against the travel direction above
+      // the threshold: that would recreate the B2 state. Latch only, never clear.
+      judgeDirection(state.controls.gearSelector, true);
       emitStep();
+      syncSnapshot();
     },
 
     setActiveModule(module) {

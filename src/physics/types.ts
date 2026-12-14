@@ -89,6 +89,13 @@ export interface IceDrivetrainState {
    * free-spins with the engine (clutch engaged, gearbox disconnected).
    */
   inputShaftRpm: number;
+  /**
+   * True while the selected D or R is refused because it was selected against
+   * the direction of travel above ICE_DIRECTION_INHIBIT_MPS (B2). The car then
+   * acts as in N (effective selector N) until the driver makes a new selection;
+   * it never engages the refused gear by itself as speed falls.
+   */
+  isDirectionInhibited: boolean;
 }
 
 export interface IceVehicleState extends VehicleKinematics, IceDrivetrainState {
@@ -111,6 +118,13 @@ export interface EvDrivetrainState {
   availableTorqueNm: number;
   /** True while the car is held exactly at a torque-cliff speed (end of step). */
   isBoundaryHeld: boolean;
+  /**
+   * True while the selected D or R is refused because it was selected against
+   * the direction of travel above EV_DIRECTION_INHIBIT_MPS (B2). The inverter
+   * then stops driving (effective selector N) and keeps its phase sequence,
+   * until the driver makes a new selection.
+   */
+  isDirectionInhibited: boolean;
   phaseSequence: PhaseSequence;
   em: EvElectromagneticState;
 }
@@ -146,5 +160,9 @@ export interface UiSnapshot {
     readonly gear: number;
     readonly isShifting: boolean;
     readonly isStalled: boolean;
+    readonly isDirectionInhibited: boolean;
+  };
+  readonly ev: {
+    readonly isDirectionInhibited: boolean;
   };
 }

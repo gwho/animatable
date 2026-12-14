@@ -58,6 +58,39 @@ export function selectorDirection(selector: GearSelector): -1 | 0 | 1 {
   return selector === 'D' ? 1 : selector === 'R' ? -1 : 0;
 }
 
+/**
+ * Direction-change inhibit thresholds (B2, #41): a D or R selection that
+ * opposes the car's direction of travel only engages at or below this speed.
+ * Simulator modelling assumptions, not measured values (research report R3 at
+ * cf708f6, §10–§12): ICE 0.5 m/s because the unsynchronised sliding reverse
+ * idler needs a nearly stopped output shaft (the only AMT figure found is
+ * 2 km/h); EV 8 km/h, the only EV figure found (a controller choice, not a
+ * meshing limit). Both rest on single search excerpts.
+ */
+export const ICE_DIRECTION_INHIBIT_MPS = 0.5;
+export const EV_DIRECTION_INHIBIT_MPS = 8 / 3.6;
+
+/**
+ * True when selecting `selector` at `velocityMps` must be refused: the
+ * selection drives against the direction of travel and the car moves faster
+ * than `thresholdMps`. Exactly at the threshold the selection engages. N and P
+ * are never inhibited. NaN counts as standstill; ±Infinity fails closed.
+ * Evaluated when the selection is made (B-2): the result latches until the
+ * next selection (see the store's judgeDirection).
+ */
+export function isDirectionChangeInhibited(selector: GearSelector, velocityMps: number, thresholdMps: number): boolean {
+  // NaN carries no direction and counts as standstill; ±Infinity is a speed
+  // above any threshold, so it fails closed.
+  if (Number.isNaN(velocityMps)) return false;
+  const direction = selectorDirection(selector);
+  return direction * velocityMps < 0 && Math.abs(velocityMps) > thresholdMps;
+}
+
+/** The selector a car actually acts on: N while its direction change is inhibited. */
+export function effectiveSelector(selector: GearSelector, isDirectionInhibited: boolean): GearSelector {
+  return isDirectionInhibited ? 'N' : selector;
+}
+
 export function getIceGearRatio(gear: number): number {
   const index = Math.min(Math.max(Math.round(gear), 1), ICE_GEAR_COUNT) - 1;
   return ICE_GEAR_RATIOS[index] ?? 1;
@@ -101,6 +134,7 @@ export function createIceDrivetrainState(): IceDrivetrainState {
     clutchTempC: CLUTCH_AMBIENT_C,
     clutchEnergyJ: 0,
     inputShaftRpm: 0,
+    isDirectionInhibited: false,
   };
 }
 
@@ -302,6 +336,7 @@ export function createEvDrivetrainState(): EvDrivetrainState {
     requestedTorqueNm: 0,
     availableTorqueNm: getEvFullLoadTorque(0, true),
     isBoundaryHeld: false,
+    isDirectionInhibited: false,
     phaseSequence: 'ABC',
     em: getEvElectromagnetics(0, 0, true),
   };
