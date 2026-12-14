@@ -16,7 +16,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  FIXED_DT,
+  createEvDrivetrainState,
+  stepEvDrivetrain,
+  EV_BASE_RPM,
   EV_DRIVETRAIN_EFFICIENCY,
+  EV_MAX_RPM,
   EV_REDUCTION_RATIO,
   VEHICLE_PARAMS,
   computeLongitudinalForces,
@@ -91,8 +96,8 @@ describe('B3: torque-cliff chatter (reproduction)', () => {
     expect(V_MAX_MPS * 3.6).toBeCloseTo(241.2743, 4);
   });
 
-  // Correctness: these fail at 08ddbee (the chatter) and pass after the fix.
-  it.fails('correctness: base cliff (field weakening off) holds v_b with no chatter at 30/60/120 Hz', () => {
+  // Correctness: these failed at 08ddbee (the chatter; see the reproduction commit).
+  it('correctness: base cliff (field weakening off) holds v_b with no chatter at 30/60/120 Hz', () => {
     for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
       const m = measureChatter(BASE_CLIFF, dt, 20, 10);
       expect(m.rpmPeakToPeak, `dt ${dt}`).toBe(0);
@@ -100,7 +105,7 @@ describe('B3: torque-cliff chatter (reproduction)', () => {
     }
   });
 
-  it.fails('correctness: max cliff (field weakening on) holds v_b with no chatter at 30/60/120 Hz', () => {
+  it('correctness: max cliff (field weakening on) holds v_b with no chatter at 30/60/120 Hz', () => {
     for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
       const m = measureChatter(MAX_CLIFF, dt, 100, 60);
       expect(m.rpmPeakToPeak, `dt ${dt}`).toBe(0);
@@ -108,7 +113,7 @@ describe('B3: torque-cliff chatter (reproduction)', () => {
     }
   });
 
-  it.fails('correctness: reverse on flat ground mirrors the base cliff at −v_b', () => {
+  it('correctness: reverse on flat ground mirrors the base cliff at −v_b', () => {
     const store = createSimulationStore({ initialControls: { ...BASE_CLIFF, gearSelector: 'R' } });
     for (let i = 0; i < 20 * 60; i += 1) store.step();
     expect(Math.abs(store.getMutableState().ev.velocityMps + V_BASE_MPS)).toBeLessThan(1e-12);
@@ -337,3 +342,161 @@ describe('B3: integrateLongitudinalWithBoundary (pure)', () => {
     expect(res.outcome).not.toBe('sliding');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Store wiring
+// ---------------------------------------------------------------------------
+
+function storeAt(controls: Partial<SimulationControls>) {
+  const store = createSimulationStore({ initialControls: controls });
+  return { store, ev: store.getMutableState().ev };
+}
+const steps = (store: ReturnType<typeof createSimulationStore>, n: number): void => {
+  for (let i = 0; i < n; i += 1) store.step();
+};
+
+describe('B3: the store holds the EV at its torque cliff', () => {
+  it('correctness: base cliff — held at exactly v_b, motor reads 4,500 rpm and the equilibrium torque', () => {
+    const { store, ev } = storeAt(BASE_CLIFF);
+    steps(store, 20 * 60);
+    expect(ev.velocityMps).toBe(evBoundarySpeedMps(EV_BASE_RPM));
+    expect(ev.isBoundaryHeld).toBe(true);
+    expect(ev.motorRpm).toBe(EV_BASE_RPM);
+    expect(ev.accelerationMps2).toBe(0);
+    const tauEq = (-road(V_BASE_MPS, 0) * r) / (9 * 0.95);
+    expect(Math.abs(ev.motorTorqueNm - tauEq) / tauEq).toBeLessThan(1e-9);
+    // §6 telemetry invariants while held.
+    expect(ev.motorTorqueNm).toBeLessThanOrEqual(ev.requestedTorqueNm);
+    expect(ev.requestedTorqueNm).toBeLessThanOrEqual(ev.availableTorqueNm);
+    expect(Math.abs(ev.wheelTorqueNm - wheel(ev.motorTorqueNm, 1))).toBeLessThan(1e-9);
+    expect(Math.abs(ev.forces.tractiveN * r - ev.wheelTorqueNm)).toBeLessThan(1e-9);
+    expect(ev.em.torqueNm).toBe(ev.motorTorqueNm);
+    expect(ev.em.backEmfV).toBe(800);
+  });
+
+  it('correctness: max cliff — held at exactly 241.2743 km/h with field weakening on', () => {
+    const { store, ev } = storeAt(MAX_CLIFF);
+    steps(store, 100 * 60);
+    expect(ev.velocityMps).toBe(evBoundarySpeedMps(EV_MAX_RPM));
+    expect(ev.velocityMps * 3.6).toBeCloseTo(241.2743, 4);
+    expect(ev.isBoundaryHeld).toBe(true);
+    expect(ev.em.isFieldWeakeningActive).toBe(true);
+    expect(ev.em.backEmfV).toBe(800);
+  });
+
+  it('correctness: the held speed is the same at 30, 60 and 120 Hz (timestep spread 0)', () => {
+    for (const [controls, totalS, rpm] of [[BASE_CLIFF, 20, EV_BASE_RPM], [MAX_CLIFF, 100, EV_MAX_RPM]] as const) {
+      for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+        const { store, ev } = storeAt(controls);
+        for (let i = 0; i < Math.round(totalS / dt); i += 1) store.step(dt);
+        expect(ev.velocityMps, `dt ${dt}`).toBe(evBoundarySpeedMps(rpm));
+      }
+    }
+  });
+
+  it('correctness: runs that never reach a cliff are bit-identical to the plain Euler step', () => {
+    // Reference: the same drivetrain + force model integrated with integrateLongitudinal only.
+    for (const controls of [
+      { throttle: 0.02, fieldWeakening: false },
+      { throttle: 1, fieldWeakening: true },
+      { throttle: 0.3, fieldWeakening: true, gradePercent: 6 },
+    ]) {
+      const { store, ev } = storeAt(controls);
+      const ref = { velocityMps: 0, distanceM: 0 };
+      const refDrive = createEvDrivetrainState();
+      const input = { throttle: controls.throttle, fieldWeakening: controls.fieldWeakening, gearSelector: 'D' as const };
+      for (let i = 0; i < 14 * 60; i += 1) {
+        store.step();
+        const torque = stepEvDrivetrain(refDrive, { ...input, velocityMps: ref.velocityMps });
+        integrateLongitudinal(ref, computeLongitudinalForces(torque, ref.velocityMps, controls.gradePercent ?? 0).accelerationMps2, FIXED_DT);
+        expect(ev.isBoundaryHeld).toBe(false);
+      }
+      expect(Object.is(ev.velocityMps, ref.velocityMps)).toBe(true);
+      expect(Object.is(ev.distanceM, ref.distanceM)).toBe(true);
+    }
+  });
+
+  it('correctness: max cliff — a 5 % grade releases the hold (threshold ≈ 4.37 %)', () => {
+    const { store, ev } = storeAt(MAX_CLIFF);
+    steps(store, 100 * 60);
+    expect(ev.isBoundaryHeld).toBe(true);
+    store.setGrade(5);
+    store.step();
+    expect(ev.isBoundaryHeld).toBe(false);
+    expect(ev.velocityMps).toBeLessThan(V_MAX_MPS);
+  });
+
+  it('correctness: approach from outside at full throttle decelerates to v_b and is held', () => {
+    const { store, ev } = storeAt(BASE_CLIFF);
+    store.setVehicleSpeed(25);
+    steps(store, 120 * 60);
+    expect(ev.velocityMps).toBe(V_BASE_EXACT());
+    expect(ev.isBoundaryHeld).toBe(true);
+  });
+
+  it('correctness: starting exactly on v_b is held from the first step when the conditions hold', () => {
+    const { store, ev } = storeAt(BASE_CLIFF);
+    store.setVehicleSpeed(V_BASE_EXACT());
+    store.step();
+    expect(ev.isBoundaryHeld).toBe(true);
+    expect(ev.velocityMps).toBe(V_BASE_EXACT());
+  });
+
+  it('correctness: no latch — releasing the throttle, toggling field weakening or selecting N leaves the cliff next step', () => {
+    const coastDecel = (-road(V_BASE_MPS, 0)) / m; // positive magnitude
+    for (const change of ['throttle', 'fw', 'neutral'] as const) {
+      const { store, ev } = storeAt(BASE_CLIFF);
+      steps(store, 20 * 60);
+      expect(ev.isBoundaryHeld).toBe(true);
+      if (change === 'throttle') store.setThrottle(0);
+      if (change === 'fw') store.setFieldWeakening(true);
+      if (change === 'neutral') store.setGearSelector('N');
+      store.step();
+      expect(ev.isBoundaryHeld, change).toBe(false);
+      if (change === 'fw') {
+        expect(ev.velocityMps).toBeGreaterThan(V_BASE_MPS); // full torque again: accelerates
+      } else {
+        expect(ev.velocityMps).toBeLessThan(V_BASE_MPS);
+      }
+      if (change === 'throttle' || change === 'neutral') {
+        expect(Math.abs(ev.accelerationMps2 + coastDecel)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it('correctness: toggling field weakening off mid-run recomputes v_b and slides at the new cliff', () => {
+    const { store, ev } = storeAt({ throttle: 1, fieldWeakening: true });
+    steps(store, 30 * 60); // well above 60 km/h
+    store.setFieldWeakening(false);
+    store.setThrottle(1);
+    steps(store, 170 * 60);
+    expect(ev.velocityMps).toBe(V_BASE_EXACT());
+    expect(ev.isBoundaryHeld).toBe(true);
+  });
+
+  it('correctness: deterministic — two runs give bit-identical EV state', () => {
+    const a = storeAt(BASE_CLIFF);
+    const b = storeAt(BASE_CLIFF);
+    for (let i = 0; i < 1_500; i += 1) {
+      a.store.step();
+      b.store.step();
+      if (i === 700) {
+        a.store.setGrade(8);
+        b.store.setGrade(8);
+      }
+    }
+    expect(Object.is(a.ev.velocityMps, b.ev.velocityMps)).toBe(true);
+    expect(Object.is(a.ev.distanceM, b.ev.distanceM)).toBe(true);
+    expect(Object.is(a.ev.motorTorqueNm, b.ev.motorTorqueNm)).toBe(true);
+  });
+
+  it('correctness: the ICE is untouched by the EV boundary step (quarter-mile baselines still pass separately)', () => {
+    const { store } = storeAt(BASE_CLIFF);
+    steps(store, 20 * 60);
+    expect(store.getMutableState().ice.velocityMps).toBeGreaterThan(V_BASE_MPS);
+  });
+});
+
+function V_BASE_EXACT(): number {
+  return evBoundarySpeedMps(EV_BASE_RPM);
+}

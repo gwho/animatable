@@ -10,6 +10,8 @@ import {
   ICE_IDLE_RPM,
   ICE_STALL_RPM,
   getEvElectromagnetics,
+  getEvFullLoadTorque,
+  getEvTorqueDiscontinuity,
   getIceTorque,
 } from './powertrains';
 import type {
@@ -275,6 +277,9 @@ export function createEvDrivetrainState(): EvDrivetrainState {
   return {
     motorRpm: 0,
     motorTorqueNm: 0,
+    requestedTorqueNm: 0,
+    availableTorqueNm: getEvFullLoadTorque(0, true),
+    isBoundaryHeld: false,
     phaseSequence: 'ABC',
     em: getEvElectromagnetics(0, 0, true),
   };
@@ -287,6 +292,11 @@ export interface EvDrivetrainInput {
   gearSelector: GearSelector;
 }
 
+/** Signed wheel torque (Nm) for a motor shaft torque: τ·G·η·direction. */
+export function evWheelTorqueNm(motorTorqueNm: number, direction: -1 | 0 | 1): number {
+  return motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
+}
+
 /** Updates the EV drivetrain and returns the signed wheel torque (Nm). No shift interrupt. */
 export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainInput): number {
   const direction = selectorDirection(input.gearSelector);
@@ -296,5 +306,41 @@ export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainIn
   const throttle = direction === 0 ? 0 : clamp01(input.throttle);
   state.em = getEvElectromagnetics(state.motorRpm, throttle, input.fieldWeakening);
   state.motorTorqueNm = state.em.torqueNm;
-  return state.motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
+  state.requestedTorqueNm = state.motorTorqueNm;
+  state.availableTorqueNm = getEvFullLoadTorque(state.motorRpm, input.fieldWeakening);
+  state.isBoundaryHeld = false;
+  return evWheelTorqueNm(state.motorTorqueNm, direction);
+}
+
+/** Wheel-side description of the active torque cliff, for the boundary-aware step. */
+export interface EvWheelBoundary {
+  speedMps: number;
+  insideWheelTorqueNm: number;
+  outsideWheelTorqueNm: number;
+  boundaryRpm: number;
+  insideMotorTorqueNm: number;
+  outsideMotorTorqueNm: number;
+}
+
+export function createEvWheelBoundary(): EvWheelBoundary {
+  return { speedMps: 0, insideWheelTorqueNm: 0, outsideWheelTorqueNm: 0, boundaryRpm: 0, insideMotorTorqueNm: 0, outsideMotorTorqueNm: 0 };
+}
+
+/**
+ * Fills `out` with the active torque cliff for the current inputs (B3, #40):
+ * its road speed and the signed wheel torque on each side, computed in the
+ * same operation order as {@link stepEvDrivetrain}. Recomputed every step from
+ * the current field-weakening mode; never cached.
+ */
+export function getEvWheelBoundary(input: EvDrivetrainInput, out: EvWheelBoundary = createEvWheelBoundary()): EvWheelBoundary {
+  const direction = selectorDirection(input.gearSelector);
+  const throttle = direction === 0 ? 0 : clamp01(input.throttle);
+  const cliff = getEvTorqueDiscontinuity(input.fieldWeakening);
+  out.boundaryRpm = cliff.boundaryRpm;
+  out.speedMps = evBoundarySpeedMps(cliff.boundaryRpm);
+  out.insideMotorTorqueNm = cliff.insideTorqueNm * throttle;
+  out.outsideMotorTorqueNm = cliff.outsideTorqueNm * throttle;
+  out.insideWheelTorqueNm = evWheelTorqueNm(out.insideMotorTorqueNm, direction);
+  out.outsideWheelTorqueNm = evWheelTorqueNm(out.outsideMotorTorqueNm, direction);
+  return out;
 }
