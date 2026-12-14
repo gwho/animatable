@@ -11,14 +11,19 @@
  */
 import {
   createEvDrivetrainState,
+  createEvWheelBoundary,
   createIceDrivetrainState,
+  EV_DRIVETRAIN_EFFICIENCY,
+  EV_REDUCTION_RATIO,
   evMotorRpm,
+  getEvWheelBoundary,
+  selectorDirection,
   stepEvDrivetrain,
   stepIceDrivetrain,
   WHEEL_RADIUS_M,
 } from './drivetrain';
 import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS } from './math';
-import { EV_POLE_PAIRS, ICE_IDLE_RPM } from './powertrains';
+import { EV_POLE_PAIRS, ICE_IDLE_RPM, getEvElectromagneticsAtTorque, getEvTorqueDiscontinuity } from './powertrains';
 import type {
   EvVehicleState,
   GearSelector,
@@ -34,9 +39,13 @@ import type {
 import {
   clampGradePercent,
   computeLongitudinalForces,
+  createBoundaryStepResult,
   createForceBreakdown,
   integrateLongitudinal,
+  integrateLongitudinalWithBoundary,
   VEHICLE_PARAMS,
+  type BoundaryStepResult,
+  type TractiveBoundary,
 } from './vehicleDynamics';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
@@ -172,13 +181,21 @@ export function createEvVehicleState(): EvVehicleState {
   };
 }
 
-/** Applies wheel torque through the shared vehicle model and integrates one step. */
+/**
+ * Applies wheel torque through the shared vehicle model and integrates one step.
+ * With a `boundary` (the EV's torque cliff, B3) the step is split at a cliff
+ * crossing and `result` says what happened; `result.outcome` stays 'none' for
+ * the park pawl and for every step without a boundary event.
+ */
 function integrateVehicle(
   vehicle: VehicleKinematics,
   wheelTorqueNm: number,
   controls: Readonly<SimulationControls>,
   dt: number,
+  boundary?: Readonly<TractiveBoundary>,
+  result?: BoundaryStepResult,
 ): void {
+  if (result) result.outcome = 'none';
   vehicle.wheelTorqueNm = wheelTorqueNm;
   if (controls.gearSelector === 'P' && Math.abs(vehicle.velocityMps) < PARK_PAWL_ENGAGE_MPS) {
     // Park pawl locks the transmission output: the car is held exactly still.
@@ -191,8 +208,15 @@ function integrateVehicle(
     vehicle.accelerationMps2 = 0;
     return;
   }
-  const forces = computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, VEHICLE_PARAMS, vehicle.forces);
-  integrateLongitudinal(vehicle, forces.accelerationMps2, dt);
+  if (boundary && result) {
+    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, VEHICLE_PARAMS, vehicle.forces, result);
+    // Final sub-interval values (identical to the whole-step values without an event).
+    vehicle.wheelTorqueNm = result.wheelTorqueNm;
+  } else {
+    computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, VEHICLE_PARAMS, vehicle.forces);
+    integrateLongitudinal(vehicle, vehicle.forces.accelerationMps2, dt);
+  }
+  const forces = vehicle.forces;
   vehicle.accelerationMps2 = forces.accelerationMps2;
   vehicle.wheelAngleRad = wrapAngle(vehicle.wheelAngleRad + (vehicle.velocityMps / WHEEL_RADIUS_M) * dt);
 }
@@ -210,6 +234,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     ice: createIceVehicleState(),
     ev: createEvVehicleState(),
   };
+
+  // Per-store scratch for the EV torque-cliff step (allocation-free hot path).
+  const evBoundary = createEvWheelBoundary();
+  const evBoundaryResult = createBoundaryStepResult();
 
   const listeners = new Set<Listener>();
   const stepListeners = new Set<StepListener>();
@@ -265,19 +293,55 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     recordQuarterMile(ice, iceBefore.d, iceBefore.v, state.timeS, dt);
     ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * dt);
 
-    const evWheelTorque = stepEvDrivetrain(ev, {
+    const evInput = {
       velocityMps: ev.velocityMps,
       throttle: c.throttle,
       fieldWeakening: c.fieldWeakening,
       gearSelector: c.gearSelector,
-    });
+    };
+    const evWheelTorque = stepEvDrivetrain(ev, evInput);
+    getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
-    integrateVehicle(ev, evWheelTorque, c, dt);
+    integrateVehicle(ev, evWheelTorque, c, dt, evBoundary, evBoundaryResult);
+    applyEvBoundaryTelemetry(ev, evBoundaryResult, c);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, dt);
 
     state.timeS += dt;
     state.stepCount += 1;
+  }
+
+  /**
+   * After a torque-cliff event, makes the EV readouts describe the torque that
+   * acted over the final sub-interval (B3 time semantics). Steps without an
+   * event keep stepEvDrivetrain's values untouched.
+   */
+  function applyEvBoundaryTelemetry(ev: EvVehicleState, res: Readonly<BoundaryStepResult>, c: Readonly<SimulationControls>): void {
+    if (res.outcome === 'none') return;
+    const b = evBoundary;
+    if (res.side === 'equilibrium') {
+      const direction = selectorDirection(c.gearSelector);
+      // τ_eq = F_eq·r/(G·η·d); direction ≠ 0 because a jump needs throttle in D or R.
+      const torque = res.wheelTorqueNm / (EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction);
+      ev.motorRpm = Math.sign(ev.velocityMps) * b.boundaryRpm;
+      ev.motorTorqueNm = torque;
+      ev.requestedTorqueNm = b.insideMotorTorqueNm;
+      ev.availableTorqueNm = getEvTorqueDiscontinuity(c.fieldWeakening).insideTorqueNm;
+      ev.em = getEvElectromagneticsAtTorque(b.boundaryRpm, torque, c.fieldWeakening);
+      ev.isBoundaryHeld = true;
+      return;
+    }
+    // Transversal or departure: the step ended on the destination side, so the
+    // rpm shown is the end-of-step speed, consistent with the side's torque.
+    const inside = res.side === 'inside';
+    const cliff = getEvTorqueDiscontinuity(c.fieldWeakening);
+    const torque = inside ? b.insideMotorTorqueNm : b.outsideMotorTorqueNm;
+    ev.motorRpm = evMotorRpm(ev.velocityMps);
+    ev.motorTorqueNm = torque;
+    ev.requestedTorqueNm = torque;
+    ev.availableTorqueNm = inside ? cliff.insideTorqueNm : cliff.outsideTorqueNm;
+    ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, torque, c.fieldWeakening);
+    ev.isBoundaryHeld = false;
   }
 
   function updateEvField(ev: EvVehicleState, dt: number): void {
@@ -398,6 +462,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;
       }
+      // A teleport ends any torque-cliff hold; the next step re-classifies (B3).
+      state.ev.isBoundaryHeld = false;
       emitStep();
     },
 

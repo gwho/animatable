@@ -10,6 +10,8 @@ import {
   ICE_IDLE_RPM,
   ICE_STALL_RPM,
   getEvElectromagnetics,
+  getEvFullLoadTorque,
+  getEvTorqueDiscontinuity,
   getIceTorque,
 } from './powertrains';
 import type {
@@ -68,6 +70,20 @@ export function getIceGearRatio(gear: number): number {
  */
 export function wheelCoupledRpm(velocityMps: number, direction: -1 | 0 | 1, overallRatio: number): number {
   const wheelRadPerS = Math.max(0, direction * finiteOr(velocityMps, 0)) / WHEEL_RADIUS_M;
+  return radPerSToRpm(wheelRadPerS * overallRatio);
+}
+
+/**
+ * Signed gearbox input-shaft speed (rpm) for a given road speed: positive when
+ * the car moves in the selected direction, negative when it moves against it
+ * (R at forward speed, or rolling back in D). Unlike {@link wheelCoupledRpm}
+ * there is no clamp: this is the clutch-disc side, which the wheels drive in
+ * either direction. Clutch slip speed is measured against this value (B1, #39).
+ * For motion in the selected direction it equals `wheelCoupledRpm` bit for bit.
+ */
+export function signedInputShaftRpm(velocityMps: number, direction: -1 | 0 | 1, overallRatio: number): number {
+  // `+ 0` turns −0 (R at standstill) into +0.
+  const wheelRadPerS = (direction * finiteOr(velocityMps, 0) + 0) / WHEEL_RADIUS_M;
   return radPerSToRpm(wheelRadPerS * overallRatio);
 }
 
@@ -153,6 +169,7 @@ function computeIceWheelTorque(
   const overall = (gear: number): number =>
     (isReverse ? ICE_REVERSE_RATIO : getIceGearRatio(gear)) * ICE_FINAL_DRIVE;
   const coupled = (gear: number): number => wheelCoupledRpm(v, direction, overall(gear));
+  const inputShaft = (gear: number): number => signedInputShaftRpm(v, direction, overall(gear));
 
   // --- Stalled: no combustion; a locked clutch lets the wheels drag the crank.
   if (state.isStalled) {
@@ -160,8 +177,10 @@ function computeIceWheelTorque(
     state.shiftTimerS = 0;
     state.engineTorqueNm = 0;
     state.clutchState = input.clutchMode === 'locked-clutch' ? 'locked' : 'open';
-    state.inputShaftRpm = coupled(state.gear);
-    state.engineRpm = state.clutchState === 'locked' ? state.inputShaftRpm : 0;
+    // A locked clutch turns both faces together; the engine cannot run backwards,
+    // so the clamped speed wins. An open clutch leaves the input shaft to the wheels.
+    state.engineRpm = state.clutchState === 'locked' ? coupled(state.gear) : 0;
+    state.inputShaftRpm = state.clutchState === 'locked' ? state.engineRpm : inputShaft(state.gear);
     return 0;
   }
 
@@ -170,6 +189,8 @@ function computeIceWheelTorque(
     state.shiftTimerS -= dt;
     const progress = clamp01(1 - state.shiftTimerS / ICE_SHIFT_DURATION_S);
     // Synchroniser drags the input shaft from the old gear's speed to the new one's.
+    // Clamped `coupled` is deliberate: upshifts start only in auto D at ≥ 6,200 rpm,
+    // so v > 0 here and the clamped and signed speeds are equal.
     state.inputShaftRpm = lerp(coupled(state.gear), coupled(state.targetGear), progress);
     state.engineRpm = Math.max(ICE_IDLE_RPM, state.inputShaftRpm);
     state.engineTorqueNm = 0;
@@ -206,12 +227,13 @@ function computeIceWheelTorque(
 
   const ratio = overall(state.gear);
   const coupledRpm = coupled(state.gear);
-  state.inputShaftRpm = coupledRpm;
+  state.inputShaftRpm = inputShaft(state.gear);
   let engineTorque: number;
 
   if (input.clutchMode === 'locked-clutch') {
     state.clutchState = 'locked';
     state.engineRpm = coupledRpm;
+    state.inputShaftRpm = coupledRpm; // locked: both clutch faces at the engine's speed
     if (coupledRpm < ICE_STALL_RPM) {
       // Road speed drags the crank below the combustion threshold.
       state.isStalled = true;
@@ -231,10 +253,12 @@ function computeIceWheelTorque(
       engineTorque = 0;
     } else {
       // Engine held at the slip speed; clutch passes the full engine torque.
+      // Slip speed = engine side − signed input side (B1, #39). Slipping implies
+      // inputShaftRpm ≤ coupledRpm < slipTargetRpm, so the power is positive.
       state.clutchState = 'slipping';
       state.engineRpm = slipTargetRpm;
       engineTorque = getIceTorque(slipTargetRpm, throttle);
-      state.clutchSlipPowerW = engineTorque * rpmToRadPerS(slipTargetRpm - coupledRpm);
+      state.clutchSlipPowerW = engineTorque * rpmToRadPerS(slipTargetRpm - state.inputShaftRpm);
     }
   }
 
@@ -261,10 +285,23 @@ export function evMotorRpm(velocityMps: number): number {
   return radPerSToRpm((finiteOr(velocityMps, 0) / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO);
 }
 
+/**
+ * Road speed (m/s, positive) at which the motor turns at `boundaryRpm`: the
+ * inverse of {@link evMotorRpm}. Used for the EV torque-cliff speeds (B3).
+ * Recomputed on demand from the current mode; never cache it across a
+ * field-weakening change.
+ */
+export function evBoundarySpeedMps(boundaryRpm: number): number {
+  return (rpmToRadPerS(boundaryRpm) / EV_REDUCTION_RATIO) * WHEEL_RADIUS_M;
+}
+
 export function createEvDrivetrainState(): EvDrivetrainState {
   return {
     motorRpm: 0,
     motorTorqueNm: 0,
+    requestedTorqueNm: 0,
+    availableTorqueNm: getEvFullLoadTorque(0, true),
+    isBoundaryHeld: false,
     phaseSequence: 'ABC',
     em: getEvElectromagnetics(0, 0, true),
   };
@@ -277,6 +314,11 @@ export interface EvDrivetrainInput {
   gearSelector: GearSelector;
 }
 
+/** Signed wheel torque (Nm) for a motor shaft torque: τ·G·η·direction. */
+export function evWheelTorqueNm(motorTorqueNm: number, direction: -1 | 0 | 1): number {
+  return motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
+}
+
 /** Updates the EV drivetrain and returns the signed wheel torque (Nm). No shift interrupt. */
 export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainInput): number {
   const direction = selectorDirection(input.gearSelector);
@@ -286,5 +328,41 @@ export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainIn
   const throttle = direction === 0 ? 0 : clamp01(input.throttle);
   state.em = getEvElectromagnetics(state.motorRpm, throttle, input.fieldWeakening);
   state.motorTorqueNm = state.em.torqueNm;
-  return state.motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
+  state.requestedTorqueNm = state.motorTorqueNm;
+  state.availableTorqueNm = getEvFullLoadTorque(state.motorRpm, input.fieldWeakening);
+  state.isBoundaryHeld = false;
+  return evWheelTorqueNm(state.motorTorqueNm, direction);
+}
+
+/** Wheel-side description of the active torque cliff, for the boundary-aware step. */
+export interface EvWheelBoundary {
+  speedMps: number;
+  insideWheelTorqueNm: number;
+  outsideWheelTorqueNm: number;
+  boundaryRpm: number;
+  insideMotorTorqueNm: number;
+  outsideMotorTorqueNm: number;
+}
+
+export function createEvWheelBoundary(): EvWheelBoundary {
+  return { speedMps: 0, insideWheelTorqueNm: 0, outsideWheelTorqueNm: 0, boundaryRpm: 0, insideMotorTorqueNm: 0, outsideMotorTorqueNm: 0 };
+}
+
+/**
+ * Fills `out` with the active torque cliff for the current inputs (B3, #40):
+ * its road speed and the signed wheel torque on each side, computed in the
+ * same operation order as {@link stepEvDrivetrain}. Recomputed every step from
+ * the current field-weakening mode; never cached.
+ */
+export function getEvWheelBoundary(input: EvDrivetrainInput, out: EvWheelBoundary = createEvWheelBoundary()): EvWheelBoundary {
+  const direction = selectorDirection(input.gearSelector);
+  const throttle = direction === 0 ? 0 : clamp01(input.throttle);
+  const cliff = getEvTorqueDiscontinuity(input.fieldWeakening);
+  out.boundaryRpm = cliff.boundaryRpm;
+  out.speedMps = evBoundarySpeedMps(cliff.boundaryRpm);
+  out.insideMotorTorqueNm = cliff.insideTorqueNm * throttle;
+  out.outsideMotorTorqueNm = cliff.outsideTorqueNm * throttle;
+  out.insideWheelTorqueNm = evWheelTorqueNm(out.insideMotorTorqueNm, direction);
+  out.outsideWheelTorqueNm = evWheelTorqueNm(out.outsideMotorTorqueNm, direction);
+  return out;
 }
