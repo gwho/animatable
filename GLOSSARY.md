@@ -193,3 +193,9 @@ A Phase 2 lab whose central stage (stage 3, Reconstruct) has the learner rebuild
 One of the seven kinds of Phase 2 change (documentation correction, physics bug fix, research report, production physics feature, tests and baselines, educational slice, L3 companion). The type fixes the branch prefix, what the PR may change and the evidence it owes. Each type gets its own PR.
 
 *Code:* `docs/adr/0006-phase-2-work-types.md`.
+
+## Explicit Euler Step
+
+One step of the update the workbench uses to turn force into motion: speed moves by the acceleration computed at the start of the step, $v_{n+1} = v_n + a_n\,\Delta t$, and distance by the trapezoid of the start and end speeds, $x_{n+1} = x_n + \tfrac12(v_n + v_{n+1})\,\Delta t$. It is first order (error proportional to $\Delta t$) and exact only while the acceleration is constant. It is not semi-implicit Euler, which would move distance with the new speed alone.
+
+*Code:* `integrateLongitudinal` in `src/physics/vehicleDynamics.ts`.

@@ -14,7 +14,13 @@ No entries yet.
 
 ## Functions and rates of change
 
-No entries yet.
+### Rate of change as change over time (Slice 08)
+
+- **Used for:** turning "acceleration is the rate of change of speed" into something a computer can step: how much does speed change in a short time?
+- **Statement:** $a = \dfrac{\mathrm{d}v}{\mathrm{d}t} \approx \dfrac{\Delta v}{\Delta t}$, so $\Delta v \approx a\,\Delta t$. The definition $a = \mathrm{d}v/\mathrm{d}t$ is an **exact identity**; replacing it by the ratio over a finite $\Delta t$ is a **numerical approximation**, exact only when $a$ is constant over the step.
+- **Units:** (m/s²)·s = m/s: an acceleration times a time is a speed change.
+- **In code:** `integrateLongitudinal`, [`vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126).
+- **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Slice 01 units.
 
 ## Trigonometry and radians
 
@@ -30,11 +36,39 @@ No entries yet.
 
 ## Ordinary differential equations
 
-No entries yet.
+### Initial value problem for longitudinal motion (Slice 08)
+
+- **Used for:** stating what the workbench solves every frame: given today's speed and distance, where is the car a moment later?
+- **Statement:** $\dfrac{\mathrm{d}v}{\mathrm{d}t} = \dfrac{F_{\text{net}}(v)}{m}$, $\dfrac{\mathrm{d}x}{\mathrm{d}t} = v$, with $v(0)$ and $x(0)$ given (**exact identity**: Newton's second law for one straight line). With constant $a$ the solution is $v = v_0 + a t$, $x = x_0 + v_0 t + \tfrac12 a t^2$ (**exact identity**).
+- **Units:** N/kg = m/s², and (m/s) for $\mathrm{d}x/\mathrm{d}t$.
+- **In code:** `computeLongitudinalForces` gives $F_{\text{net}}/m$; `integrateLongitudinal` steps it, [`vehicleDynamics.ts` L55–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L55-L126).
+- **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Rate of change as change over time.
+
+### Explicit Euler step with a trapezoidal distance update (Slice 08)
+
+- **Used for:** advancing speed and distance by one fixed time step.
+- **Statement:** $v_{n+1} = v_n + a_n\,\Delta t$ and $x_{n+1} = x_n + \tfrac12(v_n + v_{n+1})\,\Delta t$, with $a_n = a(v_n)$ frozen for the step. A **numerical approximation**, first order in $\Delta t$; exact when $a$ is constant. It is not semi-implicit Euler, which would use $x_{n+1} = x_n + v_{n+1}\Delta t$.
+- **Units:** (m/s²)·s = m/s; (m/s)·s = m.
+- **In code:** [`vehicleDynamics.ts` L117 and L123](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126), called once per 1/60 s by the store's fixed-timestep loop.
+- **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Initial value problem for longitudinal motion.
 
 ## Numerical error
 
-No entries yet.
+### First-order global error (Slice 08)
+
+- **Used for:** knowing how much a stepped answer can be trusted, and what halving the step buys.
+- **Statement:** for a first-order method the error at a fixed end time is roughly proportional to $\Delta t$: halving the step halves the error (**numerical approximation**, holds for small enough $\Delta t$). Measured: the 30 m/s coast-down falls short of the exact 2,174.04 m by 18.554, 9.276 and 4.638 m at $\Delta t$ = 2, 1 and 0.5 s (ratios 2.000), and by 0.155 m at 1/60 s.
+- **Units:** the error has the units of the quantity, here metres.
+- **In code:** reproduced by *Slice 08: coast-down limitation* in `scripts/__tests__/slice-08-numbers.test.mjs`. Slice 09 measures the order as a log–log slope.
+- **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Explicit Euler step with a trapezoidal distance update.
+
+### Stability limit of an explicit step (Slice 08)
+
+- **Used for:** checking that the fixed step cannot blow up.
+- **Statement:** for a decaying rate $\mathrm{d}v/\mathrm{d}t = a(v)$ with $|\partial a/\partial v| = \lambda$, explicit Euler stays stable while $\Delta t < 2/\lambda$ (**exact identity** for the linearised problem; applying it to drag is an **engineering assumption**). For drag $\lambda = 2k|v|/m$, so $\Delta t < m/(k|v|) \approx 62$ s at 67 m/s, far above 0.1 s.
+- **Units:** $k$ in kg/m, $v$ in m/s, $m$ in kg: $m/(k v)$ is in seconds.
+- **In code:** `MAX_STEP_DT` = 0.1 s in `simulationStore.ts` L48 keeps every step far inside the limit.
+- **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** First-order global error.
 
 ## Feedback control
 
