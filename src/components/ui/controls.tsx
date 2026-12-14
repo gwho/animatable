@@ -1,4 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { isHeldSelectionKey } from './keyRepeat';
 
 export function Button({
   onClick,
@@ -96,6 +97,12 @@ export function Segmented<T extends string>(props: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  /**
+   * Treat a held key as one press: auto-repeated Enter/Arrow/Home/End
+   * keydowns select nothing. Use it where each selection is a deliberate
+   * driver action (the gear selector), not where repeat-to-scroll is wanted.
+   */
+  ignoreKeyRepeat?: boolean;
 }) {
   const labelId = useId();
   const groupRef = useRef<HTMLDivElement>(null);
@@ -111,6 +118,11 @@ export function Segmented<T extends string>(props: {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    if (props.ignoreKeyRepeat === true && isHeldSelectionKey(e.key, e.repeat)) {
+      // preventDefault also stops the native click a repeated Enter would fire.
+      e.preventDefault();
+      return;
+    }
     const current = Math.max(index, 0);
     const keyMap: Record<string, number> = {
       ArrowRight: current + 1,

@@ -85,6 +85,8 @@ export function ReverseComparison() {
           label="Selector (commands both drivetrains)"
           options={SELECTOR_OPTIONS}
           value={cmd}
+          // A held key is one selection: auto-repeat must not clear the Direction Inhibit latch.
+          ignoreKeyRepeat
           onChange={(v) => store.setGearSelector(v)}
         />
         <Segmented label="Animation time scale" options={SPEED_OPTIONS} value={speed} onChange={(v) => uiPrefs.set({ reverseTimeScale: toTimeScale(v) })} />
