@@ -115,20 +115,29 @@ describe('P1 analytic reference cases', () => {
 });
 
 describe('P1 external reference: R2 elasticities of 0–100 km/h to mass', () => {
-  // R2 §3 (docs/research/R2-vehicle-parameter-provenance.md): E(t100, m) = 1.023 (EV), 0.955 (ICE).
-  // Central difference at ±1 %; tolerance 0.02 covers the O(h²) curvature and R2's own rounding.
-  const elasticity = (run: (p?: SimParamOverrides) => number): number => {
-    const up = run({ vehicle: { massKg: 1_650 * 1.01 } });
-    const down = run({ vehicle: { massKg: 1_650 * 0.99 } });
-    return (up - down) / (0.02 * run());
+  // R2 §3 (docs/research/R2-vehicle-parameter-provenance.md): E(t100, m) = 1.023 (EV), 0.955 (ICE),
+  // both by central difference at ±1 %.
+  const elasticity = (run: (p?: SimParamOverrides) => number, h: number): number => {
+    const up = run({ vehicle: { massKg: 1_650 * (1 + h) } });
+    const down = run({ vehicle: { massKg: 1_650 * (1 - h) } });
+    return (up - down) / (2 * h * run());
   };
 
-  it('EV: E = 1.023 ± 0.02', () => {
-    expect(Math.abs(elasticity(evZeroTo100) - 1.023)).toBeLessThanOrEqual(0.02);
+  it('EV: E = 1.023 ± 0.002 at ±1 %, ±5 % and ±10 % (smooth: no discrete events before 100 km/h)', () => {
+    // Measured 1.0232, 1.0231, 1.0231. Tolerance: R2 quotes 3 decimals; the curvature term moves E by < 2e-4 up to ±10 %.
+    for (const h of [0.01, 0.05, 0.1]) expect(Math.abs(elasticity(evZeroTo100, h) - 1.023)).toBeLessThanOrEqual(0.002);
   });
 
-  it('ICE: E = 0.955 ± 0.02', () => {
-    expect(Math.abs(elasticity(iceZeroTo100) - 0.955)).toBeLessThanOrEqual(0.02);
+  it('ICE: E is in [0.85, 0.97] for every step size, but not stable: gearshifts land on whole steps', () => {
+    // Measured 0.8654 (±0.5 %), 0.9545 (±1 %, R2's 0.955), 0.9100 (±2 %), 0.9189 (±5 %), 0.9207 (±10 %).
+    // The 6,200 rpm upshift is detected at step boundaries and its interrupt lasts a whole number of
+    // steps (audit F17, fix B9), so a small mass change can move a shift by one step and E by ~0.1.
+    // This checks that P1 applies the mass to the ICE, not R2's third decimal; see Slice 09's ICE limits.
+    for (const h of [0.005, 0.01, 0.02, 0.05, 0.1]) {
+      const e = elasticity(iceZeroTo100, h);
+      expect(e).toBeGreaterThanOrEqual(0.85);
+      expect(e).toBeLessThanOrEqual(0.97);
+    }
   });
 });
 
@@ -147,6 +156,13 @@ describe('P1 invalid parameters fail fast with the field name', () => {
     ['wheel radius (fixed, ADR 0007)', { vehicle: { wheelRadiusM: 0.33 } as never }, /vehicle\.wheelRadiusM.*not overridable/],
     ['unknown vehicle key', { vehicle: { mass: 1_650 } as never }, /vehicle\.mass\b.*unknown/],
     ['unknown group', { battery: {} } as never, /battery.*unknown/],
+    ['inherited key "constructor"', { vehicle: { constructor: 5 } } as never, /vehicle\.constructor.*unknown/],
+    ['inherited key "toString"', JSON.parse('{"vehicle":{"toString":1}}') as never, /vehicle\.toString.*unknown/],
+    ['a null group', { vehicle: null } as never, /vehicle must be an object/],
+    ['a number as the group', { vehicle: 5 } as never, /vehicle must be an object/],
+    ['an array as params', [] as never, /params must be an object/],
+    ['an overflowing mass (m·g = ∞)', { vehicle: { massKg: 1e308 } }, /vehicle\.massKg must be ≤ 1000000/],
+    ['a subnormal mass (F/m = ∞)', { vehicle: { massKg: 1e-320 } }, /vehicle\.massKg must be ≥ 0\.000001/],
   ];
 
   for (const [label, params, message] of bad) {

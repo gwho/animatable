@@ -46,27 +46,43 @@ function fail(path: string, problem: string): never {
   throw new RangeError(`SimParams: ${path} ${problem}`);
 }
 
+/**
+ * Numerical safety limits, not physical plausibility: they keep m·g, ½ρC_dA·v²
+ * and F/m finite for any speed the store allows, so a valid-looking but
+ * extreme value cannot turn the state into NaN or Infinity after one step.
+ */
+export const SIM_PARAM_MAX = 1e6;
+export const SIM_PARAM_MIN_POSITIVE = 1e-6;
+
 function checkValue(path: string, value: unknown, bound: Bound): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     fail(path, `must be a finite number, got ${typeof value === 'number' ? String(value) : typeof value}`);
   }
   if (bound === 'positive' && !(value > 0)) fail(path, `must be > 0, got ${value}`);
   if (bound === 'non-negative' && !(value >= 0)) fail(path, `must be ≥ 0, got ${value}`);
+  if (bound === 'positive' && value < SIM_PARAM_MIN_POSITIVE) fail(path, `must be ≥ ${SIM_PARAM_MIN_POSITIVE}, got ${value}`);
+  if (value > SIM_PARAM_MAX) fail(path, `must be ≤ ${SIM_PARAM_MAX}, got ${value}`);
   return value;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
  * Merges `overrides` onto DEFAULT_PARAMS, validates every given field and
  * returns a new deep-frozen object. With no overrides (or empty groups) it
  * returns DEFAULT_PARAMS itself. Throws a RangeError naming the field on an
- * unknown group or key, a non-finite or out-of-range value, or the wheel
- * radius. Never clamps.
+ * unknown group or key, a group that is not an object, a value that is not a
+ * finite number or is outside its range (including SIM_PARAM_MAX and
+ * SIM_PARAM_MIN_POSITIVE), or the wheel radius. Never clamps.
  */
 export function resolveSimParams(overrides: SimParamOverrides = {}): Readonly<SimParams> {
-  if (overrides === null || typeof overrides !== 'object') fail('params', 'must be an object');
+  if (!isPlainObject(overrides)) fail('params', 'must be an object');
   for (const group of Object.keys(overrides)) {
     if (!GROUPS.includes(group)) fail(group, `is an unknown parameter group (P1 has: ${GROUPS.join(', ')})`);
   }
+  if (overrides.vehicle !== undefined && !isPlainObject(overrides.vehicle)) fail('vehicle', 'must be an object');
 
   const vehicleOverrides: Record<string, unknown> = { ...overrides.vehicle };
   const keys = Object.keys(vehicleOverrides);
@@ -75,9 +91,9 @@ export function resolveSimParams(overrides: SimParamOverrides = {}): Readonly<Si
   for (const key of keys) {
     const path = `vehicle.${key}`;
     if (key === 'wheelRadiusM') fail(path, 'is not overridable: the drivetrain reads WHEEL_RADIUS_M directly (ADR 0007)');
-    const bound = VEHICLE_BOUNDS[key as keyof VehicleParamOverrides];
-    if (bound === undefined) fail(path, 'is an unknown vehicle parameter');
-    checkValue(path, vehicleOverrides[key], bound);
+    // Own keys only: `constructor`, `toString` and friends are inherited, not parameters.
+    if (!Object.hasOwn(VEHICLE_BOUNDS, key)) fail(path, 'is an unknown vehicle parameter');
+    checkValue(path, vehicleOverrides[key], VEHICLE_BOUNDS[key as keyof VehicleParamOverrides]);
   }
 
   const vehicle: VehicleParams = Object.freeze({ ...VEHICLE_PARAMS, ...(vehicleOverrides as VehicleParamOverrides) });
