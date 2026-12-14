@@ -151,8 +151,35 @@
           <p id="step-note" aria-live="polite"></p>
         </section>
 
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">3. Predict before you explore</h2>
+          <p>Answer both before you touch the slider in section 4.</p>
+          <div class="question" data-answer="b">
+            <p>Constant 2 m/s² from rest for 10 s covers exactly 100 m. If Δt goes from 0.1 s to 2 s, the distance the workbench's rules give at 10 s is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">more than 100 m</button>
+              <button type="button" data-choice="b">exactly 100 m</button>
+              <button type="button" data-choice="c">less than 100 m</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>With a constant acceleration the speed rises in a straight line, so the trapezoid is the exact area under it at any step length.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>A car coasts from 30 m/s with no drive force; drag and rolling resistance slow it. With Δt = 2 s instead of 1/60 s, its stopping distance is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">longer</button>
+              <button type="button" data-choice="b">the same</button>
+              <button type="button" data-choice="c">shorter</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Each step freezes the drag at its start-of-step value, which is the highest speed in that step, so the car is slowed a little too hard every step: 18.55 m short of the exact 2,174.04 m at Δt = 2 s.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
         <section aria-labelledby="explore-title">
-          <h2 id="explore-title">3. Explore the step length</h2>
+          <h2 id="explore-title">4. Explore the step length</h2>
           <fieldset>
             <legend>Scenario</legend>
             <label><input type="radio" name="scenario" value="constant" checked> Constant 2 m/s² for 10 s</label>
@@ -181,6 +208,71 @@
           </p>
         </section>
 
+        <section data-quiz aria-labelledby="check-title">
+          <h2 id="check-title">5. Check yourself</h2>
+          <div class="question" data-answer="b">
+            <p>Explain: in the velocity rule, what does a<sub>n</sub>Δt stand for?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The distance covered in the step</button>
+              <button type="button" data-choice="b">The speed gained in the step, if the acceleration stayed at its start value</button>
+              <button type="button" data-choice="c">The average speed during the step</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Acceleration is speed gained per second; times the step length it is the speed gained, under the frozen-acceleration assumption. Units: (m/s²)(s) = m/s.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: v<sub>n</sub> = 10 m/s, a<sub>n</sub> = −0.5 m/s², Δt = 0.1 s. What are v<sub>n+1</sub> and the distance covered in the step?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">9.95 m/s and 0.9975 m</button>
+              <button type="button" data-choice="b">9.95 m/s and 1.0 m</button>
+              <button type="button" data-choice="c">9.5 m/s and 0.975 m</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>v = 10 − 0.5 × 0.1 = 9.95 m/s; distance = ½(10 + 9.95) × 0.1 = 0.9975 m. 1.0 m would use the start speed only.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Read code: in <code>integrateLongitudinal</code> at 08ddbee, which line is the distance rule?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">L117, <code>let v1 = v0 + … * step</code></button>
+              <button type="button" data-choice="b">L120, the sign-change check</button>
+              <button type="button" data-choice="c">L123, <code>state.distanceM + 0.5 * (v0 + v1) * step</code></button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>L123 adds the trapezoid ½(v0 + v1)·Δt, using v1 after the Zero-Speed Clamp. L117 is the velocity rule.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Predict a change: the same net force acts on a car twice as heavy. What happens to the speed gained in each step?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">It halves</button>
+              <button type="button" data-choice="b">It stays the same</button>
+              <button type="button" data-choice="c">It doubles</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>a = F/m halves when m doubles, and the speed gained is a·Δt.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Spot the bug: someone writes <code>state.distanceM += v1 * step</code>. In Example A (2 m/s², Δt = 1 s, 5 steps) the distance becomes…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">20 m</button>
+              <button type="button" data-choice="b">30 m</button>
+              <button type="button" data-choice="c">25 m, unchanged</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Using the end speed for the whole step over-counts: 2 + 4 + 6 + 8 + 10 = 30 m. That is semi-implicit Euler, which the code is not.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Where does this model stop being reliable?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Whenever the car is accelerating</button>
+              <button type="button" data-choice="b">Only above 100 km/h</button>
+              <button type="button" data-choice="c">When the acceleration changes a lot within one step, as in a coast-down at a large Δt or at a sudden torque change</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Constant acceleration is handled exactly. The error comes from the acceleration changing inside a step, and it shrinks in proportion to Δt.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
       </main>
 
       <nav class="pager" aria-label="Lessons">
