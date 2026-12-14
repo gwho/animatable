@@ -110,3 +110,49 @@ describe('Slice 08, worked example B: EV full-throttle launch, three 60 Hz steps
     }
   });
 });
+
+describe('Slice 08: obvious-way and limitation numbers', () => {
+  it('Example A with start-speed distance gives 20 m, with new-speed distance 30 m', () => {
+    let v = 0;
+    let left = 0;
+    let semi = 0;
+    for (let i = 0; i < 5; i += 1) {
+      left += v * 1;
+      v += 2;
+      semi += v * 1;
+    }
+    assert.equal(left, 20);
+    assert.equal(semi, 30);
+  });
+
+  it('stability bound m/(k·|v|) at 67 m/s is about 62 s', () => {
+    assert.ok(Math.abs(m / (k * 67) - 62.43) < 0.01);
+  });
+
+  it('Slice 08: coast-down limitation — shortfall vs the closed form halves with Δt', () => {
+    const exact = (m / (2 * k)) * Math.log(1 + (k * 30 * 30) / rollingN);
+    assert.ok(Math.abs(exact - 2174.04) < 0.005, `exact ${exact}`);
+    const quoted = new Map([
+      [1 / 60, [2173.89, 0.155]],
+      [0.5, [2169.406, 4.638]],
+      [1, [2164.768, 9.276]],
+      [2, [2155.49, 18.554]],
+    ]);
+    const shortfall = new Map();
+    for (const [dt, [xQuoted, shortQuoted]] of quoted) {
+      const s = { velocityMps: 30, distanceM: 0 };
+      while (s.velocityMps > 0) {
+        P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt);
+      }
+      // Display rounding of the tutorial table: 3 decimals (0.0005 m).
+      assert.ok(Math.abs(s.distanceM - xQuoted) < 0.0006, `x at dt ${dt}: ${s.distanceM}`);
+      assert.ok(Math.abs(exact - s.distanceM - shortQuoted) < 0.0006, `short at dt ${dt}`);
+      assert.ok(s.distanceM < exact);
+      shortfall.set(dt, exact - s.distanceM);
+    }
+    for (const [big, small] of [[2, 1], [1, 0.5]]) {
+      const ratio = shortfall.get(big) / shortfall.get(small);
+      assert.ok(Math.abs(ratio - 2) < 0.001, `ratio ${big}/${small} = ${ratio}`);
+    }
+  });
+});

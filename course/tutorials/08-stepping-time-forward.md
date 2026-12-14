@@ -196,3 +196,40 @@ vehicle.accelerationMps2 = forces.accelerationMps2;
 ```
 
 The order is the definition of "explicit": forces are computed from the speed **before** the step, then the step is taken. In [`stepOnce`, L251–281](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/simulationStore.ts#L251-L281) the same order holds one level up: the drivetrain computes wheel torque from the start-of-step speed (L268–273), then `integrateVehicle` steps the car (L275), then time advances by `dt` (L279). `store.step()` defaults `dt` to `FIXED_DT` = 1/60 s ([L360–366](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/simulationStore.ts#L360-L366)).
+
+## Why Not the Obvious Way?
+
+| Obvious approach | What goes wrong here | What the codebase does instead | Where (file:lines) |
+| --- | --- | --- | --- |
+| Compute position directly with $x = \tfrac12 a t^2$ every frame | Only true when $a$ never changes. Drag, gear changes and the torque curve change $a$ all the time, so the formula is simply wrong for the car | Steps the state forward one tick at a time from the current forces | `vehicleDynamics.ts` L110–126 |
+| Step by the real time since the last browser frame | Frame times jitter, so two runs differ; a long pause gives one giant, inaccurate step | Fixed 1/60 s steps from an accumulator, so every run is identical (Fixed-Timestep Loop, ADR 0002) | `simulationStore.ts` L46, L368–380 |
+| Distance with the start speed, $x \mathrel{+}= v_n\,\Delta t$ | Under-counts every accelerating step by $\tfrac12 a\,\Delta t^2$: Example A would give 20 m instead of 25 m | The trapezoid, $\tfrac12(v_n + v_{n+1})\Delta t$, exact for constant $a$ | `vehicleDynamics.ts` L123 |
+| Distance with the new speed, $x \mathrel{+}= v_{n+1}\Delta t$ ("semi-implicit Euler") | Over-counts: Example A gives 30 m. Its real strength, energy behaviour in oscillators, buys nothing for a car that only speeds up or coasts | The trapezoid | `vehicleDynamics.ts` L123 |
+| A higher-order method such as RK4 | Four force evaluations per step, and the drivetrain's state changes (clutch, shifts, stalls) do not fit a method that re-evaluates mid-step. At 60 Hz the simple method is already within 0.16 m over a 2.2 km coast-down | First-order explicit step, with its error measured (Slice 09) and its discontinuities handled as events (Slice 11) | `vehicleDynamics.ts` L95–109 (comment) |
+
+## Common Misconceptions
+
+- **"The simulator solves F = ma exactly."** It solves it approximately, one frozen-acceleration step at a time. It is exact only while the acceleration is constant (Example A).
+- **"The integrator is semi-implicit Euler."** It is not; that name was corrected in D1 (#42). Semi-implicit Euler moves distance with the new speed alone and would make Example A 30 m.
+- **"The acceleration readout is the acceleration at the end of the step."** `vehicle.accelerationMps2` is $a_n$, the value used *during* the step, computed from the start-of-step speed (`simulationStore.ts` L194–196).
+- **"A smaller step is always better."** At constant acceleration it changes nothing: 25 m at any $\Delta t$. Where forces do change, smaller steps help, but cost more steps per second; the workbench fixes $\Delta t$ = 1/60 s so results are repeatable.
+- **"Average speed over a step is the average of start and end speed."** Only when speed changes linearly, that is when acceleration is constant. That is exactly the assumption the method makes.
+
+## Model Assumptions and Limitations
+
+- **Valid range:** one straight line of motion (longitudinal only), $0 < \Delta t \le 0.1$ s (`MAX_STEP_DT`, `simulationStore.ts` L48; the store clamps larger requests). The force model's own limits (Slices 02 and 11) still apply.
+- **Sign conventions:** $x$ and $v$ positive forward. Forces positive forward: drag and rolling resistance oppose the motion, grade force is negative uphill.
+- **Boundary conditions:** starts from the state you give it; at $v = 0$ rolling resistance acts as static friction, and a sign change within one step becomes an exact stop (Zero-Speed Clamp, L119–121).
+- **Numerical stability:** **engineering assumption checked here.** For drag alone, $a = -k v^2/m$ changes with speed at the rate $|\partial a/\partial v| = 2k|v|/m$, and explicit Euler stays stable while $\Delta t < 2/|\partial a/\partial v| = m/(k\,|v|)$ (the standard limit for a decaying rate; beyond it each step overshoots and the error grows). At the EV's top speed, 67 m/s, that is $1{,}650/(0.39445 \times 67) \approx 62$ s, far above 0.1 s. The workbench is nowhere near the edge.
+- **Where it stops being reliable:** when the acceleration changes a lot *within* one step. Demonstration: a coast-down from 30 m/s on flat ground with no drive force. The **exact** stopping distance (closed form, T0's oracle) is $\frac{m}{2k}\ln\!\left(1 + \frac{k v_0^2}{C_{rr} m g}\right) = 2{,}174.04$ m. Calling `integrateLongitudinal` directly with larger steps:
+
+  | $\Delta t$ (s) | Euler distance (m) | Short by (m) | Relative |
+  | --- | --- | --- | --- |
+  | 1/60 | 2,173.890 | 0.155 | 7.1e-5 |
+  | 0.5 | 2,169.406 | 4.638 | 2.1e-3 |
+  | 1 | 2,164.768 | 9.276 | 4.3e-3 |
+  | 2 | 2,155.490 | 18.554 | 8.5e-3 |
+
+  Each halving of $\Delta t$ halves the shortfall (ratios 2.000): the **numerical approximation** is first order, as stated in §3. It always falls short here, because the start-of-step speed is the highest in the step, so drag is over-estimated. Step-size effects like this, and the discontinuities that make them worse (torque cliffs, shifts), are Slices 09 and 11.
+
+Reproduced by: *Slice 08: coast-down limitation* in `scripts/__tests__/slice-08-numbers.test.mjs`.
