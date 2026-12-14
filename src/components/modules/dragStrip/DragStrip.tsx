@@ -3,6 +3,7 @@ import { QUARTER_MILE_M, effectiveSelector, type SimulationControls, type UiSnap
 import { simulationStore as store } from '../../../app/simulation';
 import { useAnimationFrame } from '../../../hooks/useAnimationFrame';
 import { MPS_TO_KMH, MPS_TO_MPH, formatFixed, formatInt, setAttr, setText } from '../../shared/format';
+import { formatQuarterMile } from './quarterMileLabel';
 
 const TRACK_HEIGHT = 168;
 const LANES = { ice: { y: 30, h: 60 }, ev: { y: 98, h: 60 } } as const;
@@ -121,7 +122,7 @@ export function DragStrip({ ui, active }: { ui: UiSnapshot; active: boolean }) {
       setText(L.gap, Math.abs(gap) < 0.05 ? 'level' : `${gap > 0 ? '+' : '−'}${formatFixed(Math.abs(gap), 1)} m`);
       // Run-scoped record from the store: survives leaving and re-entering this module.
       const rec = v.quarterMile;
-      setText(L.et, rec ? `${rec.timeS.toFixed(2)} s @ ${(rec.trapSpeedMps * MPS_TO_KMH).toFixed(0)} km/h` : '—');
+      setText(L.et, formatQuarterMile(rec));
       if (L.miniDot) {
         const pct = Math.min(100, Math.max(0, (v.distanceM / QUARTER_MILE_M) * 100));
         L.miniDot.style.left = `${pct.toFixed(2)}%`;
