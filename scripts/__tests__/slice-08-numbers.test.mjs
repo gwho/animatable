@@ -192,3 +192,26 @@ describe('Slice 08: lab numbers', () => {
     assert.ok(Math.abs(s.distanceM - -0.000119305) < 5e-10, `x ${s.distanceM}`);
   });
 });
+
+describe('Slice 08: lab stage 3 table', () => {
+  it('expected inputs and outputs, against integrateLongitudinal', () => {
+    const rows = [
+      [[0, 0, 2, 1], [2, 1]],
+      [[4, 4, 2, 1], [6, 9]],
+      [[0, 0, 6.35955273, 1 / 60], [0.105992545, 0.000883271212]],
+      [[0.01, 0, -1, 1 / 60], [0, 0.0000833]],
+    ];
+    for (const [[v, x, a, dt], [vExp, xExp]] of rows) {
+      const s = P.integrateLongitudinal({ velocityMps: v, distanceM: x }, a, dt);
+      // Quoted to 9 significant figures (3 for the last row): relative 5e-9, absolute 5e-8 m.
+      assert.ok(Math.abs(s.velocityMps - vExp) <= 5e-9 * Math.abs(vExp), `v ${s.velocityMps}`);
+      assert.ok(Math.abs(s.distanceM - xExp) <= Math.max(5e-9 * xExp, xExp < 1e-3 ? 5e-8 : 0), `x ${s.distanceM}`);
+    }
+  });
+
+  it('NaN acceleration from 5 m/s, Δt = 0.1 s: the merged code coasts on (v = 5, x = 0.5)', () => {
+    const s = P.integrateLongitudinal({ velocityMps: 5, distanceM: 0 }, Number.NaN, 0.1);
+    assert.equal(s.velocityMps, 5);
+    assert.equal(s.distanceM, 0.5);
+  });
+});

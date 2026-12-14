@@ -74,3 +74,114 @@ Then run `npx vitest run`.
 Revert with `git checkout -- src/physics/vehicleDynamics.ts`.
 
 </details>
+
+## Stage 3: Reconstruct (TDD, red first)
+
+- **Problem:** write your own `eulerStep(state, a, dt)` that advances a `{ velocityMps, distanceM }` state by one step, and prove it equals the production `integrateLongitudinal` on the tutorial's examples.
+- **Starting interface:** create the scratch file `src/physics/__tests__/lab08-euler.test.ts` (Vitest collects it; do not commit it) with this content:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { computeLongitudinalForces, integrateLongitudinal, type LongitudinalState } from '../index';
+
+// Your step function. Start from this stub; it is wrong on purpose (red first).
+function eulerStep(state: LongitudinalState, accelerationMps2: number, dt: number): LongitudinalState {
+  return state;
+}
+
+describe('lab 08: eulerStep', () => {
+  it('Example A: three hand-traced steps at 2 m/s², Δt = 1 s', () => {
+    const s = { velocityMps: 0, distanceM: 0 };
+    const expected = [[2, 1], [4, 4], [6, 9]];
+    for (const [v, x] of expected) {
+      eulerStep(s, 2, 1);
+      expect([s.velocityMps, s.distanceM]).toEqual([v, x]);
+    }
+  });
+
+  it('Example B: three EV launch steps equal integrateLongitudinal bit for bit', () => {
+    const mine = { velocityMps: 0, distanceM: 0 };
+    const real = { velocityMps: 0, distanceM: 0 };
+    for (let i = 0; i < 3; i += 1) {
+      const a = computeLongitudinalForces(3420, mine.velocityMps, 0).accelerationMps2;
+      eulerStep(mine, a, 1 / 60);
+      integrateLongitudinal(real, a, 1 / 60);
+      expect(Object.is(mine.velocityMps, real.velocityMps)).toBe(true);
+      expect(Object.is(mine.distanceM, real.distanceM)).toBe(true);
+    }
+  });
+
+  it('a coasting car that would overshoot zero stops exactly at 0', () => {
+    const s = eulerStep({ velocityMps: 0.01, distanceM: 0 }, -1, 1 / 60);
+    expect(s.velocityMps).toBe(0);
+    expect(s.distanceM).toBeCloseTo(0.5 * 0.01 * (1 / 60), 15);
+  });
+});
+```
+
+- **Expected inputs and outputs:**
+
+  | Input ($v_n$, $x_n$, $a$, $\Delta t$) | Output ($v_{n+1}$, $x_{n+1}$) | Why |
+  | --- | --- | --- |
+  | 0, 0, 2, 1 | 2, 1 | Example A, step 1 |
+  | 4, 4, 2, 1 | 6, 9 | Example A, step 3 |
+  | 0, 0, 6.35955273, 1/60 | 0.105992545, 0.000883271212 | Example B, step 1 (3,420 N·m at the wheels is the EV at full throttle) |
+  | 0.01, 0, −1, 1/60 | 0, 0.0000833 | Would reverse in one step: stops at exactly 0, covering only the area down to zero |
+
+- **First failing test:** run `npx vitest run src/physics/__tests__/lab08-euler.test.ts`. All 3 tests fail (reproduced): the stub returns the state unchanged, so Example A still reads `[0, 0]` where `[2, 1]` is expected. Keep it red until you have read the hints you need.
+
+<details>
+<summary>Hint 1: the order of the two lines</summary>
+
+You need $v_{n+1}$ before you can compute the distance (it is in the trapezoid), but you also need $v_n$. Keep the old speed in a local variable before you overwrite anything.
+
+</details>
+
+<details>
+<summary>Hint 2: why "bit for bit" can fail</summary>
+
+Floating-point addition is not associative. `0.5 * (v0 + v1) * dt` and `(v0 + v1) * dt / 2` are equal in exact arithmetic but can differ in the last bit. Write the trapezoid in the same order as L123 to pass the Example B test.
+
+</details>
+
+<details>
+<summary>Hint 3: the stop</summary>
+
+If the speed has a sign at the start and the new speed has a different sign, the car would roll back within one step; set the new speed to 0 first, then compute the distance with that 0.
+
+</details>
+
+<details>
+<summary>Reference solution</summary>
+
+```ts
+function eulerStep(state: LongitudinalState, accelerationMps2: number, dt: number): LongitudinalState {
+  const v0 = state.velocityMps;
+  let v1 = v0 + accelerationMps2 * dt;
+  if (v0 !== 0 && Math.sign(v1) !== Math.sign(v0)) v1 = 0; // stop, don't reverse
+  state.distanceM = state.distanceM + 0.5 * (v0 + v1) * dt;
+  state.velocityMps = v1;
+  return state;
+}
+```
+
+With it, all 3 tests pass (reproduced at 08ddbee).
+
+</details>
+
+**Compare with the merged implementation:** [`integrateLongitudinal`, L110–126 at 08ddbee](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126). Three differences, all defensive:
+
+1. `finiteOr` on the speed, the acceleration, the step and the result (L115–117, L123): a NaN from anywhere upstream becomes 0 instead of spreading to every later step.
+2. `Math.max(0, …)` on `dt` (L116): a negative step is treated as no step.
+3. `signWithDeadband` instead of `Math.sign` (L119–121): speeds within a tiny band around zero count as zero, so float noise near rest cannot flip the sign every step.
+
+None of them changes a single bit on the three examples, which is why your tests pass. Write one more test that tells your version and the merged one apart (try `NaN` as the acceleration from 5 m/s with $\Delta t$ = 0.1 s), and watch it fail.
+
+<details>
+<summary>What the NaN test shows</summary>
+
+The reference solution turns `NaN` into a stop: `Math.sign(NaN)` is `NaN`, which differs from the old sign, so it returns $v = 0$, $x = 0.25$ m. The merged code treats the bad acceleration as 0 and coasts on: $v = 5$ m/s, $x = 0.5$ m. Neither is "physics"; the merged choice is documented and tested (Slice 01's NaN guards), yours is an accident.
+
+</details>
+
+Then delete the scratch file.
