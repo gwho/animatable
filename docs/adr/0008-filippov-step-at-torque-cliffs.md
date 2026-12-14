@@ -9,7 +9,7 @@ ADR 0006 reserves 0007 for the SimParams feature (P1), so this record takes 0008
 
 The EV envelope has a Torque Cliff in each mode: 400 N·m to 0 above 4,500 rpm with field weakening off, 100 N·m to 0 above 18,000 rpm with it on. The explicit Euler step evaluates torque at the start-of-step speed, so near a cliff it alternates between full and zero torque. At 60 Hz the car chattered about 60.5 km/h with a 400 N·m torque swing and 3.4 acceleration sign flips per second; the terminal speed depended on the timestep (0.27 km/h spread across 30–120 Hz).
 
-The continuous system has a well-defined answer: a Filippov sliding mode, in which the car holds the cliff speed with the torque that exactly balances road load (Filippov, *Differential Equations with Discontinuous Righthand Sides*, Kluwer 1988).
+The continuous *model* has a well-defined answer: a Filippov sliding mode, in which the car holds the cliff speed with the torque that exactly balances road load (Filippov, *Differential Equations with Discontinuous Righthand Sides*, Kluwer 1988). This is a property of the idealised cliff, not of real motors: the 4,500 rpm cliff is the R = L = 0 limit (CLAUDE.md, D2), and a real machine fades gradually and settles where that fade meets road load. The chatter, by contrast, is purely numerical, so removing it is right whatever the cliff's realism.
 
 ## Decision
 

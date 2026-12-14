@@ -196,12 +196,12 @@ One of the seven kinds of Phase 2 change (documentation correction, physics bug 
 
 ## Torque Cliff
 
-A jump discontinuity in the EV's full-load torque envelope: 400 N·m to 0 just above 4,500 rpm with field weakening off, and 100 N·m to 0 just above 18,000 rpm with it on. Only one is active per mode. Stepping a jump with explicit Euler makes the car chatter about the cliff speed; the store instead applies the Filippov rule there (B3, #40).
+A jump discontinuity in the EV's full-load torque envelope: 400 N·m to 0 just above 4,500 rpm with field weakening off, and 100 N·m to 0 just above 18,000 rpm with it on. Only one is active per mode. The 4,500 rpm cliff is an idealisation of the model (R = L = 0, back-EMF compared directly with the bus); a real machine fades gradually. Stepping a jump with explicit Euler makes the car chatter about the cliff speed; the store instead applies the Filippov rule there (B3, #40).
 
 *Code:* `getEvTorqueDiscontinuity` in `powertrains.ts`; `integrateLongitudinalWithBoundary` in `vehicleDynamics.ts`.
 
 ## Equilibrium Torque
 
-The torque a car holds at a Torque Cliff when both sides push it onto the cliff speed (a Filippov sliding mode): exactly enough to cancel road load, so the net force is zero. It lies between the two one-sided torques, so it never exceeds the envelope and never brakes. Reported as `motorTorqueNm` with `isBoundaryHeld = true`.
+The torque a car holds at a Torque Cliff when both sides push it onto the cliff speed (a Filippov sliding mode): exactly enough to cancel road load, so the net force is zero. It lies between the two one-sided torques, so it never exceeds the envelope and never brakes. Reported as `motorTorqueNm` with `isBoundaryHeld = true`. It is the exact solution of the idealised cliff model, not a prediction for a real motor, which would settle where its gradual torque fade meets road load.
 
 *Code:* `classifyBoundary` and `writeHeldForces` in `vehicleDynamics.ts`.

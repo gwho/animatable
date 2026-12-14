@@ -278,6 +278,8 @@ export function integrateLongitudinalWithBoundary(
 
   const tractiveN = f0.tractiveN;
   const roadN = f0.netN - f0.tractiveN;
+  // Work fields assume the plain Euler update; in a step where integrateLongitudinal
+  // clamps a sign reversal to an exact stop they no longer sum to ΔKE.
   integrateLongitudinal(state, f0.accelerationMps2, dt);
   const dx = 0.5 * (v0 + state.velocityMps) * step;
   out.tractiveWorkJ = tractiveN * dx;
@@ -354,7 +356,12 @@ function splitAtCrossing(
     return out;
   }
 
-  // Second sub-interval: the destination side's force, evaluated at v_b.
+  // Second sub-interval: the destination side's force, evaluated at v_b (the
+  // readouts report this value, per the "final sub-interval" meaning). If the
+  // Euler step overshot outward but the rule says inside, the car bounces back
+  // from v_b; that is still reported as 'transversal' (an event at t_c).
+  // No sign-reversal clamp here: v_b is far from 0 for any caller with a
+  // realistic boundary, so v2 cannot pass through zero in one step.
   const torque = sideTorque(boundary, rule);
   const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces);
   const v2 = vb + f.accelerationMps2 * rem;

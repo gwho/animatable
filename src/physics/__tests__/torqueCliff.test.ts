@@ -308,7 +308,7 @@ describe('B3: integrateLongitudinalWithBoundary (pure)', () => {
   it('correctness: no jump, no crossing, zero dt or zero acceleration → exactly integrateLongitudinal', () => {
     const noJump: TractiveBoundary = { speedMps: V_BASE_MPS, insideWheelTorqueNm: 0, outsideWheelTorqueNm: 0 };
     const cases: [number, number, number, number, TractiveBoundary][] = [
-      [V_BASE_MPS - 0.01, 0, 0, DT, noJump], // coast through v_b, throttle 0
+      [V_BASE_MPS + 0.002, 0, 0, DT, noJump], // coast inward through v_b, throttle 0 (crosses: a ≈ −0.185 m/s²)
       [10, wheel(400, 1), 0, DT, baseBoundary(1, 1)], // far from the cliff
       [V_BASE_MPS - 0.05, wheel(400, 1), 0, 0, baseBoundary(1, 1)], // dt = 0
       [0, 0, 0, DT, baseBoundary(1, 1)], // standstill, a = 0
@@ -326,12 +326,44 @@ describe('B3: integrateLongitudinalWithBoundary (pure)', () => {
   });
 
   it('correctness: a step ending exactly on v_b is not an event; the next step classifies it', () => {
-    // Choose dt so that v0 + a0·dt lands on v_b exactly is impractical; instead
-    // check the strict inequality directly: starting on v_b is never a crossing.
-    const st = { velocityMps: V_BASE_MPS, distanceM: 0 };
-    const res = integrateLongitudinalWithBoundary(st, wheel(400, 1), 0, DT, baseBoundary(1, 1));
-    expect(res.crossingTimeS).toBe(0);
-    expect(res.outcome).toBe('sliding');
+    // Find a start speed whose Euler end lands on v_b exactly in floating point.
+    const torque = wheel(400, 1);
+    const a0 = computeLongitudinalForces(torque, V_BASE_MPS - 0.01, 0).accelerationMps2;
+    let v0 = Number.NaN;
+    let dt = Number.NaN;
+    for (let k = 1; k < 2_000 && Number.isNaN(v0); k += 1) {
+      const start = V_BASE_MPS - k * 1e-5;
+      const a = computeLongitudinalForces(torque, start, 0).accelerationMps2;
+      const h = (V_BASE_MPS - start) / a;
+      if (start + a * h === V_BASE_MPS) {
+        v0 = start;
+        dt = h;
+      }
+    }
+    expect(Number.isNaN(v0), `a0 ≈ ${a0}`).toBe(false);
+    const st = { velocityMps: v0, distanceM: 0 };
+    const first = integrateLongitudinalWithBoundary(st, torque, 0, dt, baseBoundary(1, 1));
+    expect(first.outcome).toBe('none'); // strict sign change: landing on v_b is no crossing
+    expect(st.velocityMps).toBe(V_BASE_MPS);
+    const second = integrateLongitudinalWithBoundary(st, 0, 0, DT, baseBoundary(1, 1));
+    expect(second.outcome).toBe('sliding');
+    expect(second.crossingTimeS).toBe(0);
+  });
+
+  it('correctness: t_c always lies in [0, dt] (property sweep over crossing steps)', () => {
+    // The clamp only absorbs rounding; this sweep checks the bound wherever a crossing occurs.
+    let crossings = 0;
+    for (let i = 1; i <= 400; i += 1) {
+      for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+        const st = { velocityMps: V_BASE_MPS - i * 1e-4, distanceM: 0 };
+        const res = integrateLongitudinalWithBoundary(st, wheel(400, 1), 0, dt, baseBoundary(1, 1));
+        if (res.outcome === 'none') continue;
+        crossings += 1;
+        expect(res.crossingTimeS).toBeGreaterThanOrEqual(0);
+        expect(res.crossingTimeS).toBeLessThanOrEqual(dt);
+      }
+    }
+    expect(crossings).toBeGreaterThan(100);
   });
 
   it('correctness: non-finite inputs give finite outputs and no hold', () => {
@@ -414,6 +446,38 @@ describe('B3: the store holds the EV at its torque cliff', () => {
       expect(Object.is(ev.velocityMps, ref.velocityMps)).toBe(true);
       expect(Object.is(ev.distanceM, ref.distanceM)).toBe(true);
     }
+  });
+
+  it('correctness: max cliff, partial throttle — 0.8 holds at v_b, 0.7 (below u* = 0.736) never does and is bit-identical to plain Euler', () => {
+    const held = storeAt({ throttle: 0.8, fieldWeakening: true });
+    steps(held.store, 200 * 60);
+    expect(held.ev.velocityMps).toBe(evBoundarySpeedMps(EV_MAX_RPM));
+    const tauEq = (-road(V_MAX_MPS, 0) * r) / (9 * 0.95);
+    expect(Math.abs(held.ev.motorTorqueNm - tauEq) / tauEq).toBeLessThan(1e-9);
+    const free = storeAt({ throttle: 0.7, fieldWeakening: true });
+    const ref = { velocityMps: 0, distanceM: 0 };
+    const refDrive = createEvDrivetrainState();
+    for (let i = 0; i < 200 * 60; i += 1) {
+      free.store.step();
+      const torque = stepEvDrivetrain(refDrive, { throttle: 0.7, fieldWeakening: true, gearSelector: 'D', velocityMps: ref.velocityMps });
+      integrateLongitudinal(ref, computeLongitudinalForces(torque, ref.velocityMps, 0).accelerationMps2, FIXED_DT);
+    }
+    expect(free.ev.isBoundaryHeld).toBe(false);
+    expect(Object.is(free.ev.velocityMps, ref.velocityMps)).toBe(true);
+    expect(free.ev.velocityMps).toBeLessThan(V_MAX_MPS);
+  });
+
+  it('correctness: a throttle-0 coast from above the cliff through v_b is bit-identical to plain Euler', () => {
+    const { store, ev } = storeAt({ throttle: 0, fieldWeakening: false });
+    store.setVehicleSpeed(25);
+    const ref = { velocityMps: 25, distanceM: 0 };
+    for (let i = 0; i < 60 * 60; i += 1) {
+      store.step();
+      integrateLongitudinal(ref, computeLongitudinalForces(0, ref.velocityMps, 0).accelerationMps2, FIXED_DT);
+    }
+    expect(ev.velocityMps).toBeLessThan(V_BASE_MPS); // it did coast through the cliff
+    expect(Object.is(ev.velocityMps, ref.velocityMps)).toBe(true);
+    expect(Object.is(ev.distanceM, ref.distanceM)).toBe(true);
   });
 
   it('correctness: max cliff — a 5 % grade releases the hold (threshold ≈ 4.37 %)', () => {
@@ -641,7 +705,7 @@ function runStore(c: RefCase, dt: number): { v: number; x: number } {
   return { v: ev.velocityMps, x: ev.distanceM };
 }
 
-describe('B3: first-order convergence restored (event error O(dt²), global O(dt))', () => {
+describe('B3: first-order convergence restored at 30/60/120/240 Hz (event error O(dt²), global O(dt))', () => {
   const cases: [string, RefCase][] = [
     ['S4 R, 15 % downhill in travel direction, transversal outward', { fw: false, throttle: 1, dir: -1, grade: 15, v0: -1, totalS: 12 }],
     ['S10 throttle released at 10 s, departure inward', { fw: false, throttle: 1, dir: 1, grade: 0, v0: 0, totalS: 20, releaseAtS: 10 }],
@@ -662,7 +726,7 @@ describe('B3: first-order convergence restored (event error O(dt²), global O(dt
     // (the smallest tested |dx| is ~1.8e-5 m, the smallest non-zero |dv| ~2.7e-5 m/s).
     expect(Math.abs(ref.v - half.v)).toBeLessThan(1e-9);
     expect(Math.abs(ref.x - half.x)).toBeLessThan(1e-7);
-    const errs = [1 / 60, 1 / 120, 1 / 240].map((dt) => {
+    const errs = [1 / 30, 1 / 60, 1 / 120, 1 / 240].map((dt) => {
       const s = runStore(c, dt);
       return { dv: Math.abs(s.v - ref.v), dx: Math.abs(s.x - ref.x) };
     });
