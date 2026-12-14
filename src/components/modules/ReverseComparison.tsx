@@ -93,9 +93,12 @@ export function ReverseComparison() {
           <strong>{effective(evInhibited)}</strong>
           {(iceInhibited || evInhibited) && (
             <span className="block text-slate-400">
-              {cmd === 'R' ? 'Reverse' : 'Drive'} was selected against the direction of travel above the limit (ICE {ICE_LIMIT_TEXT},
-              EV {EV_LIMIT_TEXT}, simulator assumptions). The car stays in neutral, even as it slows. Once it is below the
-              limit, select a gear again (N then {cmd}, or press {cmd} again); above the limit it is refused again.
+              {cmd === 'R' ? 'Reverse' : 'Drive'} was selected against the direction of travel above the limit for{' '}
+              {iceInhibited && evInhibited ? 'both cars' : iceInhibited ? 'the ICE' : 'the EV'} (
+              {[iceInhibited && `ICE ${ICE_LIMIT_TEXT}`, evInhibited && `EV ${EV_LIMIT_TEXT}`].filter(Boolean).join(', ')},
+              simulator assumptions). {iceInhibited && evInhibited ? 'Both stay' : 'It stays'} in neutral, even while slowing.
+              Once below the limit, select a gear again (N then {cmd}, or press {cmd} again); above it the request is refused
+              again.
             </span>
           )}
         </p>

@@ -13,7 +13,7 @@ Phase 2 policy Q1 says new physics ships as an opt-in model version with a bit-i
 
 The owner chose **B-2 with M-1** on 2026-12-14.
 
-- **Refuse and latch.** A D or R selection that opposes a car's direction of travel is refused when the car moves faster than its threshold. That car then acts on an *effective selector* N: the ICE clutch is open with zero wheel torque, and the EV inverter is off with its phase sequence kept. The commanded selector still shows the driver's choice.
+- **Refuse and latch.** A D or R selection that opposes a car's direction of travel is refused when the car moves faster than its threshold. That car then acts on an *Effective Gear* of N: the ICE clutch is open with zero wheel torque, and the EV inverter is off with its phase sequence kept. The Commanded Gear still shows the driver's choice.
 - **Per car, judged at selection.** Each car has its own `isDirectionInhibited` flag, set when a selection is made (also while paused). A speed teleport can set it but never clears it.
 - **No automatic engagement.** Falling speed never clears the flag. Only a new selection re-judges it: another gear, or pressing the gear already shown.
 - **Thresholds are modelling assumptions** (T-2): ICE 0.5 m/s, EV 8 km/h, both inclusive. The ICE value reflects that the unsynchronised sliding idler needs a nearly stopped output shaft; the only AMT figure found was 2 km/h. The EV value is the only EV figure found, a controller choice rather than a meshing limit. Each rests on a single search excerpt that was not checked against the full source (R3 §9, §11, [UNVERIFIED]); the qualitative finding, that controllers prevent engagement at speed, has several independent sources.

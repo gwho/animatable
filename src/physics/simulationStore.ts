@@ -112,7 +112,10 @@ export interface SimulationStore {
   /**
    * Places both vehicles at the given road speed (m/s, signed) without
    * changing distance — used by guided scenarios ("drop to 5 km/h").
-   * Drivetrain speeds follow on the next step.
+   * Drivetrain speeds follow on the next step. A speed against the
+   * Commanded Gear above that car's threshold latches a Direction Inhibit
+   * (B2): an engaged gear cannot be teleported into the B2 state. It never
+   * clears one.
    */
   setVehicleSpeed(velocityMps: number): void;
   setControls(patch: Partial<SimulationControls>): void;
@@ -289,7 +292,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   function stepOnce(dt: number): void {
     const c = state.controls;
     const { ice, ev } = state;
-    // Each car acts on its own effective selector: N while its direction change is inhibited (B2).
+    // Each car acts on its own Effective Gear: N while its direction change is inhibited (B2).
     const iceSelector = effectiveSelector(c.gearSelector, ice.isDirectionInhibited);
     const evSelector = effectiveSelector(c.gearSelector, ev.isDirectionInhibited);
 
@@ -408,7 +411,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
    * it is made, not in stepOnce, so the result is right while paused. With
    * `latchOnly` (a speed teleport) a flag can only be set, never cleared:
    * nothing but a new selection engages a refused gear, so falling speed never
-   * does. A gear engaged at low speed stays engaged as the car speeds up.
+   * does. A gear engaged at low speed stays engaged as the car speeds up
+   * under the physics (a hill roll-back in D); only a teleport can latch it.
    */
   function judgeDirection(selector: GearSelector, latchOnly: boolean): void {
     const ice = isDirectionChangeInhibited(selector, state.ice.velocityMps, ICE_DIRECTION_INHIBIT_MPS);

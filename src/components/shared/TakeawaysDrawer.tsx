@@ -65,6 +65,7 @@ export function TakeawaysDrawer({ ui }: { ui: UiSnapshot }) {
   const { controls } = ui;
   // The ICE's effective gear: N while it refuses a direction change at speed (B2).
   const sel = effectiveSelector(controls.gearSelector, ui.ice.isDirectionInhibited);
+  const evSel = effectiveSelector(controls.gearSelector, ui.ev.isDirectionInhibited);
   const iceGearNow =
     sel === 'R'
       ? `R · ${ICE_REVERSE_RATIO}:1 × ${ICE_FINAL_DRIVE} = ${(ICE_REVERSE_RATIO * ICE_FINAL_DRIVE).toFixed(1)}:1`
@@ -128,11 +129,23 @@ export function TakeawaysDrawer({ ui }: { ui: UiSnapshot }) {
             <Row metric="Reverse mechanism">
               <Cell
                 main="Sliding idler gear: +1 gear mesh, output must stop first"
-                live={sel === 'R' ? 'R selected · idler path' : sel === 'D' ? 'D · forward pair' : `${sel} · disengaged`}
+                live={
+                  ui.ice.isDirectionInhibited
+                    ? `${controls.gearSelector} refused at speed · disengaged`
+                    : sel === 'R' ? 'R selected · idler path' : sel === 'D' ? 'D · forward pair' : `${sel} · disengaged`
+                }
               />
               <Cell
                 main="Firmware swaps phases B and C: zero moving parts"
-                live={sel === 'R' ? 'R selected · sequence A → C → B' : sel === 'D' ? 'D · sequence A → B → C' : `${sel} · inverter idle`}
+                live={
+                  ui.ev.isDirectionInhibited
+                    ? `${controls.gearSelector} refused at speed · inverter idle`
+                    : evSel === 'R'
+                      ? 'R selected · sequence A → C → B'
+                      : evSel === 'D'
+                        ? 'D · sequence A → B → C'
+                        : `${evSel} · inverter idle`
+                }
               />
             </Row>
             <Row metric="Peak efficiency">

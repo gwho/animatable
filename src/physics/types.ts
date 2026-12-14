@@ -92,7 +92,7 @@ export interface IceDrivetrainState {
   /**
    * True while the selected D or R is refused because it was selected against
    * the direction of travel above ICE_DIRECTION_INHIBIT_MPS (B2). The car then
-   * acts as in N (effective selector N) until the driver makes a new selection;
+   * acts as in N (its Effective Gear is N) until the driver makes a new selection;
    * it never engages the refused gear by itself as speed falls.
    */
   isDirectionInhibited: boolean;
@@ -121,7 +121,7 @@ export interface EvDrivetrainState {
   /**
    * True while the selected D or R is refused because it was selected against
    * the direction of travel above EV_DIRECTION_INHIBIT_MPS (B2). The inverter
-   * then stops driving (effective selector N) and keeps its phase sequence,
+   * then stops driving (Effective Gear N) and keeps its phase sequence,
    * until the driver makes a new selection.
    */
   isDirectionInhibited: boolean;

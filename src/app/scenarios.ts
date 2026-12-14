@@ -37,7 +37,7 @@ export const SCENARIOS: readonly ScenarioInfo[] = [
   {
     id: 'D',
     title: 'Instant Electronic Reverse',
-    detail: 'D → R in 0.2× slow motion: idler interlock vs. firmware phase swap.',
+    detail: 'D → R in 0.2× slow motion: idler interlock vs. firmware phase swap (refused while the cars are moving fast).',
     module: 'reverse',
   },
 ];
