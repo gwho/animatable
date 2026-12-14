@@ -185,3 +185,40 @@ The reference solution turns `NaN` into a stop: `Math.sign(NaN)` is `NaN`, which
 </details>
 
 Then delete the scratch file.
+
+## Stage 4: Transfer (financial modelling)
+
+A savings account holds $B_0$ = 1,000 and earns interest at $r$ = 5 % per year. The *rate of change* of the balance is proportional to the balance itself:
+
+$$\frac{\mathrm{d}B}{\mathrm{d}t} = r\,B$$
+
+Units: (currency/year) = (1/year)(currency) ✓. This is the same structure as the car: a state ($B$ instead of $v$), a rate that depends on the state ($rB$ instead of $F(v)/m$), and a step. A bank that credits interest monthly is doing exactly one explicit Euler step per month:
+
+$$B_{n+1} = B_n + r\,B_n\,\Delta t, \qquad \Delta t = \tfrac{1}{12}\ \text{year}$$
+
+1. **Hand-calculate** the first two monthly balances.
+2. **Predict** whether 12 monthly steps give more or less than continuous growth, $B(1) = 1{,}000\,e^{0.05}$, and roughly how the gap changes with daily steps (365 a year).
+3. **Implement** `stepBalance(balance, rate, dt)` in your scratch test file with the same shape as `eulerStep` (one rate, evaluated at the start of the step), and run it for 12 and 365 steps.
+4. **Explain** why the gap closes in proportion to $\Delta t$, using the tutorial's coast-down table.
+
+<details>
+<summary>Answer</summary>
+
+1. $B_1 = 1{,}000 + 0.05 \times 1{,}000 / 12 = 1{,}004.166667$; $B_2 = 1{,}004.166667 \times (1 + 0.05/12) = 1{,}008.350694$.
+2. **Less.** Each step uses the start-of-month balance, the smallest balance in that month, so it under-counts the interest earned on interest within the month; the same reason the coast-down falls short. The exact value is $1{,}000\,e^{0.05} = 1{,}051.271096$ (**exact identity** for the continuous model).
+3. Monthly: $1{,}051.161898$, short by $0.109198$. Daily: $1{,}051.267496$, short by $0.003600$.
+4. The step shrank by $365/12 = 30.4$ times and the gap by $0.109198/0.003600 = 30.3$ times: **first order**, like the car. (**Engineering assumption** worth naming: "continuous" interest is itself a model; for a monthly-crediting bank the Euler step *is* the contract, not an approximation of it.)
+
+Reproduced by: *Slice 08: transfer* in `scripts/__tests__/slice-08-numbers.test.mjs`.
+
+</details>
+
+**Where else this shape appears:** stock on hand updated per day from a demand rate (inventory), a queue length updated per tick from arrival and service rates (data processing). In each, ask the slice's question: what is frozen during the step, and how fast does the rate change within it?
+
+## Clean up
+
+```sh
+git checkout -- src
+git clean -n src   # lists your scratch files; delete them, e.g. rm src/physics/__tests__/lab08-euler.test.ts
+git status --short src   # must print nothing
+```

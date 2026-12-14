@@ -215,3 +215,31 @@ describe('Slice 08: lab stage 3 table', () => {
     assert.equal(s.distanceM, 0.5);
   });
 });
+
+describe('Slice 08: transfer', () => {
+  function grow(steps) {
+    let b = 1000;
+    for (let i = 0; i < steps; i += 1) b = b + 0.05 * b * (1 / steps);
+    return b;
+  }
+
+  it('monthly balances 1,004.166667 and 1,008.350694', () => {
+    let b = 1000;
+    b = b + 0.05 * b * (1 / 12);
+    assert.ok(Math.abs(b - 1004.166667) < 5e-7);
+    b = b + 0.05 * b * (1 / 12);
+    assert.ok(Math.abs(b - 1008.350694) < 5e-7);
+  });
+
+  it('12 and 365 steps against 1,000·e^0.05, gap ratio ≈ 30.3 for a step ratio of 30.4', () => {
+    const exact = 1000 * Math.exp(0.05);
+    assert.ok(Math.abs(exact - 1051.271096) < 5e-7);
+    const monthly = grow(12);
+    const daily = grow(365);
+    assert.ok(Math.abs(monthly - 1051.161898) < 5e-7);
+    assert.ok(Math.abs(daily - 1051.267496) < 5e-7);
+    assert.ok(Math.abs(exact - monthly - 0.109198) < 5e-7);
+    assert.ok(Math.abs(exact - daily - 0.0036) < 5e-7);
+    assert.ok(Math.abs((exact - monthly) / (exact - daily) - 30.3) < 0.05);
+  });
+});
