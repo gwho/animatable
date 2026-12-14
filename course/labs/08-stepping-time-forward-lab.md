@@ -64,6 +64,8 @@ Then run `npx vitest run`.
 - `baselines.test.ts` › `characterisation: quarter-mile (400 m) elapsed time and trap speed`
 - `baselines.test.ts` › `characterisation: EV speed envelope with field weakening off, after 20 s (expected to change in B3)`
 
+On a later `master` the total grows as fixes add tests, and B3 (#57) renames the last one to `… after 20 s (re-baselined in B3)`; the same four tests fail (checked with B1 #56 and B3 #57 merged in: 4 of 139).
+
 <details>
 <summary>Answer</summary>
 
