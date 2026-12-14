@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- TEMPLATE: keep the title at 70 characters or fewer. Delete every TEMPLATE comment. -->
+    <title>Lesson NN · Title</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <!-- TEMPLATE: course.css already holds the MathML styles and font fallback (INF1); add no other stylesheet. -->
+    <script defer src="../assets/quiz.js"></script>
+    <!-- TEMPLATE: add <script defer src="../assets/phase2.js"></script> only if the lesson uses it (INF2). -->
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/NN-slug.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice NN · Lesson 00NN</p>
+        <h1>Title</h1>
+        <p>Purpose: explore and predict. One sentence for the central engineering question.</p>
+      </header>
+
+      <main>
+        <section class="panel" aria-labelledby="eq-title">
+          <h2 id="eq-title">1. The equation</h2>
+          <p>
+            Velocity after one step,
+            <math><msub><mi>v</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub></math>:
+          </p>
+          <div class="eq">
+            <math display="block">
+              <msub><mi>v</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub>
+              <mo>=</mo>
+              <msub><mi>v</mi><mi>n</mi></msub>
+              <mo>+</mo>
+              <msub><mi>a</mi><mi>n</mi></msub>
+              <mi mathvariant="normal">Δ</mi><mi>t</mi>
+              <mo>=</mo>
+              <mn class="live" id="v-next">2</mn>
+            </math>
+          </div>
+          <p class="muted">Plain English: the speed grows by the acceleration times the step length.</p>
+          <details>
+            <summary>Read the equation as text</summary>
+            <p>v sub n plus 1 equals v sub n plus a sub n times delta t.</p>
+          </details>
+        </section>
+
+        <section class="panel" aria-labelledby="explore-title">
+          <h2 id="explore-title">2. Explore</h2>
+          <label for="dt">Step length Δt</label>
+          <input id="dt" type="range" min="0.01" max="0.5" step="0.01" value="0.1" aria-valuetext="0.1 s">
+          <output for="dt" id="dt-out">0.1 s</output>
+          <p id="result-note" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" data-quiz aria-labelledby="check-title">
+          <h2 id="check-title">3. Predict, then check yourself</h2>
+          <div class="question" data-answer="a">
+            <p>Prediction question.</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Choice A</button>
+              <button type="button" data-choice="b">Choice B</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Why A, in one sentence.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <!-- TEMPLATE: ship the Previous link only. The next slice's PR adds the Next line (contract R4.5). -->
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-NN-1">← Previous: Slice NN−1 · Title</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice NN widgets. Hand port of src/physics/file.ts:lines@sha; the TypeScript is the source of truth.
+      // Numerics first (full precision), DOM last; round for display only.
+      (function () {
+        'use strict';
+        function nextVelocity(v, a, dt) { return v + a * dt; }
+        document.addEventListener('DOMContentLoaded', function () {
+          var dtEl = document.getElementById('dt');
+          var live = document.getElementById('v-next');
+          var note = document.getElementById('result-note');
+          function render() {
+            var v = nextVelocity(0, 2, Number(dtEl.value));
+            live.textContent = v.toFixed(2);
+            note.textContent = 'v after one step: ' + v.toFixed(2) + ' m/s';
+          }
+          window.CourseKit.bindRange(dtEl, { format: function (x) { return x + ' s'; }, onInput: render }); // bindRange renders once immediately
+        });
+      })();
+    </script>
+  </body>
+</html>

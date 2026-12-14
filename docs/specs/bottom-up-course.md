@@ -1,5 +1,7 @@
 # Spec: ICE vs. EV Bottom-Up Engineering Course
 
+> Phase 2 (Slice 08+) adds the rules in [`phase-2-course-contract.md`](phase-2-course-contract.md); this spec still governs Slices 01–07 and every shared convention it names.
+
 Status: **Draft, not yet published as issues.** Source of truth for the seven `Slice 0N` course issues in [`bottom-up-course-tickets.md`](bottom-up-course-tickets.md).
 
 Code citations are against `d8e397b5eb965c641c0c4dfafdf9f7c31a77c332`, the merge of PR #10 on `master`. §8 records the audit behind them.

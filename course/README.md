@@ -1,6 +1,6 @@
 # ICE vs. EV Bottom-Up Engineering Course
 
-Seven slices, one architectural layer each, from domain types up to CI/CD. Every slice ships three artifacts:
+Phase 1 has seven slices, one architectural layer each, from domain types up to CI/CD; Phase 2 ([below](#phase-2-derive-implement-validate)) derives, implements and validates the physics models. Every slice ships three artifacts:
 
 - a **tutorial** (`tutorials/0N-slug.md`): a deep-dive reading guide with pinned code citations and a "Why Not the Obvious Way?" table;
 - a **lesson** (`lessons/000N-slug.html`): one self-contained HTML page with a live widget;
@@ -54,3 +54,129 @@ Tabs and the overview, rAF gating with `useModuleActive`, and scenario runners w
 Three CI Gates, `npm ci`, least-privilege workflows and the Pages deploy.
 
 [Tutorial](tutorials/07-ci-cd-review-gates.md) · [Lesson](lessons/0007-ci-cd-review-gates.html) · [Lab](labs/07-ci-cd-review-gates-lab.md) · Issue #17
+
+## Phase 2: Derive, Implement, Validate
+
+Slices 08–26 and the maths primer M1 teach how the workbench's models are derived, implemented and validated: one engineering question, one maths concept and one software concept per slice, 60–80 minutes each. Titles are working titles until each slice is planned. The rules are in [`docs/specs/phase-2-course-contract.md`](../docs/specs/phase-2-course-contract.md); the cumulative maths reference is [`math/README.md`](math/README.md), and optional deep dives are listed in [`companions/README.md`](companions/README.md).
+
+Tracks: **A** trustworthy numbers (08–12), **B** vehicle realism (13–18), **C** electrical (19–26, with M1).
+
+## Slice 08: Stepping Time Forward: from F = ma to Code
+
+How does the workbench turn a force into motion? Rate of change and the Euler update.
+
+Coming soon · Issue #38
+
+## Slice 09: How Wrong Is the Answer? Error and Order
+
+How wrong is the displayed quarter-mile time? Truncation error and order of accuracy.
+
+Coming soon
+
+## Slice 10: Where Does Every Joule Go? The Energy Ledger
+
+Work, power and a conservation invariant as a test.
+
+Coming soon
+
+## Slice 11: Cliffs, Shifts and Events
+
+Why the EV chatters at a torque cliff: piecewise functions and locating a crossing.
+
+Coming soon
+
+## Slice 12: First-Order Lags Done Right
+
+Why the engine revs faster when the step is bigger: the exact solution of a first-order lag.
+
+Coming soon
+
+## Slice 13: Which Parameter Matters Most? Sensitivity
+
+Relative change and elasticity, and injecting a parameter object.
+
+Coming soon
+
+## Slice 14: Equivalent Mass: Why First Gear Feels Heavier
+
+Rotational kinetic energy and the squared gear ratio.
+
+Coming soon
+
+## Slice 15: The Traction Limit
+
+Is 400 Nm at 0 rpm really what wins the launch? Inequalities and saturation.
+
+Coming soon
+
+## Slice 16: Load Transfer
+
+Why a rear-wheel-drive car launches harder: a moment balance and an algebraic loop.
+
+Coming soon
+
+## Slice 17: Validation Against Real Cars
+
+Is the simulator right about real cars? Relative error, tolerance bands and uncertainty.
+
+Coming soon
+
+## Slice 18: Brakes and Regeneration
+
+How much braking energy comes back? Signed power and direction-dependent efficiency.
+
+Coming soon
+
+## Slice 19: The Battery and the Sagging Bus
+
+Why an EV is slower when cold and nearly empty: the quadratic formula and maximum power transfer.
+
+Coming soon
+
+## Slice 20: State of Charge and Drift
+
+Can you trust the battery percentage? Integrating current and accumulated bias.
+
+Coming soon
+
+## Slice M1: Maths Primer: Describing Things That Spin
+
+Vectors, 2×2 rotation matrices and complex phasors.
+
+Coming soon
+
+## Slice 21: Clarke and Park Transforms
+
+How three AC currents become two steady numbers.
+
+Coming soon
+
+## Slice 22: The dq Voltage Equations
+
+Why torque fades gradually at base speed without Field Weakening.
+
+Coming soon
+
+## Slice 23: The Current Circle and MTPA
+
+How the inverter picks its current above base speed: constrained optimisation.
+
+Coming soon
+
+## Slice 24: Motor Losses and Efficiency Maps
+
+Is the motor most efficient at peak torque? Loss models read as contours.
+
+Coming soon
+
+## Slice 25: Following a Drive Cycle
+
+Can a simulated driver follow a test cycle? Proportional-integral control with anti-windup.
+
+Coming soon
+
+## Slice 26: Energy per Kilometre
+
+Which car uses less energy per kilometre, and why? Integration over a cycle and normalisation.
+
+Coming soon
