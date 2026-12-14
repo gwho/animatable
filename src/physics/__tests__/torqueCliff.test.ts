@@ -16,7 +16,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  EV_DRIVETRAIN_EFFICIENCY,
+  EV_REDUCTION_RATIO,
+  VEHICLE_PARAMS,
+  computeLongitudinalForces,
   createSimulationStore,
+  integrateLongitudinal,
+  integrateLongitudinalWithBoundary,
+  type TractiveBoundary,
   evBoundarySpeedMps,
   evMotorRpm,
   getEvElectromagnetics,
@@ -145,5 +152,188 @@ describe('B3: the envelope describes its own discontinuity', () => {
         }
       }
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Pure boundary-aware integrator (no store)
+// ---------------------------------------------------------------------------
+
+const { massKg: m, gravityMps2: g, wheelRadiusM: r } = VEHICLE_PARAMS;
+const K_AERO = 0.5 * 1.225 * 0.28 * 2.3; // ½ρC_dA = 0.394450 kg/m
+const DT = 1 / 60;
+
+/** Wheel torque for a motor torque, in the drivetrain's own operation order. */
+const wheel = (motorNm: number, direction: number): number => motorNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
+
+function baseBoundary(throttle: number, direction: 1 | -1): TractiveBoundary {
+  return { speedMps: V_BASE_MPS, insideWheelTorqueNm: wheel(400 * throttle, direction), outsideWheelTorqueNm: wheel(0, direction) };
+}
+function maxBoundary(throttle: number, direction: 1 | -1): TractiveBoundary {
+  return { speedMps: V_MAX_MPS, insideWheelTorqueNm: wheel(100 * throttle, direction), outsideWheelTorqueNm: wheel(0, direction) };
+}
+/** Hand-written road load at a non-zero speed (N), independent of computeLongitudinalForces. */
+function road(v: number, gradePercent: number): number {
+  const th = Math.atan(gradePercent / 100);
+  return -K_AERO * v * Math.abs(v) - m * g * Math.sin(th) - Math.sign(v) * 0.012 * m * g * Math.cos(th);
+}
+
+describe('B3: integrateLongitudinalWithBoundary (pure)', () => {
+  it('correctness: hand check — equilibrium motor torque at the base cliff on flat ground is 11.41 N·m', () => {
+    // F_eq = k·v_b² + C_rr·m·g = 0.39445·16.7552² + 194.238 = 304.97 N; τ = F·r/(G·η) = 304.97·0.32/8.55
+    const fEq = -road(V_BASE_MPS, 0);
+    expect(fEq).toBeCloseTo(304.97, 2);
+    expect((fEq * r) / (9 * 0.95)).toBeCloseTo(11.414, 3);
+  });
+
+  it('correctness: approaching from below at full throttle, the crossing step ends exactly on v_b, held', () => {
+    const st = { velocityMps: V_BASE_MPS - 0.05, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, wheel(400, 1), 0, DT, baseBoundary(1, 1));
+    expect(res.outcome).toBe('sliding');
+    expect(st.velocityMps).toBe(V_BASE_MPS);
+    expect(res.crossingTimeS).toBeGreaterThan(0);
+    expect(res.crossingTimeS).toBeLessThan(DT);
+    expect(Math.abs(res.wheelTorqueNm - -road(V_BASE_MPS, 0) * r) / res.wheelTorqueNm).toBeLessThan(1e-12);
+  });
+
+  it('correctness: held — a step from v_b stays on v_b, advances x by v_b·dt, net force exactly 0', () => {
+    const st = { velocityMps: V_BASE_MPS, distanceM: 10 };
+    const forces = computeLongitudinalForces(0, 0, 0);
+    const res = integrateLongitudinalWithBoundary(st, 0, 0, DT, baseBoundary(1, 1), VEHICLE_PARAMS, forces);
+    expect(res.outcome).toBe('sliding');
+    expect(st.velocityMps).toBe(V_BASE_MPS);
+    expect(st.distanceM).toBe(10 + V_BASE_MPS * DT);
+    expect(forces.netN).toBe(0);
+    expect(forces.accelerationMps2).toBe(0);
+    expect(res.tractiveWorkJ + res.roadWorkJ).toBe(0);
+  });
+
+  it('correctness: partial throttle above the threshold (0.5) holds with the same equilibrium torque', () => {
+    const st = { velocityMps: V_BASE_MPS, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, 0, 0, DT, baseBoundary(0.5, 1));
+    expect(res.outcome).toBe('sliding');
+    expect(Math.abs(res.wheelTorqueNm - -road(V_BASE_MPS, 0) * r) / res.wheelTorqueNm).toBeLessThan(1e-12);
+  });
+
+  it('correctness: throttle below u* = F_road·r/(τ·G·η) = 0.0285 never holds: departs inward', () => {
+    const uStar = (-road(V_BASE_MPS, 0) * r) / (400 * 9 * 0.95);
+    expect(uStar).toBeCloseTo(0.0285, 4);
+    const st = { velocityMps: V_BASE_MPS, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, 0, 0, DT, baseBoundary(0.02, 1));
+    expect(res.outcome).toBe('departure');
+    expect(res.side).toBe('inside');
+    expect(st.velocityMps).toBeLessThan(V_BASE_MPS);
+  });
+
+  it('correctness: max cliff — held on a 3 % grade, not on 5 % (threshold ≈ 4.37 %)', () => {
+    const held = { velocityMps: V_MAX_MPS, distanceM: 0 };
+    expect(integrateLongitudinalWithBoundary(held, 0, 3, DT, maxBoundary(1, 1)).outcome).toBe('sliding');
+    const falls = { velocityMps: V_MAX_MPS, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(falls, 0, 5, DT, maxBoundary(1, 1));
+    expect(res.outcome).toBe('departure');
+    expect(res.side).toBe('inside');
+    // Threshold grade: 100·tan θ where m·g·(sin θ + C_rr cos θ) = F_in − k·v_b²
+    const fIn = wheel(100, 1) / r;
+    let lo = 0;
+    let hi = 15;
+    for (let i = 0; i < 60; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (fIn + road(V_MAX_MPS, mid) >= 0) lo = mid;
+      else hi = mid;
+    }
+    expect(lo).toBeCloseTo(4.37, 2);
+  });
+
+  it('correctness: R on a 15 % grade (downhill in the travel direction) crosses −v_b transversally, never held', () => {
+    const st = { velocityMps: -V_BASE_MPS + 0.01, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, wheel(400, -1), 15, DT, baseBoundary(1, -1));
+    expect(res.outcome).toBe('transversal');
+    expect(res.side).toBe('outside');
+    expect(res.wheelTorqueNm).toBe(wheel(0, -1));
+    expect(st.velocityMps).toBeLessThan(-V_BASE_MPS);
+  });
+
+  it('correctness: approach from outside at throttle 0.02 crosses inward transversally, never held', () => {
+    const st = { velocityMps: V_BASE_MPS + 0.002, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, wheel(0, 1), 0, DT, baseBoundary(0.02, 1));
+    expect(res.outcome).toBe('transversal');
+    expect(res.side).toBe('inside');
+    expect(st.velocityMps).toBeLessThan(V_BASE_MPS);
+  });
+
+  it('correctness: repulsive tie-break picks inside (D, 10 % uphill, rolling back at exactly −v_b)', () => {
+    const st = { velocityMps: -V_BASE_MPS, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, 0, 10, DT, baseBoundary(1, 1));
+    expect(res.outcome).toBe('departure');
+    expect(res.side).toBe('inside');
+    expect(st.velocityMps).toBeCloseTo(-16.6604, 4); // design §4a, prototype value
+  });
+
+  it('correctness: the equilibrium never brakes and never exceeds the envelope', () => {
+    for (const direction of [1, -1] as const) {
+      for (const grade of [0, 2, 4, 8, 15]) {
+        for (const throttle of [0.05, 0.3, 1]) {
+          for (const make of [baseBoundary, maxBoundary]) {
+            const b = make(throttle, direction);
+            const st = { velocityMps: direction * b.speedMps, distanceM: 0 };
+            const res = integrateLongitudinalWithBoundary(st, 0, grade, DT, b);
+            if (res.outcome !== 'sliding') continue;
+            expect(Math.sign(res.wheelTorqueNm)).toBe(direction);
+            expect(Math.abs(res.wheelTorqueNm)).toBeLessThanOrEqual(Math.abs(b.insideWheelTorqueNm));
+          }
+        }
+      }
+    }
+  });
+
+  it('correctness: work over the sub-intervals equals ΔKE in crossing steps (round-off only)', () => {
+    const cases: [number, number, number, TractiveBoundary][] = [
+      [V_BASE_MPS - 0.05, wheel(400, 1), 0, baseBoundary(1, 1)], // slide
+      [-V_BASE_MPS + 0.01, wheel(400, -1), 15, baseBoundary(1, -1)], // transversal out
+      [V_BASE_MPS + 0.002, 0, 0, baseBoundary(0.02, 1)], // transversal in
+    ];
+    for (const [v0, torque, grade, b] of cases) {
+      const st = { velocityMps: v0, distanceM: 0 };
+      const res = integrateLongitudinalWithBoundary(st, torque, grade, DT, b);
+      const dKE = 0.5 * m * (st.velocityMps ** 2 - v0 ** 2);
+      expect(Math.abs(res.tractiveWorkJ + res.roadWorkJ - dKE)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('correctness: no jump, no crossing, zero dt or zero acceleration → exactly integrateLongitudinal', () => {
+    const noJump: TractiveBoundary = { speedMps: V_BASE_MPS, insideWheelTorqueNm: 0, outsideWheelTorqueNm: 0 };
+    const cases: [number, number, number, number, TractiveBoundary][] = [
+      [V_BASE_MPS - 0.01, 0, 0, DT, noJump], // coast through v_b, throttle 0
+      [10, wheel(400, 1), 0, DT, baseBoundary(1, 1)], // far from the cliff
+      [V_BASE_MPS - 0.05, wheel(400, 1), 0, 0, baseBoundary(1, 1)], // dt = 0
+      [0, 0, 0, DT, baseBoundary(1, 1)], // standstill, a = 0
+      [V_BASE_MPS - 0.05, wheel(400, 1), 0, Number.NaN, baseBoundary(1, 1)], // invalid dt
+    ];
+    for (const [v0, torque, grade, dt, b] of cases) {
+      const a = { velocityMps: v0, distanceM: 3 };
+      const res = integrateLongitudinalWithBoundary(a, torque, grade, dt, b);
+      const ref = { velocityMps: v0, distanceM: 3 };
+      integrateLongitudinal(ref, computeLongitudinalForces(torque, v0, grade).accelerationMps2, dt);
+      expect(res.outcome).toBe('none');
+      expect(Object.is(a.velocityMps, ref.velocityMps)).toBe(true);
+      expect(Object.is(a.distanceM, ref.distanceM)).toBe(true);
+    }
+  });
+
+  it('correctness: a step ending exactly on v_b is not an event; the next step classifies it', () => {
+    // Choose dt so that v0 + a0·dt lands on v_b exactly is impractical; instead
+    // check the strict inequality directly: starting on v_b is never a crossing.
+    const st = { velocityMps: V_BASE_MPS, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, wheel(400, 1), 0, DT, baseBoundary(1, 1));
+    expect(res.crossingTimeS).toBe(0);
+    expect(res.outcome).toBe('sliding');
+  });
+
+  it('correctness: non-finite inputs give finite outputs and no hold', () => {
+    const st = { velocityMps: Number.NaN, distanceM: 0 };
+    const res = integrateLongitudinalWithBoundary(st, Number.NaN, Number.NaN, DT, baseBoundary(1, 1));
+    expect(Number.isFinite(st.velocityMps)).toBe(true);
+    expect(Number.isFinite(st.distanceM)).toBe(true);
+    expect(res.outcome).not.toBe('sliding');
   });
 });
