@@ -24,7 +24,7 @@ import {
 const DT = 1 / 60;
 
 function input(patch: Partial<IceDrivetrainInput>): IceDrivetrainInput {
-  return { velocityMps: 0, throttle: 0, gearMode: 'auto', clutchMode: 'slip-clutch', gearSelector: 'D', dt: DT, ...patch };
+  return { velocityMps: 0, throttle: 0, gearMode: 'auto', clutchMode: 'auto-slip', gearSelector: 'D', dt: DT, ...patch };
 }
 
 describe('correctness: clutch temperature (hand oracles)', () => {
