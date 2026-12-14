@@ -6,7 +6,7 @@
 
 This tutorial is for **reading and deriving**: you work the numbers by hand, derive the update rule the workbench uses, and then find each line of it in the code. The lesson lets you explore and predict; the lab has you rebuild and test it. The central engineering question is: **how does the workbench turn a force into motion?**
 
-**Prerequisites:** [Slice 01](../index.html#slice-01) (units and the `VehicleKinematics` shape) and [Slice 02](../index.html#slice-02) (pure solvers and the Zero-Speed Clamp). No calculus is assumed; the [maths reference](../math/README.md) gains this slice's entries.
+**Prerequisites:** [Slice 01](../index.html#slice-01) (units and the `VehicleKinematics` shape) and [Slice 02](../index.html#slice-02) (pure solvers and the Zero-Speed Clamp). No calculus is assumed: the one derivative-like symbol, in the stability note, is explained where it appears, and the coast-down formula is quoted from T0's oracle, not derived; the [maths reference](../math/README.md) gains this slice's entries.
 
 **Related:** [ADR 0001](../../docs/adr/0001-pure-physics-boundary.md) (Pure Physics Boundary), [ADR 0002](../../docs/adr/0002-fixed-timestep-dual-tier-store.md) (Fixed-Timestep Loop). Glossary: Fixed-Timestep Loop, Zero-Speed Clamp, Explicit Euler Step.
 
@@ -47,7 +47,7 @@ After this slice you can:
 | 12 | Transfer task | Lab stage 4 |
 | 13 | Check yourself | Tutorial (end) and lesson |
 
-Every number below is reproduced by `node --test scripts/__tests__/slice-08-numbers.test.mjs` (part of `npm run test:scripts`), which loads the production code at this commit.
+Every number below is reproduced by `node --test scripts/__tests__/slice-08-numbers.test.mjs` (part of `npm run test:scripts`). It runs against the current `src/physics/`, which at this slice's merge equals the pinned commit, so a later physics change that moves one of these numbers makes the test fail and forces the slice to be re-pinned.
 
 ## 1. Physical intuition
 
@@ -202,10 +202,10 @@ The order is the definition of "explicit": forces are computed from the speed **
 | Obvious approach | What goes wrong here | What the codebase does instead | Where (file:lines) |
 | --- | --- | --- | --- |
 | Compute position directly with $x = \tfrac12 a t^2$ every frame | Only true when $a$ never changes. Drag, gear changes and the torque curve change $a$ all the time, so the formula is simply wrong for the car | Steps the state forward one tick at a time from the current forces | `vehicleDynamics.ts` L110–126 |
-| Step by the real time since the last browser frame | Frame times jitter, so two runs differ; a long pause gives one giant, inaccurate step | Fixed 1/60 s steps from an accumulator, so every run is identical (Fixed-Timestep Loop, ADR 0002) | `simulationStore.ts` L46, L368–380 |
+| Step by the real time since the last browser frame | Frame times jitter, so two runs differ; a long pause gives one giant, inaccurate step | Fixed 1/60 s steps from an accumulator, so every run is identical (Fixed-Timestep Loop, ADR 0002) | `simulationStore.ts` L46, L368–384 |
 | Distance with the start speed, $x \mathrel{+}= v_n\,\Delta t$ | Under-counts every accelerating step by $\tfrac12 a\,\Delta t^2$: Example A would give 20 m instead of 25 m | The trapezoid, $\tfrac12(v_n + v_{n+1})\Delta t$, exact for constant $a$ | `vehicleDynamics.ts` L123 |
 | Distance with the new speed, $x \mathrel{+}= v_{n+1}\Delta t$ ("semi-implicit Euler") | Over-counts: Example A gives 30 m. Its real strength, energy behaviour in oscillators, buys nothing for a car that only speeds up or coasts | The trapezoid | `vehicleDynamics.ts` L123 |
-| A higher-order method such as RK4 | Four force evaluations per step, and the drivetrain's state changes (clutch, shifts, stalls) do not fit a method that re-evaluates mid-step. At 60 Hz the simple method is already within 0.16 m over a 2.2 km coast-down | First-order explicit step, with its error measured (Slice 09) and its discontinuities handled as events (Slice 11) | `vehicleDynamics.ts` L95–109 (comment) |
+| A higher-order method such as RK4 | Four force evaluations per step, and the drivetrain's state changes (clutch, shifts, stalls) do not fit a method that re-evaluates mid-step. At 60 Hz the simple method is already within 0.16 m over a 2.2 km coast-down | First-order explicit step, with its error measured (Slice 09) and its discontinuities handled as events (Slice 11) | `vehicleDynamics.ts` L96–109 (comment) |
 
 ## Common Misconceptions
 
@@ -220,7 +220,7 @@ The order is the definition of "explicit": forces are computed from the speed **
 - **Valid range:** one straight line of motion (longitudinal only), $0 < \Delta t \le 0.1$ s (`MAX_STEP_DT`, `simulationStore.ts` L48; the store clamps larger requests). The force model's own limits (Slices 02 and 11) still apply.
 - **Sign conventions:** $x$ and $v$ positive forward. Forces positive forward: drag and rolling resistance oppose the motion, grade force is negative uphill.
 - **Boundary conditions:** starts from the state you give it; at $v = 0$ rolling resistance acts as static friction, and a sign change within one step becomes an exact stop (Zero-Speed Clamp, L119–121).
-- **Numerical stability:** **engineering assumption checked here.** For drag alone, $a = -k v^2/m$ changes with speed at the rate $|\partial a/\partial v| = 2k|v|/m$, and explicit Euler stays stable while $\Delta t < 2/|\partial a/\partial v| = m/(k\,|v|)$ (the standard limit for a decaying rate; beyond it each step overshoots and the error grows). At the EV's top speed, 67 m/s, that is $1{,}650/(0.39445 \times 67) \approx 62$ s, far above 0.1 s. The workbench is nowhere near the edge.
+- **Numerical stability:** the bound below is an **exact identity** for the linearised problem; applying it to drag is an **engineering assumption**, checked here. For drag alone, $a = -k v^2/m$ changes with speed at the rate $|\partial a/\partial v| = 2k|v|/m$ (read $\partial a/\partial v$ as "how much $a$ changes per 1 m/s change in $v$"), and explicit Euler stays stable while $\Delta t < 2/|\partial a/\partial v| = m/(k\,|v|)$ (the standard limit for a decaying rate; beyond it each step overshoots and the error grows). At the EV's top speed, 67 m/s, that is $1{,}650/(0.39445 \times 67) \approx 62$ s, far above 0.1 s. The workbench is nowhere near the edge. Even past it, this code could not oscillate through zero speed: the Zero-Speed Clamp (L119–121) turns an overshoot through zero into a stop.
 - **Where it stops being reliable:** when the acceleration changes a lot *within* one step. Demonstration: a coast-down from 30 m/s on flat ground with no drive force. The **exact** stopping distance (closed form, T0's oracle) is $\frac{m}{2k}\ln\!\left(1 + \frac{k v_0^2}{C_{rr} m g}\right) = 2{,}174.04$ m. Calling `integrateLongitudinal` directly with larger steps:
 
   | $\Delta t$ (s) | Euler distance (m) | Short by (m) | Relative |
@@ -242,7 +242,7 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 2. **Hand-calculate** (objective 1). A 1,000 kg cart starts at rest with a constant net force of 500 N. Take two steps of $\Delta t$ = 0.5 s. What are $v$ and $x$ after each step?
 3. **Read code** (objective 2). In `integrateLongitudinal` ([`vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126)), which line makes the distance update a trapezoid rather than a rectangle, and which value of the speed does it use?
 4. **Predict a change** (objective 3). The 30 m/s coast-down at $\Delta t$ = 1/60 s falls 0.155 m short of the exact 2,174.04 m. Roughly how short does it fall at $\Delta t$ = 1/30 s, and why?
-5. **Spot a wrong implementation** (objective 4). A colleague writes `x += vNext * dt` "because the new speed is more up to date". Which test from your lab catches it first, and what does Example A give?
+5. **Spot a wrong implementation** (objective 4). A colleague writes `x += vNext * dt` "because the new speed is more up to date". Which of the lab's stage 2 failing tests prove the model *wrong*, rather than merely *changed*, and what does Example A give?
 6. **Where the model fails** (objectives 3, 4). Name one situation in the workbench where a frozen-acceleration step is least trustworthy, and say how you would see it.
 
 <details>
@@ -252,7 +252,7 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 2. $a = 500/1{,}000 = 0.5$ m/s². Step 1: $v_1 = 0 + 0.5 \times 0.5 = 0.25$ m/s, $x_1 = 0 + \tfrac12(0 + 0.25)\times 0.5 = 0.0625$ m. Step 2: $v_2 = 0.25 + 0.25 = 0.5$ m/s, $x_2 = 0.0625 + \tfrac12(0.25 + 0.5)\times 0.5 = 0.25$ m, the same as $\tfrac12 a t^2 = \tfrac12 \times 0.5 \times 1^2$ because the force is constant.
 3. L123: `state.distanceM = finiteOr(state.distanceM + 0.5 * (v0 + v1) * step, 0)`. It uses both the start speed `v0` and the new speed `v1`, the one already clamped by the Zero-Speed Clamp on L119–121; that average is what makes it a trapezoid.
 4. About 0.309 m, double the shortfall. The method is first order: the error is proportional to $\Delta t$, so doubling the step doubles it (the table in Model Assumptions and Limitations shows ratios of 2.000).
-5. The constant-acceleration oracle, "constant 2 m/s² … 25 m", fails first: Example A gives 30 m instead of 25 m, because every step counts the whole step at its fastest speed. This is semi-implicit Euler's distance rule (Why Not the Obvious Way?).
+5. The two `correctness:` oracles, "constant 2 m/s² … 25 m" and "coast-down … 2,174.04 m": they compare with closed-form answers, while the two `characterisation:` baselines only say the output moved. Example A gives 30 m instead of 25 m, because every step counts the whole step at its fastest speed. This is semi-implicit Euler's distance rule (Why Not the Obvious Way?).
 6. Wherever the acceleration jumps or changes sharply within one step: a gear shift's 300 ms torque cut, a stall, or the EV torque cliff at base speed with field weakening off. You see it as a distance or speed that changes when you change $\Delta t$, or as chatter in a readout from step to step. Slice 09 measures that error and Slice 11 handles the jumps as events.
 
 </details>

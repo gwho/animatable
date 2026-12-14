@@ -25,7 +25,7 @@ The variables are the same as in the tutorial and lesson:
 
 ## Stage 1: Prediction (fully worked)
 
-**Input.** A parked car with the brakes released, selector in N, on a 10 % uphill grade, at rest. No drive force. One step of $\Delta t = 1/60$ s.
+**Input.** A stationary car with the brakes released, selector in N, on a 10 % uphill grade, at rest. No drive force. One step of $\Delta t = 1/60$ s.
 
 **Write down first:** the sign and size of $a_0$, then $v_1$ and $x_1$.
 
@@ -85,7 +85,9 @@ import { describe, expect, it } from 'vitest';
 import { computeLongitudinalForces, integrateLongitudinal, type LongitudinalState } from '../index';
 
 // Your step function. Start from this stub; it is wrong on purpose (red first).
-function eulerStep(state: LongitudinalState, accelerationMps2: number, dt: number): LongitudinalState {
+// The underscores keep `npm run typecheck` quiet about the unused stub parameters;
+// drop them when you use the parameters.
+function eulerStep(state: LongitudinalState, _accelerationMps2: number, _dt: number): LongitudinalState {
   return state;
 }
 
@@ -126,7 +128,7 @@ describe('lab 08: eulerStep', () => {
   | 0, 0, 2, 1 | 2, 1 | Example A, step 1 |
   | 4, 4, 2, 1 | 6, 9 | Example A, step 3 |
   | 0, 0, 6.35955273, 1/60 | 0.105992545, 0.000883271212 | Example B, step 1 (3,420 N·m at the wheels is the EV at full throttle) |
-  | 0.01, 0, −1, 1/60 | 0, 0.0000833 | Would reverse in one step: stops at exactly 0, covering only the area down to zero |
+  | 0.01, 0, −1, 1/60 | 0, 0.0000833333 | Would reverse in one step: stops at exactly 0, covering only the area down to zero |
 
 - **First failing test:** run `npx vitest run src/physics/__tests__/lab08-euler.test.ts`. All 3 tests fail (reproduced): the stub returns the state unchanged, so Example A still reads `[0, 0]` where `[2, 1]` is expected. Keep it red until you have read the hints you need.
 
@@ -140,7 +142,7 @@ You need $v_{n+1}$ before you can compute the distance (it is in the trapezoid),
 <details>
 <summary>Hint 2: why "bit for bit" can fail</summary>
 
-Floating-point addition is not associative. `0.5 * (v0 + v1) * dt` and `(v0 + v1) * dt / 2` are equal in exact arithmetic but can differ in the last bit. Write the trapezoid in the same order as L123 to pass the Example B test.
+Floating-point addition is not associative. `x + 0.5 * (v0 + v1) * dt` and `x + 0.5 * v0 * dt + 0.5 * v1 * dt` are equal in exact arithmetic but round differently, and often differ in the last bit. (Multiplying or dividing by 2 is exact in binary, so `(v0 + v1) * dt / 2` would not change anything.) Write the trapezoid in the same order as L123 to pass the Example B test.
 
 </details>
 
@@ -184,7 +186,7 @@ The reference solution turns `NaN` into a stop: `Math.sign(NaN)` is `NaN`, which
 
 </details>
 
-Then delete the scratch file.
+Keep the scratch file: Stage 4 adds to it, and the Clean up section removes it.
 
 ## Stage 4: Transfer (financial modelling)
 

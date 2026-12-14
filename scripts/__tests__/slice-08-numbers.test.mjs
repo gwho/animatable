@@ -199,13 +199,14 @@ describe('Slice 08: lab stage 3 table', () => {
       [[0, 0, 2, 1], [2, 1]],
       [[4, 4, 2, 1], [6, 9]],
       [[0, 0, 6.35955273, 1 / 60], [0.105992545, 0.000883271212]],
-      [[0.01, 0, -1, 1 / 60], [0, 0.0000833]],
+      [[0.01, 0, -1, 1 / 60], [0, 0.0000833333]],
     ];
     for (const [[v, x, a, dt], [vExp, xExp]] of rows) {
       const s = P.integrateLongitudinal({ velocityMps: v, distanceM: x }, a, dt);
-      // Quoted to 9 significant figures (3 for the last row): relative 5e-9, absolute 5e-8 m.
+      // Quoted to 9 significant figures (6 for the last row): relative half a unit in the last quoted digit.
+      const rel = xExp === 0.0000833333 ? 5e-6 : 5e-9;
       assert.ok(Math.abs(s.velocityMps - vExp) <= 5e-9 * Math.abs(vExp), `v ${s.velocityMps}`);
-      assert.ok(Math.abs(s.distanceM - xExp) <= Math.max(5e-9 * xExp, xExp < 1e-3 ? 5e-8 : 0), `x ${s.distanceM}`);
+      assert.ok(Math.abs(s.distanceM - xExp) <= rel * xExp, `x ${s.distanceM}`);
     }
   });
 
@@ -272,5 +273,48 @@ describe('Slice 08: tutorial check yourself', () => {
     const at30 = short(1 / 30);
     assert.ok(Math.abs(at30 - 0.309) < 0.0005, `shortfall ${at30}`);
     assert.ok(Math.abs(at30 / short(1 / 60) - 2) < 0.001);
+  });
+});
+
+describe('Slice 08: supporting numbers named by the independent review', () => {
+  it('Example B drag and net-force columns (rows 1–3) match computeLongitudinalForces', () => {
+    const rows = [
+      [0, 0, 10493.262],
+      [0.105992545, -0.00443142, 10493.2576],
+      [0.211985046, -0.0177257, 10493.2443],
+    ];
+    for (const [v, dragQuoted, netQuoted] of rows) {
+      // Kinetic-friction view the tutorial uses (rolling = −C_rr·m·g once moving; at rest it cancels the same 194.238 N).
+      const drag = -k * v * v;
+      assert.ok(Math.abs(drag - dragQuoted) < 5e-8 + 5e-6 * Math.abs(dragQuoted), `drag at ${v}: ${drag}`);
+      const f = P.computeLongitudinalForces(evWheelTorqueNm, v, 0);
+      assert.ok(Math.abs(f.aeroN - drag) < 1e-12);
+      // Quoted to 3 or 4 decimals: half a unit in the last quoted digit.
+      const half = 0.5 * 10 ** -(String(netQuoted).split('.')[1].length);
+      assert.ok(Math.abs(f.netN - netQuoted) <= half, `net at ${v}: ${f.netN}`);
+    }
+  });
+
+  it('coast-down Relative column: 7.1e-5, 2.1e-3, 4.3e-3, 8.5e-3', () => {
+    const exact = (m / (2 * k)) * Math.log(1 + (k * 30 * 30) / rollingN);
+    for (const [dt, relQuoted, unit] of [[1 / 60, 7.1, 1e-5], [0.5, 2.1, 1e-3], [1, 4.3, 1e-3], [2, 8.5, 1e-3]]) {
+      const s = { velocityMps: 30, distanceM: 0 };
+      while (s.velocityMps > 0) {
+        P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt);
+      }
+      const rel = (exact - s.distanceM) / exact;
+      assert.ok(Math.abs(rel / unit - relQuoted) < 0.05, `rel at ${dt}: ${rel}`);
+    }
+  });
+
+  it('lab Stage 1 grade angle θ = 0.09967 rad and sin θ = 0.099504', () => {
+    const theta = Math.atan(0.1);
+    assert.ok(Math.abs(theta - 0.09967) < 5e-6);
+    assert.ok(Math.abs(Math.sin(theta) - 0.099504) < 5e-7);
+  });
+
+  it('EV top speed ≈ 67 m/s: EV_MAX_RPM ÷ reduction × wheel radius', () => {
+    const vTop = (P.EV_MAX_RPM / P.EV_REDUCTION_RATIO) * ((2 * Math.PI) / 60) * P.WHEEL_RADIUS_M;
+    assert.ok(Math.abs(vTop - 67) < 0.05, `top speed ${vTop}`);
   });
 });

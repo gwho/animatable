@@ -39,7 +39,7 @@ No entries yet.
 ### Initial value problem for longitudinal motion (Slice 08)
 
 - **Used for:** stating what the workbench solves every frame: given today's speed and distance, where is the car a moment later?
-- **Statement:** $\dfrac{\mathrm{d}v}{\mathrm{d}t} = \dfrac{F_{\text{net}}(v)}{m}$, $\dfrac{\mathrm{d}x}{\mathrm{d}t} = v$, with $v(0)$ and $x(0)$ given (**exact identity**: Newton's second law for one straight line). With constant $a$ the solution is $v = v_0 + a t$, $x = x_0 + v_0 t + \tfrac12 a t^2$ (**exact identity**).
+- **Statement:** $\dfrac{\mathrm{d}v}{\mathrm{d}t} = \dfrac{F_{\text{net}}(v)}{m}$, $\dfrac{\mathrm{d}x}{\mathrm{d}t} = v$, with $v(0)$ and $x(0)$ given (**engineering assumption**: Newton's second law applied to a point mass moving in one straight line, with a modelled net force). With constant $a$ the solution is $v = v_0 + a t$, $x = x_0 + v_0 t + \tfrac12 a t^2$ (**exact identity**).
 - **Units:** N/kg = m/s², and (m/s) for $\mathrm{d}x/\mathrm{d}t$.
 - **In code:** `computeLongitudinalForces` gives $F_{\text{net}}/m$; `integrateLongitudinal` steps it, [`vehicleDynamics.ts` L55–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L55-L126).
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Rate of change as change over time.
