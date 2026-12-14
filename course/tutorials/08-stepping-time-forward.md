@@ -96,3 +96,103 @@ At step 1 the car is at rest, so rolling resistance acts as static friction and 
 </details>
 
 Notice how little the acceleration changes in three steps: drag is tiny at walking pace. That is why the constant-acceleration pretence is so good here, and why it gets worse at motorway speed, where drag is hundreds of newtons and changes quickly.
+
+## 3. The maths
+
+One idea carries the whole slice: **a rate times a time gives a change.** It is used twice, once for speed and once for distance.
+
+### Variable table
+
+The same table appears in the lesson and the lab (contract R6.2).
+
+| Symbol | Meaning | SI unit | Code name |
+| --- | --- | --- | --- |
+| $\Delta t$ | Length of one step | s | `dt` (`FIXED_DT` = 1/60 s) |
+| $n$ | Step number (0, 1, 2, …) | — | `stepCount` |
+| $t_n$ | Time at the start of step $n$, $t_n = n\,\Delta t$ | s | `timeS` |
+| $m$ | Vehicle mass | kg | `VEHICLE_PARAMS.massKg` |
+| $F_n$ | Net longitudinal force at the start of step $n$ | N | `forces.netN` |
+| $a_n$ | Acceleration at the start of step $n$, $a_n = F_n/m$ | m/s² | `accelerationMps2` |
+| $v_n$, $v_{n+1}$ | Velocity at the start and end of the step (positive forward) | m/s | `velocityMps`; `v0`, `v1` inside the function |
+| $x_n$, $x_{n+1}$ | Distance travelled at the start and end of the step | m | `distanceM` |
+
+### Equation 1: the velocity update
+
+1. **Intuition.** Acceleration is "speed gained per second". Over a short time, speed gained ≈ acceleration × time.
+2. **Engineering question.** Given the force on the car now, what is its speed one tick later?
+3. **Minimal example.** $a = 2$ m/s² for $\Delta t = 1$ s adds 2 m/s (Example A).
+4. **Variables.** $v_n$, $a_n$, $\Delta t$, $v_{n+1}$ from the table.
+5. **Equation.**
+
+   $$v_{n+1} = v_n + a_n\,\Delta t, \qquad a_n = \frac{F_n}{m}$$
+
+   **Units:** m/s = m/s + (m/s²)(s) ✓; and N/kg = (kg·m/s²)/kg = m/s² ✓.
+6. **Hand calculation.** Example B, step 1: $v_1 = 0 + 6.35955273 \times \tfrac{1}{60} = 0.105992545$ m/s.
+7. **Derivation.** The *average* acceleration over a step is, by definition, the change in speed divided by the time it took: $\bar a = (v_{n+1} - v_n)/\Delta t$. That is an **exact identity**. Rearranged: $v_{n+1} = v_n + \bar a\,\Delta t$, also exact. The workbench does not know $\bar a$, because it would need the force at every instant inside the step. So it uses the acceleration at the start, $a_n$, in its place. That substitution is the **explicit Euler step**, and it is a **numerical approximation**: exact when the acceleration really is constant over the step, slightly wrong when it is not.
+8. **Implementation.** Next section, line 117.
+9. **Limits.** The error per step comes from $a$ changing inside the step. Over many steps it adds up to a total error proportional to $\Delta t$ ("first order"); see "Model Assumptions and Limitations" for a measured example. Slice 09 is about measuring it properly.
+
+### Equation 2: the distance update
+
+1. **Intuition.** Speed is "metres per second", so distance ≈ speed × time. But which speed: the one at the start of the step, or the end? Neither: the average.
+2. **Engineering question.** How far does the car move during one tick?
+3. **Minimal example.** From 0 to 2 m/s in 1 s at constant acceleration, the car moves 1 m (Example A), not 0 m (start speed) or 2 m (end speed).
+4. **Variables.** $x_n$, $v_n$, $v_{n+1}$, $\Delta t$.
+5. **Equation.**
+
+   $$x_{n+1} = x_n + \tfrac12\,(v_n + v_{n+1})\,\Delta t$$
+
+   **Units:** m = m + (m/s)(s) ✓.
+6. **Hand calculation.** Example B, step 1: $x_1 = 0 + \tfrac12(0 + 0.105992545) \times \tfrac{1}{60} = 0.000883271$ m.
+7. **Derivation.** Distance is the area under the speed–time graph. If the acceleration is constant across the step, speed rises in a straight line from $v_n$ to $v_{n+1}$, and the area under a straight line is a trapezoid: width $\Delta t$, average height $\tfrac12(v_n + v_{n+1})$. That is an **exact identity** under the **engineering assumption** that acceleration is constant within the step. It is why Example A gives exactly $\tfrac12 a t^2$ at any step size.
+8. **Implementation.** Next section, line 123.
+9. **Limits.** Same assumption as Equation 1: if $a$ changes inside the step, the speed graph is curved and the trapezoid is not exact.
+
+### What kind of method is this?
+
+Velocity uses the start-of-step acceleration (explicit Euler); distance uses the trapezoid of the old and new speeds. Because the acceleration is never re-evaluated inside the step, the method as a whole is **first order**: halve $\Delta t$ and the error at a fixed time roughly halves. It is *not* "semi-implicit Euler", which would advance distance with the new speed alone ($x_{n+1} = x_n + v_{n+1}\Delta t$); the code comment says so explicitly since D1 (#42). The lab's sabotage exercise shows what changes if you make that swap.
+
+Reproduced by: *Slice 08, worked example A* and *worked example B* in `scripts/__tests__/slice-08-numbers.test.mjs`.
+
+## 4. Code walkthrough
+
+The update lives in one pure function, [`integrateLongitudinal`, `vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126):
+
+```ts
+export function integrateLongitudinal(
+  state: LongitudinalState,
+  accelerationMps2: number,
+  dt: number,
+): LongitudinalState {
+  const v0 = finiteOr(state.velocityMps, 0);
+  const step = Math.max(0, finiteOr(dt, 0));
+  let v1 = v0 + finiteOr(accelerationMps2, 0) * step;
+
+  const s0 = signWithDeadband(v0);
+  if (s0 !== 0 && signWithDeadband(v1) !== s0) v1 = 0;
+  if (signWithDeadband(v1) === 0) v1 = 0;
+
+  state.distanceM = finiteOr(state.distanceM + 0.5 * (v0 + v1) * step, 0);
+  state.velocityMps = v1;
+  return state;
+}
+```
+
+Line by line:
+
+- **L115** `v0` is $v_n$. `finiteOr` replaces a NaN or infinite speed with 0, so one corrupt value cannot poison every later step ([Slice 01](../index.html#slice-01)).
+- **L116** `step` is $\Delta t$, clamped to be non-negative and finite: time never runs backwards.
+- **L117** `v1 = v0 + a·Δt` is **Equation 1**. The acceleration arrives as an argument: this function never computes forces. Because it knows nothing about engines or drag, it can be tested with a hand-chosen `a` (Example A), which is this slice's software idea: a pure step function checked against a hand calculation.
+- **L119–121** The Zero-Speed Clamp from [Slice 02](../index.html#slice-02): if the speed would change sign in one step (a coasting car "overshooting" zero and rolling backwards), it stops at exactly 0 instead. A tiny speed inside the deadband also becomes 0.
+- **L123** `x += ½(v0 + v1)·Δt` is **Equation 2**, using `v1` *after* the clamp, so a car that stops mid-step covers only the area down to zero.
+- **L124–125** The new speed is written back into the same object and returned. Mutating in place keeps the 60 Hz loop allocation-free ([ADR 0002](../../docs/adr/0002-fixed-timestep-dual-tier-store.md)).
+
+Where does $a_n$ come from? [`computeLongitudinalForces`, L55–89](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L55-L89) adds the four forces at the *current* speed (L66–79) and divides by mass (L87). The store wires the two together in [`integrateVehicle`, `simulationStore.ts` L194–196](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/simulationStore.ts#L194-L196):
+
+```ts
+const forces = computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, VEHICLE_PARAMS, vehicle.forces);
+integrateLongitudinal(vehicle, forces.accelerationMps2, dt);
+vehicle.accelerationMps2 = forces.accelerationMps2;
+```
+
+The order is the definition of "explicit": forces are computed from the speed **before** the step, then the step is taken. In [`stepOnce`, L251–281](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/simulationStore.ts#L251-L281) the same order holds one level up: the drivetrain computes wheel torque from the start-of-step speed (L268–273), then `integrateVehicle` steps the car (L275), then time advances by `dt` (L279). `store.step()` defaults `dt` to `FIXED_DT` = 1/60 s ([L360–366](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/simulationStore.ts#L360-L366)).
