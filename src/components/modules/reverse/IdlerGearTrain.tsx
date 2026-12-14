@@ -97,7 +97,11 @@ export function IdlerGearTrain({ renderRef }: { renderRef: RefObject<RenderIce |
       setText(R.outRpm, `${formatInt(Math.abs(w) * RPM_PER_RAD_S)} rpm (demo)`);
       setText(R.fwdText, ice.collarLocked ? 'forward ring locked to shaft' : 'forward ring freewheeling (CCW)');
 
-      const status = ice.interlockWaiting
+      const status = ice.directionInhibited
+        ? Math.abs(ice.forkPos) > 1e-6
+          ? 'REFUSED at speed: fork returning to N…'
+          : 'REFUSED at speed: N until reselected'
+        : ice.interlockWaiting
         ? 'INTERLOCK: waiting for output shaft to stop…'
         : ice.synchronizing
           ? 'Synchro matching speeds…'
@@ -109,7 +113,7 @@ export function IdlerGearTrain({ renderRef }: { renderRef: RefObject<RenderIce |
                 ? 'Neutral: nothing drives the output'
                 : 'Shift fork moving…';
       setText(R.status, status);
-      setAttr(R.status, 'data-alert', ice.interlockWaiting ? 'true' : 'false');
+      setAttr(R.status, 'data-alert', ice.interlockWaiting || ice.directionInhibited ? 'true' : 'false');
     };
     return () => {
       renderRef.current = null;

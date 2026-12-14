@@ -195,3 +195,46 @@ describe('initial state', () => {
     expect(a + b + c).toBeCloseTo(0, 12);
   });
 });
+
+describe('B2: physics direction inhibit drives the visual model to neutral', () => {
+  const inhibitBoth = { ice: true, ev: true };
+
+  it('ICE: R refused at speed leaves the fork in neutral, idler out, and flags the refusal', () => {
+    const m = createReverseModel();
+    for (let i = 0; i < Math.round(3 / DT); i += 1) stepReverseModel(m, 'R', DT, inhibitBoth);
+    expect(m.ice.forkPos).toBe(0);
+    expect(m.ice.idlerEngaged).toBe(false);
+    expect(m.ice.collarLocked).toBe(false);
+    expect(m.ice.directionInhibited).toBe(true);
+    expect(m.ice.interlockWaiting).toBe(false);
+  });
+
+  it('EV: R refused at speed switches the inverter off instead of swapping phases', () => {
+    const m = createReverseModel();
+    for (let i = 0; i < Math.round(3 / DT); i += 1) stepReverseModel(m, 'R', DT, inhibitBoth);
+    expect(m.ev.commandedSequence).toBe('none');
+    expect(m.ev.amplitude).toBe(0);
+    expect(m.ev.rotorOmega).toBeGreaterThanOrEqual(0); // never driven backwards
+    expect(m.ev.directionInhibited).toBe(true);
+  });
+
+  it('per car: only the inhibited car goes to neutral', () => {
+    const m = createReverseModel();
+    run(m, 'D', 0.5);
+    for (let i = 0; i < Math.round(3 / DT); i += 1) stepReverseModel(m, 'R', DT, { ice: true, ev: false });
+    expect(m.ice.forkPos).toBe(0);
+    expect(m.ev.commandedSequence).toBe('ACB');
+  });
+
+  it('without an inhibit argument the model is unchanged (default: not inhibited)', () => {
+    const a = createReverseModel();
+    const b = createReverseModel();
+    run(a, 'R', 5);
+    for (let i = 0; i < Math.round(5 / DT); i += 1) stepReverseModel(b, 'R', DT, { ice: false, ev: false });
+    expect(b).toEqual(a);
+    // And both still do what R did before B2: idler meshed, phases swapped.
+    expect(a.ice.forkPos).toBe(1);
+    expect(a.ice.idlerEngaged).toBe(true);
+    expect(a.ev.commandedSequence).toBe('ACB');
+  });
+});

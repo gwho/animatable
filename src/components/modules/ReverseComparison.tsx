@@ -5,10 +5,13 @@
  * selector, so every module stays in sync). A single rAF loop advances the
  * pure kinematic model with time-scaled dt and pushes it to the ICE SVG and
  * the EV motor/oscilloscope by ref. React re-renders only on discrete changes
- * (selector, time scale).
+ * (selector, time scale, per-car direction inhibit).
+ *
+ * The selector is the *commanded* gear. Each car acts on its own *effective*
+ * gear: N while the physics refuses a direction change at speed (B2, #41).
  */
 import { useEffect, useRef } from 'react';
-import type { GearSelector } from '../../physics';
+import { EV_DIRECTION_INHIBIT_MPS, ICE_DIRECTION_INHIBIT_MPS, type GearSelector } from '../../physics';
 import { simulationStore as store } from '../../app/simulation';
 import { uiPrefs, useUiPref, type ReverseTimeScale } from '../../app/uiPrefs';
 import { useModuleActive } from '../shared/moduleActivity';
@@ -17,7 +20,7 @@ import { useUiSnapshot } from '../../hooks/useUiSnapshot';
 import { Panel, Segmented } from '../ui/controls';
 import { IdlerGearTrain, type RenderIce } from './reverse/IdlerGearTrain';
 import { InverterScope, type RenderEv } from './reverse/InverterScope';
-import { createReverseModel, stepReverseModel, type DriveCommand } from './reverse/reverseModel';
+import { createReverseModel, stepReverseModel, type DirectionInhibit, type DriveCommand } from './reverse/reverseModel';
 
 const SELECTOR_OPTIONS = [
   { value: 'D', label: 'Drive [D]' },
@@ -33,6 +36,10 @@ type SpeedOption = (typeof SPEED_OPTIONS)[number]['value'];
 const toTimeScale = (v: SpeedOption): ReverseTimeScale => (v === '0.2' ? 0.2 : 1);
 
 /** Park has no meaning for this comparison; treat it as neutral. */
+/** Inhibit limits for display, in km/h, from the physics constants (B2). */
+const ICE_LIMIT_KMH = Math.round(ICE_DIRECTION_INHIBIT_MPS * 3.6 * 10) / 10;
+const EV_LIMIT_KMH = Math.round(EV_DIRECTION_INHIBIT_MPS * 3.6 * 10) / 10;
+
 const toCommand = (sel: GearSelector): DriveCommand => (sel === 'D' || sel === 'R' ? sel : 'N');
 
 export function ReverseComparison() {
@@ -49,19 +56,27 @@ export function ReverseComparison() {
   }, [resetToken]);
   const lastMs = useRef<number | null>(null);
   const iceRef = useRef<RenderIce | null>(null);
+  const inhibit = useRef<DirectionInhibit>({ ice: false, ev: false });
   const evRef = useRef<RenderEv | null>(null);
 
   useAnimationFrame((nowMs) => {
     const dtReal = lastMs.current === null ? 0 : Math.min(0.1, (nowMs - lastMs.current) / 1000);
     lastMs.current = nowMs;
-    const cmd = toCommand(store.getMutableState().controls.gearSelector);
+    const s = store.getMutableState();
+    const cmd = toCommand(s.controls.gearSelector);
     const m = model.current;
-    stepReverseModel(m, cmd, dtReal * uiPrefs.get().reverseTimeScale);
+    inhibit.current.ice = s.ice.isDirectionInhibited;
+    inhibit.current.ev = s.ev.isDirectionInhibited;
+    stepReverseModel(m, cmd, dtReal * uiPrefs.get().reverseTimeScale, inhibit.current);
     iceRef.current?.(m.ice, cmd);
     evRef.current?.(m.ev, m.timeS);
   }, active);
 
   const cmd = toCommand(ui.controls.gearSelector);
+  const iceInhibited = ui.ice.isDirectionInhibited;
+  const evInhibited = ui.ev.isDirectionInhibited;
+  const commanded = ui.controls.gearSelector;
+  const effective = (inhibited: boolean): string => (inhibited ? 'N (refused at speed)' : commanded);
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -73,6 +88,17 @@ export function ReverseComparison() {
           onChange={(v) => store.setGearSelector(v)}
         />
         <Segmented label="Animation time scale" options={SPEED_OPTIONS} value={speed} onChange={(v) => uiPrefs.set({ reverseTimeScale: toTimeScale(v) })} />
+        <p className="text-xs text-slate-300 md:col-span-2" role="status" aria-live="polite">
+          Commanded: <strong>{commanded}</strong> · ICE effective: <strong>{effective(iceInhibited)}</strong> · EV effective:{' '}
+          <strong>{effective(evInhibited)}</strong>
+          {(iceInhibited || evInhibited) && (
+            <span className="block text-slate-400">
+              {cmd === 'R' ? 'Reverse' : 'Drive'} was selected against the direction of travel above the limit (ICE {ICE_LIMIT_KMH} km/h,
+              EV {EV_LIMIT_KMH} km/h, simulator assumptions). The car stays in neutral, even as it slows, until you select a gear
+              again: N then {cmd}, or press {cmd} again.
+            </span>
+          )}
+        </p>
       </div>
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
@@ -80,7 +106,11 @@ export function ReverseComparison() {
           title="ICE · mechanical reverse idler"
           accent="text-ice"
           aside={
-            cmd === 'R' ? (
+            iceInhibited ? (
+              <span className="rounded bg-red-900/80 px-2 py-0.5 text-[11px] font-bold text-red-100">
+                {cmd} refused above {ICE_LIMIT_KMH} km/h · in N · select again
+              </span>
+            ) : cmd === 'R' ? (
               <div className="flex flex-wrap gap-1.5">
                 <span className="rounded bg-amber-900/70 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
                   +1 gear mesh · ≈2–3% extra friction loss
@@ -105,7 +135,11 @@ export function ReverseComparison() {
           title="EV · inverter phase inversion"
           accent="text-ev"
           aside={
-            cmd === 'R' ? (
+            evInhibited ? (
+              <span className="rounded bg-red-900/80 px-2 py-0.5 text-[11px] font-bold text-red-100">
+                {cmd} refused above {EV_LIMIT_KMH} km/h · inverter off · select again
+              </span>
+            ) : cmd === 'R' ? (
               <span className="rounded bg-emerald-900/80 px-2 py-0.5 text-[11px] font-bold text-emerald-100">
                 Zero Moving Parts Shifted — Firmware Phase Swap Only
               </span>
