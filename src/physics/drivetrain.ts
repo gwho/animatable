@@ -261,6 +261,16 @@ export function evMotorRpm(velocityMps: number): number {
   return radPerSToRpm((finiteOr(velocityMps, 0) / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO);
 }
 
+/**
+ * Road speed (m/s, positive) at which the motor turns at `boundaryRpm`: the
+ * inverse of {@link evMotorRpm}. Used for the EV torque-cliff speeds (B3).
+ * Recomputed on demand from the current mode; never cache it across a
+ * field-weakening change.
+ */
+export function evBoundarySpeedMps(boundaryRpm: number): number {
+  return (rpmToRadPerS(boundaryRpm) / EV_REDUCTION_RATIO) * WHEEL_RADIUS_M;
+}
+
 export function createEvDrivetrainState(): EvDrivetrainState {
   return {
     motorRpm: 0,

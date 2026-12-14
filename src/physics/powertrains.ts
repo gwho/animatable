@@ -84,6 +84,39 @@ export function getEvFullLoadTorque(rpm: number, fieldWeakening: boolean): numbe
   return EV_BASE_POWER_W / rpmToRadPerS(speed);
 }
 
+/**
+ * The one jump discontinuity of the EV envelope that is active in a mode
+ * (B3, #40). With field weakening off, torque drops from 400 Nm to 0 just
+ * above base speed; with it on, from P_base/ω_max (100 Nm) to 0 just above
+ * 18,000 rpm. "Inside" is |rpm| ≤ boundaryRpm (closed interval, matching
+ * getEvFullLoadTorque's `<=`), "outside" is |rpm| > boundaryRpm.
+ */
+export interface EvTorqueDiscontinuity {
+  readonly boundaryRpm: number;
+  /** Full-load torque on the inside limit (Nm). */
+  readonly insideTorqueNm: number;
+  /** Full-load torque on the outside limit (Nm). */
+  readonly outsideTorqueNm: number;
+}
+
+const EV_BASE_CLIFF: EvTorqueDiscontinuity = Object.freeze({
+  boundaryRpm: EV_BASE_RPM,
+  insideTorqueNm: EV_STALL_TORQUE_NM,
+  outsideTorqueNm: 0,
+});
+
+const EV_MAX_SPEED_CLIFF: EvTorqueDiscontinuity = Object.freeze({
+  boundaryRpm: EV_MAX_RPM,
+  // Same expression as getEvFullLoadTorque at EV_MAX_RPM, so it is bit-identical.
+  insideTorqueNm: EV_BASE_POWER_W / rpmToRadPerS(EV_MAX_RPM),
+  outsideTorqueNm: 0,
+});
+
+/** Describes the envelope's active torque cliff analytically (no probing). */
+export function getEvTorqueDiscontinuity(fieldWeakening: boolean): EvTorqueDiscontinuity {
+  return fieldWeakening ? EV_MAX_SPEED_CLIFF : EV_BASE_CLIFF;
+}
+
 /** EV motor shaft torque (Nm) at a given rotor speed, throttle (0–1) and FW mode. */
 export function getEvTorque(rpm: number, throttle: number, fieldWeakening: boolean): number {
   return getEvFullLoadTorque(rpm, fieldWeakening) * clamp01(throttle);
@@ -116,9 +149,21 @@ export function getEvElectromagnetics(
   fieldWeakening: boolean,
 ): EvElectromagneticState {
   const speed = Number.isFinite(rpm) ? Math.abs(rpm) : 0;
-  const t = clamp01(throttle);
+  return getEvElectromagneticsAtTorque(speed, getEvTorque(speed, clamp01(throttle), fieldWeakening), fieldWeakening);
+}
+
+/**
+ * Electromagnetic operating point for a given delivered shaft torque, rather
+ * than for a throttle position. Used when the delivered torque is not the
+ * envelope value, e.g. the equilibrium torque held at a torque cliff (B3).
+ */
+export function getEvElectromagneticsAtTorque(
+  rpm: number,
+  torqueNm: number,
+  fieldWeakening: boolean,
+): EvElectromagneticState {
+  const speed = Number.isFinite(rpm) ? Math.abs(rpm) : 0;
   const unweakenedBackEmfV = (EV_DC_BUS_VOLTAGE_V * speed) / EV_BASE_RPM;
-  const torqueNm = getEvTorque(speed, t, fieldWeakening);
   const aboveBase = speed > EV_BASE_RPM;
 
   // Above the 18,000 rpm limit torque is cut (getEvTorque returns 0), but the
