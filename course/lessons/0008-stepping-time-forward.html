@@ -81,13 +81,13 @@
               </thead>
               <tbody>
                 <tr><td>Δt</td><td>Length of one step</td><td>s</td><td><code>dt</code> (<code>FIXED_DT</code> = 1/60 s)</td></tr>
-                <tr><td>n</td><td>Step number</td><td>—</td><td><code>stepCount</code></td></tr>
-                <tr><td>t<sub>n</sub></td><td>Time at the start of step n</td><td>s</td><td><code>timeS</code></td></tr>
+                <tr><td>n</td><td>Step number (0, 1, 2, …)</td><td>—</td><td><code>stepCount</code></td></tr>
+                <tr><td>t<sub>n</sub></td><td>Time at the start of step n, t<sub>n</sub> = n Δt</td><td>s</td><td><code>timeS</code></td></tr>
                 <tr><td>m</td><td>Vehicle mass</td><td>kg</td><td><code>VEHICLE_PARAMS.massKg</code></td></tr>
-                <tr><td>F<sub>n</sub></td><td>Net force at the start of the step</td><td>N</td><td><code>forces.netN</code></td></tr>
-                <tr><td>a<sub>n</sub></td><td>Acceleration at the start of the step</td><td>m/s²</td><td><code>accelerationMps2</code></td></tr>
-                <tr><td>v<sub>n</sub>, v<sub>n+1</sub></td><td>Velocity at the start and end of the step</td><td>m/s</td><td><code>velocityMps</code>; <code>v0</code>, <code>v1</code></td></tr>
-                <tr><td>x<sub>n</sub>, x<sub>n+1</sub></td><td>Distance at the start and end of the step</td><td>m</td><td><code>distanceM</code></td></tr>
+                <tr><td>F<sub>n</sub></td><td>Net longitudinal force at the start of step n</td><td>N</td><td><code>forces.netN</code></td></tr>
+                <tr><td>a<sub>n</sub></td><td>Acceleration at the start of step n, a<sub>n</sub> = F<sub>n</sub>/m</td><td>m/s²</td><td><code>accelerationMps2</code></td></tr>
+                <tr><td>v<sub>n</sub>, v<sub>n+1</sub></td><td>Velocity at the start and end of the step (positive forward)</td><td>m/s</td><td><code>velocityMps</code>; <code>v0</code>, <code>v1</code> inside the function</td></tr>
+                <tr><td>x<sub>n</sub>, x<sub>n+1</sub></td><td>Distance travelled at the start and end of the step</td><td>m</td><td><code>distanceM</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -200,6 +200,8 @@
             <dd id="stepped">—</dd>
             <dt>Stepped − exact</dt>
             <dd id="diff">—</dd>
+            <dt>Relative, (stepped − exact) ÷ exact</dt>
+            <dd id="rel">—</dd>
           </dl>
           <p id="summary" class="muted" aria-live="polite"></p>
           <p class="muted">
@@ -374,7 +376,31 @@
             if (value === 0) return '0';
             return digits === 0 ? P.formatNumber(value, 0) : value.toPrecision(digits).replace('-', '−');
           }
-          function setLive(id, text) { document.getElementById(id).textContent = text; }
+          // A live slot is an <mn> for a number, an <mtext> for the unknown "?" and an <mfrac> for 1/60,
+          // so MathML renderers and screen readers get the right token. The id and class move with it.
+          var MATHML = 'http://www.w3.org/1998/Math/MathML';
+          function mathEl(tag, text) {
+            var el = document.createElementNS(MATHML, tag);
+            if (text !== undefined) el.textContent = text;
+            return el;
+          }
+          function setLive(id, text) {
+            var old = document.getElementById(id);
+            var el;
+            if (text === '?') {
+              el = mathEl('mtext', '?');
+            } else if (text.indexOf('/') !== -1) {
+              var parts = text.split('/');
+              el = mathEl('mfrac');
+              el.appendChild(mathEl('mn', parts[0]));
+              el.appendChild(mathEl('mn', parts[1]));
+            } else {
+              el = mathEl('mn', text);
+            }
+            el.id = id;
+            el.setAttribute('class', 'live');
+            old.replaceWith(el);
+          }
           function showNext() {
             var ex = examples[stepState.key];
             var a = ex.accel(stepState.v);
@@ -446,6 +472,9 @@
             document.getElementById('exact').textContent = P.formatNumber(last.xExact, 3) + ' m';
             document.getElementById('stepped').textContent = P.formatNumber(last.xStepped, 3) + ' m';
             document.getElementById('diff').textContent = P.formatNumber(last.xStepped - last.xExact, 3) + ' m';
+            // Below 1e-12 the difference is float round-off on an exact answer (constant push): show 0.
+            var rel = (last.xStepped - last.xExact) / last.xExact;
+            document.getElementById('rel').textContent = Math.abs(rel) < 1e-12 ? '0' : P.formatNumber(rel, 1, { sci: true });
           }
           function summarise() {
             announce('With Δt ' + P.formatNumber(Number(dtEl.value), 2) + ' s the stepped distance is ' +
@@ -456,7 +485,13 @@
           document.querySelectorAll('input[name="scenario"]').forEach(function (el) {
             el.addEventListener('change', function () { render(); summarise(); });
           });
-          P.bindReset(document.getElementById('reset'), [dtEl], summarise);
+          // Registered before bindReset so the scenario is back to "constant" when the slider's events
+          // re-render and announce: one announcement per reset.
+          var resetBtn = document.getElementById('reset');
+          resetBtn.addEventListener('click', function () {
+            document.querySelector('input[name="scenario"][value="constant"]').checked = true;
+          });
+          P.bindReset(resetBtn, [dtEl]);
         });
       })();
     </script>
