@@ -60,7 +60,7 @@ All nine survivors survived T0 as well. Each one maps to planned work, except th
 - **Parallel threads with a single merge order worked.** No PR needed rework because another PR had merged first.
 - **CodeRabbit reviewed every PR, but only as advisory review (R18.8).** The independent reviews that counted were the `/code-review` passes and the owner's merge gate.
 - **The handover document (#61) puts the state in the repository,** not only in agent memory. A fresh agent started this retro from it alone.
-- **Helper scripts survive now.** The probe script and its output live with the owner's planning files (`phase-2-planning/wave-2/mutation-probe.mjs` and `mutation-probe-b47965f.txt`), as F-10 recommends.
+- **Helper scripts survive now.** The probe and its exact patches are in [`scripts/mutation-probe.mjs`](../../scripts/mutation-probe.mjs), and `test:scripts` checks that every patch still applies (W1-3). The `b47965f` run log stays in the owner's planning files (`phase-2-planning/wave-2/mutation-probe-b47965f.txt`).
 
 ## D. Educational
 
@@ -76,20 +76,30 @@ No P0 findings.
 | --- | --- | --- | --- | --- | --- | --- |
 | W1-1 | P2 | Interaction defects get past unit tests and code review | The B2 merge gate found 2 defects (`905d2af`, `fe75294`) | UI-facing physics changes can ship with input-handling bugs | For PRs that change what a control does, keep a scripted Chromium interaction probe in Tier 3 evidence (held keys, repeated presses, mode switches) | S per PR |
 | W1-2 | P2 | Clutch thermal model and auto-downshift threshold have no test that kills a mutant | M21, M22, M38 survive in both T0 and Wave 1 | A sign error in clutch cooling would pass CI | Add hand oracles: cooling decays toward ambient with τ = 30 s, and downshift happens at 2,000 rpm. Best placed with Slice 10 (energy ledger), as a `test/` PR | S |
-| W1-3 | P2 | Mutation patches were not kept at T0 | Re-derived from descriptions | Kill counts are only roughly comparable between waves | Keep the probe script with its exact patches. It is now in the planning files; move it into `scripts/` only if a DoD item needs it in CI (F-10) | S, done |
+| W1-3 | P2 | Mutation patches were not kept at T0 | Re-derived from descriptions | Kill counts are only roughly comparable between waves | Keep the exact patches in the repository: `scripts/mutation-probe.mjs` (run on demand), with a `test:scripts` check that each patch still matches exactly once, so a PR that moves a patched line updates the mutant in the same PR | S, done in this PR |
 | W1-4 | P3 | Firefox, WebKit and screen readers are still unchecked, and B2 added new UI states (refused gear, latched N) | #60 open | Unverified accessibility for the new states | Keep in #60, separate from physics PRs. Add the B2 states to its checklist | S |
 | W1-5 | P2 | Contract §20 does not say which DoD groups apply to `fix/` and `feat/` PRs | B1–B3 and B6 each chose their own subset | Inconsistent evidence; risk of skipping a group that applies | **Owner decision** (proposal below) | S |
 | F-7 | P2 | Wave 0 carry-over: survivors | 31 / 40 killed (was 29) | See section B | Re-run at each retro | S per wave |
 | F-12 | P2 | Wave 0 carry-over: slice time budget not calibrated | No timing | Slices may overrun | Optional timed Slice 08 walkthrough by the owner | S (owner) |
 | F-14 | P3 | Wave 0 carry-over: process overhead | Slice 08 used every group | – | No course-slice reductions proposed. See W1-5 for fix and feat PRs | – |
 
-### Proposal for owner approval (W1-5, F-14)
+### W1-5 and F-14: what was proposed
 
-This is not applied in this PR. Contract §20 is unchanged until the owner approves.
+The owner approved this proposal with safeguards (see "Owner decisions" below). The rules as applied are in contract §20, "Which groups apply".
 
 - **Course slice PRs:** no reduction. All groups apply, and an item may be marked "n/a" with a one-line reason, as Slice 08 did.
 - **`fix/` and `feat/` PRs** would state that these groups apply: Mathematical correctness (R13.1, R13.4 where a numerical method changes), Reproducible numerical experiments, Automated verification (except the "no production file changed" item), Independent review, PR evidence. Also the bug record (ADR 0006) for `fix/`, and the spec items of the owner's Q6 policy for `feat/`.
 - **Groups that would not apply to `fix/` and `feat/` PRs:** Educational completeness, Browser and offline compatibility for `course/`, and Source-code traceability (R16.1–R16.3, which covers course citations). This is the reduction that needs approval.
+
+## Owner decisions (2026-12-14)
+
+| Finding | Decision | Where it is applied |
+| --- | --- | --- |
+| W1-1 | Require scripted browser interaction checks when control behaviour changes | Contract R20.3 (this PR) |
+| W1-2 | Add targeted clutch-temperature and auto-downshift regression tests in a separate `test/` PR | Wave 2, own issue and PR |
+| W1-3 | Preserve the exact mutation patches for reproducible comparisons | `scripts/mutation-probe.mjs` and its `test:scripts` check (this PR) |
+| W1-4 | Keep tracking under #60, including the B2 interaction states | #60 |
+| W1-5 | Approved with safeguards: leave out course-only groups from `fix/` and `feat/` PRs only where they are genuinely inapplicable; keep mathematical correctness, reproducibility, automated verification, independent review and PR evidence; keep every course-slice requirement; course requirements apply whenever a fix or feature changes course content; write the rules into §20 | Contract §20 table and R20.1, R20.2, R20.4 (this PR) |
 
 ## Status of the Wave 0 findings
 
