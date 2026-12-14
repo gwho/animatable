@@ -179,3 +179,16 @@ describe('Slice 08: lesson numbers', () => {
     assert.ok(Math.abs(s.distanceM - 0.9975) < 1e-12);
   });
 });
+
+describe('Slice 08: lab numbers', () => {
+  it('Stage 1: at rest on a 10 % grade, one 60 Hz step', () => {
+    const f = P.computeLongitudinalForces(0, 0, 10);
+    assert.ok(Math.abs(f.gradeN - -1610.62) < 0.005, `grade ${f.gradeN}`);
+    assert.ok(Math.abs(f.rollingN - 193.27) < 0.005, `rolling ${f.rollingN}`);
+    assert.ok(Math.abs(f.netN - -1417.34) < 0.005, `net ${f.netN}`);
+    assert.ok(Math.abs(f.accelerationMps2 - -0.858996) < 5e-7, `a ${f.accelerationMps2}`);
+    const s = P.integrateLongitudinal({ velocityMps: 0, distanceM: 0 }, f.accelerationMps2, 1 / 60);
+    assert.ok(Math.abs(s.velocityMps - -0.0143166) < 5e-8, `v ${s.velocityMps}`);
+    assert.ok(Math.abs(s.distanceM - -0.000119305) < 5e-10, `x ${s.distanceM}`);
+  });
+});
