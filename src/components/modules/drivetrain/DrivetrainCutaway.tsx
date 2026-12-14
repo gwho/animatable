@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { ICE_FINAL_DRIVE, type GearSelector, type UiSnapshot } from '../../../physics';
+import { ICE_FINAL_DRIVE, effectiveSelector, type GearSelector, type UiSnapshot } from '../../../physics';
 import { formatInt, setAttr, setText } from '../../shared/format';
 import { useFrameRenderer } from './frameContext';
 import {
@@ -57,7 +57,8 @@ function pairFor(selector: GearSelector, gear: number): GearPair {
 }
 
 export function DrivetrainCutaway({ ui }: { ui: UiSnapshot }) {
-  const selector = ui.controls.gearSelector;
+  // Effective gear: N while the ICE refuses a direction change at speed (B2).
+  const selector = effectiveSelector(ui.controls.gearSelector, ui.ice.isDirectionInhibited);
   const engaged = selector === 'D' || selector === 'R';
   const pair = pairFor(selector, ui.ice.gear);
   const module = moduleForCentreDistance(CENTRE_DISTANCE, pair);

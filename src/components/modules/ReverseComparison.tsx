@@ -35,11 +35,11 @@ const SPEED_OPTIONS = [
 type SpeedOption = (typeof SPEED_OPTIONS)[number]['value'];
 const toTimeScale = (v: SpeedOption): ReverseTimeScale => (v === '0.2' ? 0.2 : 1);
 
-/** Park has no meaning for this comparison; treat it as neutral. */
-/** Inhibit limits for display, in km/h, from the physics constants (B2). */
-const ICE_LIMIT_KMH = Math.round(ICE_DIRECTION_INHIBIT_MPS * 3.6 * 10) / 10;
-const EV_LIMIT_KMH = Math.round(EV_DIRECTION_INHIBIT_MPS * 3.6 * 10) / 10;
+/** Inhibit limits for display, from the physics constants (B2). */
+const ICE_LIMIT_TEXT = `${ICE_DIRECTION_INHIBIT_MPS} m/s (${Math.round(ICE_DIRECTION_INHIBIT_MPS * 36) / 10} km/h)`;
+const EV_LIMIT_TEXT = `${Math.round(EV_DIRECTION_INHIBIT_MPS * 36) / 10} km/h`;
 
+/** Park has no meaning for this comparison; treat it as neutral. */
 const toCommand = (sel: GearSelector): DriveCommand => (sel === 'D' || sel === 'R' ? sel : 'N');
 
 export function ReverseComparison() {
@@ -93,9 +93,9 @@ export function ReverseComparison() {
           <strong>{effective(evInhibited)}</strong>
           {(iceInhibited || evInhibited) && (
             <span className="block text-slate-400">
-              {cmd === 'R' ? 'Reverse' : 'Drive'} was selected against the direction of travel above the limit (ICE {ICE_LIMIT_KMH} km/h,
-              EV {EV_LIMIT_KMH} km/h, simulator assumptions). The car stays in neutral, even as it slows, until you select a gear
-              again: N then {cmd}, or press {cmd} again.
+              {cmd === 'R' ? 'Reverse' : 'Drive'} was selected against the direction of travel above the limit (ICE {ICE_LIMIT_TEXT},
+              EV {EV_LIMIT_TEXT}, simulator assumptions). The car stays in neutral, even as it slows. Once it is below the
+              limit, select a gear again (N then {cmd}, or press {cmd} again); above the limit it is refused again.
             </span>
           )}
         </p>
@@ -108,7 +108,7 @@ export function ReverseComparison() {
           aside={
             iceInhibited ? (
               <span className="rounded bg-red-900/80 px-2 py-0.5 text-[11px] font-bold text-red-100">
-                {cmd} refused above {ICE_LIMIT_KMH} km/h · in N · select again
+                {cmd} refused above {ICE_LIMIT_TEXT} · in N
               </span>
             ) : cmd === 'R' ? (
               <div className="flex flex-wrap gap-1.5">
@@ -137,7 +137,7 @@ export function ReverseComparison() {
           aside={
             evInhibited ? (
               <span className="rounded bg-red-900/80 px-2 py-0.5 text-[11px] font-bold text-red-100">
-                {cmd} refused above {EV_LIMIT_KMH} km/h · inverter off · select again
+                {cmd} refused above {EV_LIMIT_TEXT} · inverter off
               </span>
             ) : cmd === 'R' ? (
               <span className="rounded bg-emerald-900/80 px-2 py-0.5 text-[11px] font-bold text-emerald-100">

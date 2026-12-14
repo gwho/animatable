@@ -23,6 +23,12 @@ The owner chose **B-2 with M-1** on 2026-12-14.
 
 This is a correctness fix, not a new model version, so it is on by default (M-1) rather than behind a flag (M-2). The old behaviour is not a valid model to compare against: it engages a gear no real car would engage, and its numbers (the 415.5 kW slip, plugging at speed) teach something false. Q2 and Q8 cover this case, as they did for B1 and B3. Runs that never select against the direction of travel are bit-identical, so every characterisation baseline is unchanged.
 
+### Departures from R3
+
+- **Fork position.** R3 §12.5 and §13.8 hold the ICE shift fork in the R interlock (`interlockWaiting`). Here the fork returns to neutral and the status reads "REFUSED", because the car's effective gear is N; the interlock wait remains for an *accepted* R while the output shaft still turns.
+- **What counts as reselection.** R3 assumed reselecting means leaving R and selecting it again, because `setControls` ignored an unchanged value. Here any selection that names a gear counts, including pressing the gear already shown (`setGearSelector` or `setControls` with `gearSelector`): it is still a deliberate act by the driver, and it avoids a hidden N step.
+- **Per-step re-judging.** R3 §12.2 also evaluates in `stepOnce`; this design judges only selections and teleports (see Alternatives).
+
 ## Alternatives considered
 
 - **B-1, neutral and auto-engage below the threshold.** Rejected by the owner: auto-engagement in production cars is unverified, and the car could lurch backwards seconds after the request.

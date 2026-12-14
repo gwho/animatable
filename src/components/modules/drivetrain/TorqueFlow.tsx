@@ -6,6 +6,7 @@ import {
   ICE_DRIVETRAIN_EFFICIENCY,
   ICE_FINAL_DRIVE,
   ICE_REVERSE_RATIO,
+  effectiveSelector,
   getIceGearRatio,
   type UiSnapshot,
 } from '../../../physics';
@@ -23,7 +24,8 @@ export function TorqueFlow({ ui }: { ui: UiSnapshot }) {
   const bind = (k: FlowKey) => (el: HTMLElement | null) => {
     fields.current[k] = el;
   };
-  const selector = ui.controls.gearSelector;
+  // Effective gear: N while the ICE refuses a direction change at speed (B2).
+  const selector = effectiveSelector(ui.controls.gearSelector, ui.ice.isDirectionInhibited);
   const gearRatio = selector === 'R' ? ICE_REVERSE_RATIO : getIceGearRatio(ui.ice.gear);
   const engaged = selector === 'D' || selector === 'R';
   const ratioRef = useRef({ gearRatio, engaged });

@@ -7,7 +7,7 @@
  * React re-renders only for discrete changes (source, field-weakening toggle).
  */
 import { useEffect, useRef } from 'react';
-import { EV_MAX_RPM, getPmsmOperatingPoint } from '../../physics';
+import { EV_MAX_RPM, effectiveSelector, getPmsmOperatingPoint } from '../../physics';
 import { simulationStore as store } from '../../app/simulation';
 import { uiPrefs, useUiPref, type MotorSource } from '../../app/uiPrefs';
 import { useAnimationFrame } from '../../hooks/useAnimationFrame';
@@ -87,7 +87,8 @@ export function MagneticFieldExplorer() {
     const prefs = uiPrefs.get();
     if (prefs.motorSource === 'live') {
       m.rpm = Math.abs(sim.ev.motorRpm);
-      const sel = sim.controls.gearSelector;
+      // Effective gear: no drive while the EV refuses a direction change at speed (B2).
+      const sel = effectiveSelector(sim.controls.gearSelector, sim.ev.isDirectionInhibited);
       throttle = sel === 'D' || sel === 'R' ? sim.controls.throttle : 0;
     } else if (prefs.motorRampRpmPerS !== null) {
       // Scenario sweep: constant-rate ramp so the climb through base speed is visible.

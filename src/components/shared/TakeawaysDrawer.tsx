@@ -5,6 +5,7 @@
  */
 import { useId, useRef, useState, type ReactNode } from 'react';
 import {
+  effectiveSelector,
   EV_BASE_RPM,
   EV_DRIVETRAIN_EFFICIENCY,
   EV_MAX_RPM,
@@ -62,7 +63,8 @@ export function TakeawaysDrawer({ ui }: { ui: UiSnapshot }) {
   }, open);
 
   const { controls } = ui;
-  const sel = controls.gearSelector;
+  // The ICE's effective gear: N while it refuses a direction change at speed (B2).
+  const sel = effectiveSelector(controls.gearSelector, ui.ice.isDirectionInhibited);
   const iceGearNow =
     sel === 'R'
       ? `R · ${ICE_REVERSE_RATIO}:1 × ${ICE_FINAL_DRIVE} = ${(ICE_REVERSE_RATIO * ICE_FINAL_DRIVE).toFixed(1)}:1`
@@ -70,7 +72,9 @@ export function TakeawaysDrawer({ ui }: { ui: UiSnapshot }) {
         ? ui.ice.isShifting
           ? 'shifting (0 Nm to wheels)'
           : `gear ${ui.ice.gear} · ${getIceGearRatio(ui.ice.gear)}:1 × ${ICE_FINAL_DRIVE} = ${(getIceGearRatio(ui.ice.gear) * ICE_FINAL_DRIVE).toFixed(2)}:1`
-        : `${sel} · no gear engaged`;
+        : ui.ice.isDirectionInhibited
+          ? `${controls.gearSelector} refused at speed · in N`
+          : `${sel} · no gear engaged`;
 
   return (
     <section className="rounded-lg border border-slate-800 bg-slate-900/60">

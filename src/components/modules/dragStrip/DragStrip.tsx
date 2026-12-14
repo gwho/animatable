@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { QUARTER_MILE_M, type SimulationControls, type UiSnapshot } from '../../../physics';
+import { QUARTER_MILE_M, effectiveSelector, type SimulationControls, type UiSnapshot } from '../../../physics';
 import { simulationStore as store } from '../../../app/simulation';
 import { useAnimationFrame } from '../../../hooks/useAnimationFrame';
 import { MPS_TO_KMH, MPS_TO_MPH, formatFixed, formatInt, setAttr, setText } from '../../shared/format';
@@ -136,9 +136,10 @@ export function DragStrip({ ui, active }: { ui: UiSnapshot; active: boolean }) {
     lanes.current[kind].wheels[i] = el;
   };
 
-  const iceGearBadge =
-    ui.controls.gearSelector !== 'D' ? ui.controls.gearSelector : ui.ice.isShifting ? 'N' : String(ui.ice.gear);
-  const evGearBadge = ui.controls.gearSelector === 'D' ? 'D' : ui.controls.gearSelector;
+  // Badges show each car's effective gear: N while it refuses a direction change at speed (B2).
+  const iceSel = effectiveSelector(ui.controls.gearSelector, ui.ice.isDirectionInhibited);
+  const iceGearBadge = iceSel !== 'D' ? iceSel : ui.ice.isShifting ? 'N' : String(ui.ice.gear);
+  const evGearBadge = effectiveSelector(ui.controls.gearSelector, ui.ev.isDirectionInhibited);
 
   return (
     <div className="flex flex-col gap-3">
