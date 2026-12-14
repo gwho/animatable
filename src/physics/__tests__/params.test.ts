@@ -158,11 +158,18 @@ describe('P1 invalid parameters fail fast with the field name', () => {
     ['unknown group', { battery: {} } as never, /battery.*unknown/],
     ['inherited key "constructor"', { vehicle: { constructor: 5 } } as never, /vehicle\.constructor.*unknown/],
     ['inherited key "toString"', JSON.parse('{"vehicle":{"toString":1}}') as never, /vehicle\.toString.*unknown/],
-    ['a null group', { vehicle: null } as never, /vehicle must be an object/],
-    ['a number as the group', { vehicle: 5 } as never, /vehicle must be an object/],
-    ['an array as params', [] as never, /params must be an object/],
+    ['a null group', { vehicle: null } as never, /vehicle must be a plain object/],
+    ['a number as the group', { vehicle: 5 } as never, /vehicle must be a plain object/],
+    ['an array as params', [] as never, /params must be a plain object/],
     ['an overflowing mass (m·g = ∞)', { vehicle: { massKg: 1e308 } }, /vehicle\.massKg must be ≤ 1000000/],
     ['a subnormal mass (F/m = ∞)', { vehicle: { massKg: 1e-320 } }, /vehicle\.massKg must be ≥ 0\.000001/],
+    // Independent review (R13.5) found these were ignored rather than rejected:
+    ['an inherited value', { vehicle: Object.create({ massKg: -1 }) as never }, /vehicle must be a plain object/],
+    ['a class instance with a getter', { vehicle: new (class { get massKg() { return -1; } })() as never }, /vehicle must be a plain object/],
+    ['a Map', { vehicle: new Map([['massKg', -1]]) as never }, /vehicle must be a plain object/],
+    ['a Date as params', new Date() as never, /params must be a plain object/],
+    ['a non-enumerable key', { vehicle: Object.defineProperty({}, 'massKg', { value: -1, enumerable: false }) as never }, /vehicle\.massKg is not enumerable/],
+    ['a symbol key', { vehicle: { massKg: 1_800, [Symbol('x')]: -1 } as never }, /vehicle has a symbol key/],
   ];
 
   for (const [label, params, message] of bad) {

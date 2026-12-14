@@ -65,8 +65,22 @@ function checkValue(path: string, value: unknown, bound: Bound): number {
   return value;
 }
 
+/** A plain object literal: prototype Object.prototype or null, and no arrays, maps, dates or class instances. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Every own key must be an enumerable string key, so nothing the spread or
+ * Object.keys would skip (symbols, non-enumerable properties) can hide.
+ */
+function checkOwnKeys(path: string, value: object): void {
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key === 'symbol') fail(path, `has a symbol key ${String(key)}, which is not a parameter`);
+    if (!Object.prototype.propertyIsEnumerable.call(value, key)) fail(`${path}.${key}`, 'is not enumerable');
+  }
 }
 
 /**
@@ -78,11 +92,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * SIM_PARAM_MIN_POSITIVE), or the wheel radius. Never clamps.
  */
 export function resolveSimParams(overrides: SimParamOverrides = {}): Readonly<SimParams> {
-  if (!isPlainObject(overrides)) fail('params', 'must be an object');
+  if (!isPlainObject(overrides)) fail('params', 'must be a plain object');
+  checkOwnKeys('params', overrides);
   for (const group of Object.keys(overrides)) {
     if (!GROUPS.includes(group)) fail(group, `is an unknown parameter group (P1 has: ${GROUPS.join(', ')})`);
   }
-  if (overrides.vehicle !== undefined && !isPlainObject(overrides.vehicle)) fail('vehicle', 'must be an object');
+  if (overrides.vehicle !== undefined) {
+    if (!isPlainObject(overrides.vehicle)) fail('vehicle', 'must be a plain object');
+    checkOwnKeys('vehicle', overrides.vehicle);
+  }
 
   const vehicleOverrides: Record<string, unknown> = { ...overrides.vehicle };
   const keys = Object.keys(vehicleOverrides);
