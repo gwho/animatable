@@ -331,9 +331,12 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       ev.isBoundaryHeld = true;
       return;
     }
+    // Transversal or departure: the step ended on the destination side, so the
+    // rpm shown is the end-of-step speed, consistent with the side's torque.
     const inside = res.side === 'inside';
     const cliff = getEvTorqueDiscontinuity(c.fieldWeakening);
     const torque = inside ? b.insideMotorTorqueNm : b.outsideMotorTorqueNm;
+    ev.motorRpm = evMotorRpm(ev.velocityMps);
     ev.motorTorqueNm = torque;
     ev.requestedTorqueNm = torque;
     ev.availableTorqueNm = inside ? cliff.insideTorqueNm : cliff.outsideTorqueNm;
@@ -459,6 +462,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;
       }
+      // A teleport ends any torque-cliff hold; the next step re-classifies (B3).
+      state.ev.isBoundaryHeld = false;
       emitStep();
     },
 

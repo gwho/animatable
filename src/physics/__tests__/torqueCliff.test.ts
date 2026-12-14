@@ -490,6 +490,23 @@ describe('B3: the store holds the EV at its torque cliff', () => {
     expect(Object.is(a.ev.motorTorqueNm, b.ev.motorTorqueNm)).toBe(true);
   });
 
+  it('correctness: a transversal step reports end-of-step rpm with the destination torque', () => {
+    const { store, ev } = storeAt({ ...BASE_CLIFF, gearSelector: 'R', gradePercent: 15 });
+    store.setVehicleSpeed(-1);
+    let seen = false;
+    for (let i = 0; i < 12 * 60; i += 1) {
+      const before = ev.velocityMps;
+      store.step();
+      if (before > -V_BASE_MPS && ev.velocityMps < -V_BASE_MPS) {
+        seen = true;
+        expect(Math.abs(ev.motorRpm)).toBeGreaterThan(EV_BASE_RPM);
+        expect(ev.motorTorqueNm).toBe(0);
+        expect(ev.availableTorqueNm).toBe(0);
+      }
+    }
+    expect(seen).toBe(true);
+  });
+
   it('correctness: the ICE is untouched by the EV boundary step (quarter-mile baselines still pass separately)', () => {
     const { store } = storeAt(BASE_CLIFF);
     steps(store, 20 * 60);
@@ -629,7 +646,14 @@ describe('B3: first-order convergence restored (event error O(dt²), global O(dt
     ['S4 R, 15 % downhill in travel direction, transversal outward', { fw: false, throttle: 1, dir: -1, grade: 15, v0: -1, totalS: 12 }],
     ['S10 throttle released at 10 s, departure inward', { fw: false, throttle: 1, dir: 1, grade: 0, v0: 0, totalS: 20, releaseAtS: 10 }],
     ['R at the 18,000 rpm cliff, held', { fw: true, throttle: 1, dir: -1, grade: 0, v0: -60, totalS: 60 }],
+    ['S12-equivalent: approach from outside at throttle 0.02, transversal inward', { fw: false, throttle: 0.02, dir: 1, grade: 0, v0: 25, totalS: 20 }],
+    ['S1 base cliff, held (distance ratio)', { fw: false, throttle: 1, dir: 1, grade: 0, v0: 0, totalS: 20 }],
   ];
+  // Not reachable in the store: an outward crossing in D needs a downhill road,
+  // and gradePercent is clamped to 0–15 % uphill (for forward travel). The R
+  // case S4 is its mirror image and exercises the same branch of the split.
+  // S12 in the design used a 90 % grade; with the 15 % clamp the inward
+  // transversal is reached instead by a throttle below u* = 0.0285.
 
   it.each(cases)('correctness: %s — error ratios in [1.9, 2.1] or exactly 0', (_name, c) => {
     const ref = reference(c, 1 / 4_000);
