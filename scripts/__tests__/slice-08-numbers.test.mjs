@@ -156,3 +156,26 @@ describe('Slice 08: obvious-way and limitation numbers', () => {
     }
   });
 });
+
+describe('Slice 08: lesson numbers', () => {
+  it('constant 2 m/s² for 10 s covers exactly 100 m at every lesson step length (0.05–2 s)', () => {
+    for (let i = 1; i <= 40; i += 1) {
+      const dt = i * 0.05;
+      const s = { velocityMps: 0, distanceM: 0 };
+      let t = 0;
+      while (t < 10 - 1e-12) {
+        const h = Math.min(dt, 10 - t);
+        P.integrateLongitudinal(s, 2, h);
+        t += h;
+      }
+      // Round-off only: up to 200 additions of values near 100 (≈ 1e-13 relative).
+      assert.ok(Math.abs(s.distanceM - 100) < 1e-9, `dt ${dt}: ${s.distanceM}`);
+    }
+  });
+
+  it('check-yourself hand calculation: 10 m/s, −0.5 m/s², 0.1 s → 9.95 m/s and 0.9975 m', () => {
+    const s = P.integrateLongitudinal({ velocityMps: 10, distanceM: 0 }, -0.5, 0.1);
+    assert.ok(Math.abs(s.velocityMps - 9.95) < 1e-12);
+    assert.ok(Math.abs(s.distanceM - 0.9975) < 1e-12);
+  });
+});

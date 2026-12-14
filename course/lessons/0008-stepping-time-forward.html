@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0008 · Stepping Time Forward: from F = ma to Code</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/08-stepping-time-forward.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 08 · Lesson 0008</p>
+        <h1>Stepping Time Forward: from F = ma to Code</h1>
+        <p>
+          Purpose: explore and predict. How does the workbench turn a force into motion? It freezes the acceleration for one
+          short step, moves the speed and the distance on, and repeats. Here you take those steps yourself, then change the
+          step length and predict what happens before you look.
+        </p>
+      </header>
+
+      <main>
+        <section aria-labelledby="eq-title">
+          <h2 id="eq-title">1. The two update rules</h2>
+          <p>Velocity: the speed at the end of a step is the speed at the start plus acceleration × step length.</p>
+          <div class="eq">
+            <math display="block">
+              <msub><mi>v</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub>
+              <mo>=</mo>
+              <msub><mi>v</mi><mi>n</mi></msub>
+              <mo>+</mo>
+              <msub><mi>a</mi><mi>n</mi></msub>
+              <mi mathvariant="normal">Δ</mi><mi>t</mi>
+              <mo>,</mo>
+              <mspace width="1em"></mspace>
+              <msub><mi>a</mi><mi>n</mi></msub>
+              <mo>=</mo>
+              <mfrac><msub><mi>F</mi><mi>n</mi></msub><mi>m</mi></mfrac>
+            </math>
+          </div>
+          <p>Distance: the car covers the average of the start and end speeds × step length.</p>
+          <div class="eq">
+            <math display="block">
+              <msub><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub>
+              <mo>=</mo>
+              <msub><mi>x</mi><mi>n</mi></msub>
+              <mo>+</mo>
+              <mfrac><mn>1</mn><mn>2</mn></mfrac>
+              <mrow>
+                <mo>(</mo>
+                <mrow>
+                  <msub><mi>v</mi><mi>n</mi></msub>
+                  <mo>+</mo>
+                  <msub><mi>v</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub>
+                </mrow>
+                <mo>)</mo>
+              </mrow>
+              <mi mathvariant="normal">Δ</mi><mi>t</mi>
+            </math>
+          </div>
+          <p class="muted">
+            Units: m/s = m/s + (m/s²)(s), and m = m + (m/s)(s). The velocity rule is a numerical approximation (explicit Euler:
+            the acceleration is taken at the start of the step). The distance rule is exact whenever the acceleration is constant
+            during the step (the area of a trapezoid).
+          </p>
+          <details>
+            <summary>Read the equations as text</summary>
+            <p>v sub n plus 1 equals v sub n plus a sub n times delta t, where a sub n equals F sub n over m.</p>
+            <p>x sub n plus 1 equals x sub n plus one half times, open bracket, v sub n plus v sub n plus 1, close bracket, times delta t.</p>
+          </details>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variables (same table in the tutorial and lab)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Δt</td><td>Length of one step</td><td>s</td><td><code>dt</code> (<code>FIXED_DT</code> = 1/60 s)</td></tr>
+                <tr><td>n</td><td>Step number</td><td>—</td><td><code>stepCount</code></td></tr>
+                <tr><td>t<sub>n</sub></td><td>Time at the start of step n</td><td>s</td><td><code>timeS</code></td></tr>
+                <tr><td>m</td><td>Vehicle mass</td><td>kg</td><td><code>VEHICLE_PARAMS.massKg</code></td></tr>
+                <tr><td>F<sub>n</sub></td><td>Net force at the start of the step</td><td>N</td><td><code>forces.netN</code></td></tr>
+                <tr><td>a<sub>n</sub></td><td>Acceleration at the start of the step</td><td>m/s²</td><td><code>accelerationMps2</code></td></tr>
+                <tr><td>v<sub>n</sub>, v<sub>n+1</sub></td><td>Velocity at the start and end of the step</td><td>m/s</td><td><code>velocityMps</code>; <code>v0</code>, <code>v1</code></td></tr>
+                <tr><td>x<sub>n</sub>, x<sub>n+1</sub></td><td>Distance at the start and end of the step</td><td>m</td><td><code>distanceM</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section aria-labelledby="step-title">
+          <h2 id="step-title">2. Take the steps yourself</h2>
+          <fieldset>
+            <legend>Example</legend>
+            <label><input type="radio" name="example" value="A" checked> A: constant 3,300 N on 1,650 kg, Δt = 1 s</label>
+            <label><input type="radio" name="example" value="B"> B: EV launch at full throttle, Δt = 1/60 s</label>
+          </fieldset>
+          <p>Work out the next row on paper first, then press Step to check it.</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Velocity update with this step's numbers">
+            <math display="block">
+              <msub><mi>v</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub>
+              <mo>=</mo>
+              <mn class="live" id="eq-v0">0</mn>
+              <mo>+</mo>
+              <mn class="live" id="eq-a">2</mn>
+              <mo>×</mo>
+              <mn class="live" id="eq-dt">1</mn>
+              <mo>=</mo>
+              <mn class="live" id="eq-v1">2</mn>
+            </math>
+          </div>
+          <div class="eq" tabindex="0" role="group" aria-label="Distance update with this step's numbers">
+            <math display="block">
+              <msub><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub>
+              <mo>=</mo>
+              <mn class="live" id="eq-x0">0</mn>
+              <mo>+</mo>
+              <mfrac><mn>1</mn><mn>2</mn></mfrac>
+              <mrow>
+                <mo>(</mo>
+                <mrow><mn class="live" id="eq-v0b">0</mn><mo>+</mo><mn class="live" id="eq-v1b">2</mn></mrow>
+                <mo>)</mo>
+              </mrow>
+              <mo>×</mo>
+              <mn class="live" id="eq-dtb">1</mn>
+              <mo>=</mo>
+              <mn class="live" id="eq-x1">1</mn>
+            </math>
+          </div>
+          <p>
+            <button type="button" id="step">Step</button>
+            <button type="button" id="step-reset">Back to rest</button>
+          </p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Steps taken, scrolls sideways">
+            <table class="var-table">
+              <caption>Steps taken so far</caption>
+              <thead>
+                <tr>
+                  <th scope="col">n + 1</th><th scope="col">a<sub>n</sub> (m/s²)</th>
+                  <th scope="col">v<sub>n+1</sub> (m/s)</th><th scope="col">x<sub>n+1</sub> (m)</th>
+                </tr>
+              </thead>
+              <tbody id="trace"></tbody>
+            </table>
+          </div>
+          <p id="step-note" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="explore-title">
+          <h2 id="explore-title">3. Explore the step length</h2>
+          <fieldset>
+            <legend>Scenario</legend>
+            <label><input type="radio" name="scenario" value="constant" checked> Constant 2 m/s² for 10 s</label>
+            <label><input type="radio" name="scenario" value="coast"> Coast-down from 30 m/s</label>
+          </fieldset>
+          <label for="dt">Step length Δt</label>
+          <input id="dt" type="range" min="0.05" max="2" step="0.05" value="0.5">
+          <p class="muted">Δt: <output for="dt">0.50 s</output></p>
+          <p><button type="button" id="reset">Reset</button></p>
+          <svg id="plot" width="560" height="300" role="img" aria-labelledby="plot-title plot-desc">
+            <title id="plot-title">Speed against time: exact solution and the stepped approximation</title>
+            <desc id="plot-desc">The numbers are in the readout below the chart.</desc>
+          </svg>
+          <dl class="readout">
+            <dt>Exact distance</dt>
+            <dd id="exact">—</dd>
+            <dt>Stepped distance</dt>
+            <dd id="stepped">—</dd>
+            <dt>Stepped − exact</dt>
+            <dd id="diff">—</dd>
+          </dl>
+          <p id="summary" class="muted" aria-live="polite"></p>
+          <p class="muted">
+            The workbench itself always uses Δt = 1/60 s and clamps any request above 0.1 s; this page calls the same rules with
+            bigger steps to make the approximation visible. At 1/60 s the coast-down falls short by only 0.15 m.
+          </p>
+        </section>
+
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-07">← Previous: Slice 07 · CI/CD Pipelines</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 08 widgets. Hand ports, with the TypeScript as the source of truth:
+      //   eulerStep          <- src/physics/vehicleDynamics.ts:110-126@08ddbee (integrateLongitudinal)
+      //   evLaunchAccel/drag <- src/physics/vehicleDynamics.ts:55-89@08ddbee (computeLongitudinalForces, flat road)
+      // The lab asks you to compare them with the real functions. Numbers are computed at
+      // full precision; rounding happens only for display. Every quoted number is reproduced
+      // by scripts/__tests__/slice-08-numbers.test.mjs.
+      (function () {
+        'use strict';
+
+        var M = 1650; // kg
+        var K = 0.5 * 1.225 * 0.28 * 2.3; // ½ρC_dA, kg/m
+        var ROLLING = 0.012 * M * 9.81; // C_rr·m·g, N
+        var EV_TRACTIVE = (400 * 9 * 0.95) / 0.32; // τ·G·η / r = 10,687.5 N
+
+        // One step: v first (explicit Euler), then the trapezoid for x. Zero-speed clamp as L119-121
+        // (the code's small deadband is omitted: it only matters within 1e-9 m/s of zero).
+        function eulerStep(v0, x0, a, dt) {
+          var v1 = v0 + a * dt;
+          if (v0 !== 0 && Math.sign(v1) !== Math.sign(v0)) v1 = 0;
+          return { v: v1, x: x0 + 0.5 * (v0 + v1) * dt };
+        }
+
+        function evLaunchAccel(v) {
+          var aero = -K * v * Math.abs(v);
+          var rolling = v === 0 ? -Math.min(EV_TRACTIVE, ROLLING) : -Math.sign(v) * ROLLING;
+          return (EV_TRACTIVE + aero + rolling) / M;
+        }
+
+        function coastAccel(v) {
+          return v === 0 ? 0 : (-K * v * Math.abs(v) - Math.sign(v) * ROLLING) / M;
+        }
+
+        // Exact coast-down (aero + rolling, flat): phi = atan(v0·sqrt(k/R)), v = sqrt(R/k)·tan(phi0 − t·sqrt(kR)/m).
+        function coastExact(v0) {
+          var phi0 = Math.atan(v0 * Math.sqrt(K / ROLLING));
+          var rate = Math.sqrt(K * ROLLING) / M;
+          var tStop = phi0 / rate;
+          return {
+            tStop: tStop,
+            xStop: (M / (2 * K)) * Math.log(1 + (K * v0 * v0) / ROLLING),
+            v: function (t) { return t >= tStop ? 0 : Math.sqrt(ROLLING / K) * Math.tan(phi0 - rate * t); },
+          };
+        }
+
+        function simulate(scenario, dt) {
+          var exactPts = [];
+          var stepped = [[0, scenario === 'coast' ? 30 : 0]];
+          var v;
+          var x = 0;
+          var t = 0;
+          var i;
+          if (scenario === 'constant') {
+            for (i = 0; i <= 100; i += 1) exactPts.push([i / 10, 2 * (i / 10)]);
+            v = 0;
+            while (t < 10 - 1e-12) {
+              var h = Math.min(dt, 10 - t);
+              var s = eulerStep(v, x, 2, h);
+              v = s.v;
+              x = s.x;
+              t += h;
+              stepped.push([t, v]);
+            }
+            return { exact: exactPts, stepped: stepped, xExact: 100, xStepped: x, xMax: 10 };
+          }
+          var ex = coastExact(30);
+          for (i = 0; i <= 180; i += 1) exactPts.push([i, ex.v(i)]);
+          v = 30;
+          while (v > 0) {
+            var c = eulerStep(v, x, coastAccel(v), dt);
+            v = c.v;
+            x = c.x;
+            t += dt;
+            stepped.push([t, v]);
+          }
+          return { exact: exactPts, stepped: stepped, xExact: ex.xStop, xStepped: x, xMax: 180 };
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+
+          // --- Section 2: take the steps yourself.
+          var examples = {
+            A: { dt: 1, dtText: '1', accel: function () { return 3300 / M; }, digits: 0 },
+            B: { dt: 1 / 60, dtText: '1/60', accel: evLaunchAccel, digits: 9 },
+          };
+          var stepState = { key: 'A', n: 0, v: 0, x: 0 };
+          var trace = document.getElementById('trace');
+          var stepNote = document.getElementById('step-note');
+          function fmt(value, digits) {
+            if (value === 0) return '0';
+            return digits === 0 ? P.formatNumber(value, 0) : value.toPrecision(digits).replace('-', '−');
+          }
+          function setLive(id, text) { document.getElementById(id).textContent = text; }
+          function showNext() {
+            var ex = examples[stepState.key];
+            var a = ex.accel(stepState.v);
+            var next = eulerStep(stepState.v, stepState.x, a, ex.dt);
+            var d = ex.digits;
+            setLive('eq-v0', fmt(stepState.v, d));
+            setLive('eq-a', fmt(a, d));
+            setLive('eq-dt', ex.dtText);
+            setLive('eq-v1', '?');
+            setLive('eq-x0', fmt(stepState.x, d));
+            setLive('eq-v0b', fmt(stepState.v, d));
+            setLive('eq-v1b', '?');
+            setLive('eq-dtb', ex.dtText);
+            setLive('eq-x1', '?');
+            return { a: a, next: next };
+          }
+          function resetSteps() {
+            stepState.key = document.querySelector('input[name="example"]:checked').value;
+            stepState.n = 0;
+            stepState.v = 0;
+            stepState.x = 0;
+            trace.textContent = '';
+            showNext();
+            stepNote.textContent = 'Example ' + stepState.key + ' reset to rest.';
+          }
+          document.getElementById('step').addEventListener('click', function () {
+            var ex = examples[stepState.key];
+            var r = showNext();
+            var d = ex.digits;
+            stepState.n += 1;
+            var row = document.createElement('tr');
+            [String(stepState.n), fmt(r.a, d), fmt(r.next.v, d), fmt(r.next.x, d)].forEach(function (text) {
+              var td = document.createElement('td');
+              td.textContent = text;
+              row.appendChild(td);
+            });
+            trace.appendChild(row);
+            setLive('eq-v1', fmt(r.next.v, d));
+            setLive('eq-v1b', fmt(r.next.v, d));
+            setLive('eq-x1', fmt(r.next.x, d));
+            stepNote.textContent = 'Step ' + stepState.n + ': v = ' + fmt(r.next.v, d) + ' m/s, x = ' + fmt(r.next.x, d) + ' m.';
+            stepState.v = r.next.v;
+            stepState.x = r.next.x;
+          });
+          document.getElementById('step-reset').addEventListener('click', resetSteps);
+          document.querySelectorAll('input[name="example"]').forEach(function (el) {
+            el.addEventListener('change', resetSteps);
+          });
+          resetSteps();
+          stepNote.textContent = '';
+
+          // --- Section 4: explore the step length.
+          var dtEl = document.getElementById('dt');
+          var chart = P.plot(document.getElementById('plot'), { series: [] });
+          var announce = P.announcer(document.getElementById('summary'));
+          var last = null;
+          function scenario() { return document.querySelector('input[name="scenario"]:checked').value; }
+          function render() {
+            last = simulate(scenario(), Number(dtEl.value));
+            chart.update({
+              xLabel: 'time t (s)',
+              yLabel: 'speed v (m/s)',
+              x: [0, last.xMax],
+              series: [
+                { label: 'exact', points: last.exact },
+                { label: 'stepped', points: last.stepped },
+              ],
+            });
+            document.getElementById('exact').textContent = P.formatNumber(last.xExact, 3) + ' m';
+            document.getElementById('stepped').textContent = P.formatNumber(last.xStepped, 3) + ' m';
+            document.getElementById('diff').textContent = P.formatNumber(last.xStepped - last.xExact, 3) + ' m';
+          }
+          function summarise() {
+            announce('With Δt ' + P.formatNumber(Number(dtEl.value), 2) + ' s the stepped distance is ' +
+              P.formatNumber(last.xStepped, 3) + ' m against ' + P.formatNumber(last.xExact, 3) + ' m exact.');
+          }
+          window.CourseKit.bindRange(dtEl, { format: function (v) { return P.formatNumber(v, 2) + ' s'; }, onInput: render });
+          dtEl.addEventListener('change', summarise);
+          document.querySelectorAll('input[name="scenario"]').forEach(function (el) {
+            el.addEventListener('change', function () { render(); summarise(); });
+          });
+          P.bindReset(document.getElementById('reset'), [dtEl], summarise);
+        });
+      })();
+    </script>
+  </body>
+</html>
