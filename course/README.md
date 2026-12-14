@@ -65,7 +65,7 @@ Tracks: **A** trustworthy numbers (08–12), **B** vehicle realism (13–18), **
 
 How does the workbench turn a force into motion? Rate of change and the Euler update.
 
-Coming soon · Issue #38
+[Tutorial](tutorials/08-stepping-time-forward.md) · [Lesson](lessons/0008-stepping-time-forward.html) · [Lab](labs/08-stepping-time-forward-lab.md) · Issue #38
 
 ## Slice 09: How Wrong Is the Answer? Error and Order
 

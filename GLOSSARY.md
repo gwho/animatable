@@ -205,3 +205,9 @@ A jump discontinuity in the EV's full-load torque envelope: 400 N·m to 0 just a
 The torque a car holds at a Torque Cliff when both sides push it onto the cliff speed (a Filippov sliding mode): exactly enough to cancel road load, so the net force is zero. It lies between the two one-sided torques, so it never exceeds the envelope and never brakes. Reported as `motorTorqueNm` with `isBoundaryHeld = true`. It is the exact solution of the idealised cliff model, not a prediction for a real motor, which would settle where its gradual torque fade meets road load.
 
 *Code:* `classifyBoundary` and `writeHeldForces` in `vehicleDynamics.ts`.
+
+## Explicit Euler Step
+
+One step of the update the workbench uses to turn force into motion: speed moves by the acceleration computed at the start of the step, $v_{n+1} = v_n + a_n\,\Delta t$, and distance by the trapezoid of the start and end speeds, $x_{n+1} = x_n + \tfrac12(v_n + v_{n+1})\,\Delta t$. It is first order (error proportional to $\Delta t$) and exact only while the acceleration is constant. It is not semi-implicit Euler, which would move distance with the new speed alone.
+
+*Code:* `integrateLongitudinal` in `src/physics/vehicleDynamics.ts`.
