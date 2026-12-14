@@ -93,6 +93,11 @@ export interface IceTrainState {
   idlerEngaged: boolean;
   /** True while R is requested but the fork is held by the interlock. */
   interlockWaiting: boolean;
+  /**
+   * True while the physics refuses the selected direction at speed (B2): the
+   * fork returns to neutral and stays there until a new selection.
+   */
+  directionInhibited: boolean;
   /** True while the forward synchroniser is matching speeds before locking. */
   synchronizing: boolean;
   /** Phase offsets fixed at the moment of engagement (whole tooth pitches / lock offset). */
@@ -111,6 +116,8 @@ export interface EvDriveState {
   fieldAngle: number;
   /** Firmware-commanded phase order. */
   commandedSequence: PhaseSequence;
+  /** True while the physics refuses the selected direction at speed (B2): inverter off. */
+  directionInhibited: boolean;
   /** Order the waveforms actually sweep in (from the field's rotation direction). */
   observedSequence: PhaseSequence;
   phaseVoltages: [number, number, number];
@@ -142,6 +149,7 @@ export function createReverseModel(): ReverseModelState {
       collarLocked: true,
       idlerEngaged: false,
       interlockWaiting: false,
+      directionInhibited: false,
       synchronizing: false,
       collarOffset: 0,
       idlerPhaseOffset: 0,
@@ -154,6 +162,7 @@ export function createReverseModel(): ReverseModelState {
       fieldLead: Math.PI / 2,
       fieldAngle: 0,
       commandedSequence: 'ABC',
+      directionInhibited: false,
       observedSequence: 'ABC',
       phaseVoltages: [0, 0, 0],
     },
@@ -173,7 +182,10 @@ function approach(value: number, target: number, maxDelta: number): number {
   return Math.max(target, value - maxDelta);
 }
 
-function stepIce(s: IceTrainState, cmd: DriveCommand, dt: number): void {
+function stepIce(s: IceTrainState, requested: DriveCommand, inhibited: boolean, dt: number): void {
+  // B2: a refused selection drives nothing; the fork goes to (and stays in) neutral.
+  s.directionInhibited = inhibited;
+  const cmd: DriveCommand = inhibited ? 'N' : requested;
   // Input shaft: engine always turning clockwise.
   s.inputAngle += INPUT_OMEGA * dt;
   // Constant-mesh forward ring: always driven by the input (CCW), engaged or not.
@@ -244,7 +256,10 @@ function stepIce(s: IceTrainState, cmd: DriveCommand, dt: number): void {
   }
 }
 
-function stepEv(e: EvDriveState, cmd: DriveCommand, dt: number): void {
+function stepEv(e: EvDriveState, requested: DriveCommand, inhibited: boolean, dt: number): void {
+  // B2: a refused selection leaves the inverter off, as in N.
+  e.directionInhibited = inhibited;
+  const cmd: DriveCommand = inhibited ? 'N' : requested;
   const dir = cmd === 'D' ? 1 : cmd === 'R' ? -1 : 0;
   // Firmware swaps B and C instantly; the rotor follows smoothly through 0 rpm.
   e.commandedSequence = dir > 0 ? 'ABC' : dir < 0 ? 'ACB' : 'none';
@@ -265,13 +280,30 @@ function stepEv(e: EvDriveState, cmd: DriveCommand, dt: number): void {
   updatePhaseVoltages(e);
 }
 
-/** Advances both drivetrains by `dt` seconds of (time-scaled) animation time. */
-export function stepReverseModel(state: ReverseModelState, cmd: DriveCommand, dt: number): void {
+/** Per-car physics refusal of the selected direction (B2), from the store. */
+export interface DirectionInhibit {
+  ice: boolean;
+  ev: boolean;
+}
+
+const NOT_INHIBITED: Readonly<DirectionInhibit> = Object.freeze({ ice: false, ev: false });
+
+/**
+ * Advances both drivetrains by `dt` seconds of (time-scaled) animation time.
+ * `cmd` is the commanded selector; `inhibit` says which car the physics has
+ * refused it for, so that car animates its effective selector, N.
+ */
+export function stepReverseModel(
+  state: ReverseModelState,
+  cmd: DriveCommand,
+  dt: number,
+  inhibit: Readonly<DirectionInhibit> = NOT_INHIBITED,
+): void {
   const step = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
   if (step === 0) return;
   state.timeS += step;
-  stepIce(state.ice, cmd, step);
-  stepEv(state.ev, cmd, step);
+  stepIce(state.ice, cmd, inhibit.ice, step);
+  stepEv(state.ev, cmd, inhibit.ev, step);
 }
 
 /** Current idler centre for a fork position (slides only on the R side, eased). */

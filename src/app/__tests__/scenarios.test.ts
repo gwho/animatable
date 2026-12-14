@@ -84,6 +84,26 @@ describe('guided scenarios', () => {
     expect(store.getMutableState().controls.gearSelector).toBe('R');
   });
 
+  it('D at 100 km/h (B2): the paused store refuses R in both cars at selection time, with no step', () => {
+    const { store, runner } = setup();
+    store.setVehicleSpeed(100 / 3.6);
+    runner.run('D');
+    vi.advanceTimersByTime(REVERSE_DELAY_MS);
+    const ui = store.getUiSnapshot();
+    expect(ui.controls.gearSelector).toBe('R');
+    expect(ui.ice.isDirectionInhibited).toBe(true);
+    expect(ui.ev.isDirectionInhibited).toBe(true);
+    expect(store.getMutableState().stepCount).toBe(0);
+  });
+
+  it('D from rest (B2): R engages normally', () => {
+    const { store, runner } = setup();
+    runner.run('D');
+    vi.advanceTimersByTime(REVERSE_DELAY_MS);
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
   it('starting another scenario cancels the previous one’s pending steps', () => {
     const { store, prefs, runner } = setup();
     runner.run('C');
