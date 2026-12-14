@@ -301,6 +301,15 @@ describe('Slice 09: tutorial prose numbers', () => {
   });
 });
 
+describe('Slice 09: relative errors (R15.2)', () => {
+  it('launch 60 Hz error relative 1.9e-5; quarter-mile 60 Hz error relative 2.9e-4', () => {
+    quoted((launchSpeed(60) - vExact) / vExact, 1.9e-5, 5e-7);
+    const ev60 = quarterMile(1).ev;
+    const est = quarterMile(2).ev + richardsonError(ev60, quarterMile(2).ev);
+    quoted((est - ev60) / est, 2.9e-4, 5e-6);
+  });
+});
+
 describe('Slice 09: lesson verdict band', () => {
   it('with |ratio − 2| ≤ 0.05, only the ICE 1,920/3,840 Hz pair passes, and every EV pair passes', () => {
     const subs = [1, 2, 4, 8, 16, 32, 64, 128];

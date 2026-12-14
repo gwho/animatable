@@ -19,6 +19,8 @@ After this slice you can:
 3. **Predict** when an order estimate cannot be trusted: before the asymptotic range, or when a discrete event moves with $\Delta t$.
 4. **Write test-first** `estimateOrder` and `richardsonError`, and say which kind of test (oracle, characterisation or convergence) catches a planted bug.
 
+**Fading** (contract R8.2), the starting stage of each objective: 1 fully worked (Example A); 2 partially worked (Example B); 3 independent prediction (lab stage 1, parts b and c); 4 implement and debug (lab stages 2 and 3). Lab stage 4 is the transfer.
+
 ## Plan and time
 
 | Increment | What you do | Arc steps | Estimate |
@@ -83,7 +85,7 @@ Step by step for the first row:
 2. **Ratio.** Halve the step: $3.5849 \times 10^{-4} / 1.7990 \times 10^{-4} = 1.9927$.
 3. **Order.** "2 to what power gives 1.9927?" $p = \log_2 1.9927 = 0.9947$.
 
-The order creeps up to 1 as the step shrinks: 0.9947, 0.9974, 0.9987. That is what "first order" means, measured rather than claimed: the error is proportional to $\Delta t$, *once $\Delta t$ is small enough*. The region where the ratio has settled is called the **asymptotic range**.
+Relative to the exact speed, the 60 Hz error is $1.9 \times 10^{-5}$. The order creeps up to 1 as the step shrinks: 0.9947, 0.9974, 0.9987. That is what "first order" means, measured rather than claimed: the error is proportional to $\Delta t$, *once $\Delta t$ is small enough*. The region where the ratio has settled is called the **asymptotic range**.
 
 ### Example B: the EV quarter mile, where it is not (partially worked)
 
@@ -104,7 +106,7 @@ Halving the step moved the answer by $13.345709 - 13.343745 = 1.9644$ ms. If the
 <summary>Answers</summary>
 
 1. $T_\infty \approx 13.345709 + 0.0019644 = 13.347674$ s.
-2. $13.347674 - 13.343745 = 3.929$ ms. The 60 Hz time is short by about 4 ms.
+2. $13.347674 - 13.343745 = 3.929$ ms. The 60 Hz time is short by about 4 ms, a relative error of $2.9 \times 10^{-4}$.
 3. The truth lies between the 60 Hz value and the estimate: $[13.343745,\ 13.347674]$. Round both ends. To 2 dp they give 13.34 and 13.35: the second decimal is **not** settled. To 1 dp both give 13.3: that digit is safe. This is the **rounding-interval test**. It agrees with B6's choice of 13.3 s, which B6 made from Slice 08's convergence study.
 
 Is the estimate any good? Running all the way to $\Delta t = 1/7{,}680$ and extrapolating the finest pair gives 13.347676 s. The two-run estimate was within 2 µs of it.
