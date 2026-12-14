@@ -8,7 +8,7 @@ This tutorial is for **reading and deriving**: you measure how fast the workbenc
 
 **Prerequisites:** [Slice 08](../index.html#slice-08) (the explicit Euler step, the coast-down table and "first order"). New maths: a logarithm answers "2 to what power gives this number?". The [maths reference](../math/README.md) gains this slice's entries.
 
-**Related:** B6 (#62, merged in #63) changed the readout to one decimal. T0's oracle tests (`oracles.test.ts`) and golden baselines (`baselines.test.ts`). Glossary: Truncation Error, Order of Accuracy, Richardson Extrapolation, Convergence Test, Characterisation Test, Analytic Oracle.
+**Related:** B6 (#62, merged in #63) changed the readout to one decimal. T0's oracle tests (`oracles.test.ts`) and golden baselines (`baselines.test.ts`). Glossary: Truncation Error, Order of Accuracy, Asymptotic Range, Richardson Extrapolation, Convergence Test, Rounding-Interval Test, Characterisation Test, Analytic Oracle.
 
 ## Learning objectives
 

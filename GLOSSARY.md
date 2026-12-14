@@ -227,3 +227,29 @@ The gear the driver selected: the store's shared `controls.gearSelector`. It is 
 The gear a car actually acts on: its Commanded Gear, or N while a Direction Inhibit holds for that car.
 
 *Code:* `effectiveSelector` in `drivetrain.ts`.
+
+## Truncation Error
+
+The error a numerical method makes because it replaces a continuous change with finite steps, for example freezing the acceleration for one step. It is separate from float round-off and shrinks as the step shrinks. The global truncation error at a fixed end time is $e(\Delta t) = Q(\Delta t) - Q^*$ (Slice 09).
+
+## Order of Accuracy
+
+The power $p$ in $e \approx C\,\Delta t^p$: how fast the error shrinks with the step. Measured from two runs as $p = \log_2\big(e(\Delta t)/e(\Delta t/2)\big)$. The workbench's Explicit Euler Step is first order ($p = 1$): halving the step halves the error.
+
+## Asymptotic Range
+
+The range of step lengths small enough for $e \approx C\,\Delta t^p$ to hold, so that successive halvings give the same ratio $2^p$. An Order of Accuracy or Richardson Extrapolation computed outside it is meaningless. Discrete events whose timing moves with $\Delta t$, such as the ICE shift interrupt, push the range to very small steps.
+
+## Richardson Extrapolation
+
+Estimating the error of a result that has no exact answer from two runs at $\Delta t$ and $\Delta t/r$: the error left in the finer run is about $\big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$. For a first-order method and $r = 2$ it equals the last move. It assumes $p$ is known and the runs are in the Asymptotic Range.
+
+## Convergence Test
+
+A test that compares the simulator with itself at a smaller step and checks the error shrinks at the claimed Order of Accuracy, for example that $e_{60}/e_{120}$ lies in [1.8, 2.2]. It needs no exact answer, unlike an Analytic Oracle, and unlike a Characterisation Test it says whether the method behaves, not only whether the output moved.
+
+*Code:* the ratio check in the tanh launch test, `src/physics/__tests__/oracles.test.ts`.
+
+## Rounding-Interval Test
+
+Deciding how many decimals a result supports: report a digit only if it is the same when both ends of the interval between the result and its Richardson Extrapolation are rounded. It is why Module 1 shows the EV's quarter mile as 13.3 s, not 13.34 s (B6, Slice 09). It trusts the error estimate, so check the Asymptotic Range first.

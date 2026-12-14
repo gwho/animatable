@@ -59,7 +59,7 @@ No entries yet.
 - **Used for:** knowing how much a stepped answer can be trusted, and what halving the step buys.
 - **Statement:** for a first-order method the error at a fixed end time is roughly proportional to $\Delta t$: halving the step halves the error (**numerical approximation**, holds for small enough $\Delta t$). Measured: the 30 m/s coast-down falls short of the exact 2,174.04 m by 18.554, 9.276 and 4.638 m at $\Delta t$ = 2, 1 and 0.5 s (ratios 2.000), and by 0.155 m at 1/60 s.
 - **Units:** the error has the units of the quantity, here metres.
-- **In code:** reproduced by *Slice 08: coast-down limitation* in `scripts/__tests__/slice-08-numbers.test.mjs`. Slice 09 measures the order as a log–log slope.
+- **In code:** reproduced by *Slice 08: coast-down limitation* in `scripts/__tests__/slice-08-numbers.test.mjs`. [Slice 09](../index.html#slice-09) measures the order as a log–log slope.
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Explicit Euler step with a trapezoidal distance update.
 
 ### Stability limit of an explicit step (Slice 08)
@@ -69,6 +69,22 @@ No entries yet.
 - **Units:** $k$ in kg/m, $v$ in m/s, $m$ in kg: $m/(k v)$ is in seconds.
 - **In code:** `MAX_STEP_DT` = 0.1 s in `simulationStore.ts` L48 keeps every step far inside the limit.
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** First-order global error.
+
+### Order of accuracy from two errors (Slice 09)
+
+- **Used for:** measuring, rather than claiming, how fast a method's error shrinks when the step is made smaller.
+- **Statement:** if $e(\Delta t) \approx C\,\Delta t^p$ then $e(\Delta t)/e(\Delta t/r) = r^p$, so $p \approx \ln\!\big(e(\Delta t)/e(\Delta t/r)\big)/\ln r$; for $r = 2$, $p = \log_2$ of the ratio (**numerical approximation**: the first term of the error's expansion, valid in the asymptotic range). On a log–log plot of error against step the points lie on a line of slope $p$. Measured: the EV launch to 1.5 s gives $p$ = 0.9947, 0.9974, 0.9987 from 30 to 240 Hz.
+- **Units:** the ratio of two errors in the same unit is dimensionless, and so is its logarithm.
+- **In code:** the ratio check in `oracles.test.ts` [L74–75](https://github.com/gwho/animatable/blob/9506a8c105c7e742744de79674675140e5be3583/src/physics/__tests__/oracles.test.ts#L74-L75); reproduced by *Slice 09, worked example A* in `scripts/__tests__/slice-09-numbers.test.mjs`.
+- **Taught in:** [Slice 09](../index.html#slice-09). **Builds on:** First-order global error; Algebra (a logarithm answers "2 to what power gives this number?").
+
+### Richardson extrapolation and the rounding-interval test (Slice 09)
+
+- **Used for:** estimating the error of a result with no exact answer, and deciding how many decimals to show.
+- **Statement:** $Q^* - Q(\Delta t/r) \approx \big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$ (**numerical approximation**, same assumptions as the order). Report a digit only if it is the same at both ends of $[Q(\Delta t), Q^*]$ (**engineering assumption**: it trusts the estimate). Measured: the EV's 400 m time is 13.343745 s at 60 Hz and 13.345709 s at 120 Hz, so $Q^* \approx 13.347674$ s; 2 dp is ambiguous (13.34 vs 13.35), 1 dp is safe (13.3).
+- **Units:** a difference of two results divided by a pure number has the result's unit.
+- **In code:** `quarterMileLabel.ts` shows one decimal (B6); reproduced by *Slice 09, worked example B* in `scripts/__tests__/slice-09-numbers.test.mjs`.
+- **Taught in:** [Slice 09](../index.html#slice-09). **Builds on:** Order of accuracy from two errors.
 
 ## Feedback control
 
