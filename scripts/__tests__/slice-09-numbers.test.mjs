@@ -229,3 +229,66 @@ describe('Slice 09: tutorial L3 note and check yourself', () => {
     assert.equal(endOfStep(1).toFixed(2), '13.35');
   });
 });
+
+describe('Slice 09: lesson 0009 widgets and quoted numbers', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../../course/lessons/0009-how-wrong-is-the-answer.html', import.meta.url), 'utf8');
+  const match = html.match(/var QUARTER_MILE = (\{.*\});/);
+
+  it('the embedded QUARTER_MILE table is the store at FIXED_DT / 1 … 128, to 1e-9 s', () => {
+    assert.ok(match, 'QUARTER_MILE literal not found in the lesson');
+    const table = JSON.parse(match[1]);
+    const subdivisions = [1, 2, 4, 8, 16, 32, 64, 128];
+    assert.deepEqual(table.hz, subdivisions.map((s) => 60 * s));
+    subdivisions.forEach((s, i) => {
+      const q = quarterMile(s);
+      quoted(table.ev[i], q.ev, 1e-9, `EV ${s}`);
+      quoted(table.ice[i], q.ice, 1e-9, `ICE ${s}`);
+    });
+  });
+
+  // The lesson's hand port (retyped here as in Slice 08): explicit Euler, trapezoid, Zero-Speed Clamp.
+  const launchAccel = (v) => (F - k * v * Math.abs(v) - (v === 0 ? Math.min(F, rollingN) : Math.sign(v) * rollingN)) / m;
+  const handLaunch = (hz) => {
+    let v = 0;
+    for (let i = 0; i < T * hz; i += 1) v += launchAccel(v) / hz;
+    return v;
+  };
+
+  it('the hand-ported launch equals the store exactly from 16 Hz to 1,024 Hz', () => {
+    [16, 32, 64, 128, 256, 512, 1024].forEach((hz) => assert.equal(handLaunch(hz), launchSpeed(hz), `${hz} Hz`));
+  });
+
+  it('section 3: launch order rises from 0.913 (2 → 4 Hz) to 0.9997 (512 → 1,024 Hz); coast order 1.000', () => {
+    const rates = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+    const e = rates.map((hz) => handLaunch(hz) - vExact);
+    quoted(order(e[0], e[1]), 0.913, 5e-4);
+    quoted(order(e[8], e[9]), 0.9997, 5e-5);
+    const ec = rates.slice(4).map((hz) => coastDistance(1 / hz) - xCoastExact);
+    for (let i = 1; i < ec.length; i += 1) quoted(order(ec[i - 1], ec[i]), 1, 5e-4, `coast ${i}`);
+  });
+
+  it('check yourself Q5: swapped operands put the estimate on the coarse run (13.343745 s, shown 13.34)', () => {
+    const [ev60, ev120] = [quarterMile(1).ev, quarterMile(2).ev];
+    const swapped = ev120 + (ev60 - ev120) / (2 ** 1 - 1);
+    assert.equal(swapped, ev60);
+    assert.equal(swapped.toFixed(2), '13.34');
+    const right = ev120 + richardsonError(ev60, ev120);
+    quoted(right, 13.347674, 5e-7);
+    assert.equal(right.toFixed(2), '13.35');
+  });
+
+  it('section 4: the ICE 60/120 Hz pair passes at 2 dp with 14.16, but the finest pair shows 14.17', () => {
+    const ice = [1, 2, 64, 128].map((s) => quarterMile(s).ice);
+    const twoRun = ice[1] + richardsonError(ice[0], ice[1]);
+    assert.equal(ice[0].toFixed(2), '14.16');
+    assert.equal(twoRun.toFixed(2), '14.16');
+    const finest = ice[3] + richardsonError(ice[2], ice[3]);
+    quoted(finest, 14.165154, 5e-7);
+    assert.equal(finest.toFixed(2), '14.17');
+  });
+
+  it('check yourself Q2: 50.00 and 50.60 m at p = 1 give 51.20 m', () => {
+    quoted(50.6 + richardsonError(50, 50.6), 51.2, 5e-3);
+  });
+});
