@@ -500,3 +500,179 @@ describe('B3: the store holds the EV at its torque cliff', () => {
 function V_BASE_EXACT(): number {
   return evBoundarySpeedMps(EV_BASE_RPM);
 }
+
+// ---------------------------------------------------------------------------
+// Convergence against an independent reference (design §4c)
+// ---------------------------------------------------------------------------
+
+interface RefCase {
+  fw: boolean;
+  throttle: number;
+  dir: 1 | -1;
+  grade: number;
+  v0: number;
+  totalS: number;
+  /** Throttle set to 0 at this time (s), if given. */
+  releaseAtS?: number;
+}
+
+/**
+ * Reference: classical RK4 at a fine step with bisection event location and
+ * the same Filippov rule, written from the hand constants only (no production
+ * import). Its step h and h/2 are compared as a self-check.
+ */
+function reference(c: RefCase, h: number): { v: number; x: number } {
+  const G = 9;
+  const eta = 0.95;
+  const rpmOf = (v: number): number => ((v / 0.32) * G * 60) / (2 * Math.PI);
+  const nStar = c.fw ? 18_000 : 4_500;
+  const vb = (nStar * 2 * Math.PI * 0.32) / (60 * G);
+  const pBase = 400 * 4_500 * ((2 * Math.PI) / 60);
+  const env = (rpm: number): number => {
+    const s = Math.abs(rpm);
+    if (s <= 4_500) return 400;
+    if (!c.fw || s > 18_000) return 0;
+    return pBase / ((s * 2 * Math.PI) / 60);
+  };
+  let u = c.throttle;
+  const force = (v: number, side: 'in' | 'out'): number =>
+    side === 'out' ? 0 : (c.dir * u * env(Math.min(Math.abs(rpmOf(v)), nStar)) * G * eta) / 0.32;
+  const acc = (v: number, side: 'in' | 'out'): number => {
+    const f = force(v, side);
+    if (v !== 0) return (f + road(v, c.grade)) / m;
+    // At rest, rolling resistance is static friction: it cancels the applied force up to its limit.
+    const th = Math.atan(c.grade / 100);
+    const applied = f - m * g * Math.sin(th);
+    return (applied - Math.sign(applied) * Math.min(Math.abs(applied), 0.012 * m * g * Math.cos(th))) / m;
+  };
+  const rule = (b: number): 'slide' | 'in' | 'out' => {
+    const s = Math.sign(b);
+    const fin = (force(b, 'in') + road(b, c.grade)) / m;
+    const fout = road(b, c.grade) / m;
+    if (s * fin >= 0 && s * fout <= 0 && force(b, 'in') !== 0) return 'slide';
+    if (s * fin < 0 && s * fout > 0) return 'in';
+    return s * fout > 0 ? 'out' : 'in';
+  };
+  const rk4 = (v: number, side: 'in' | 'out', dt: number): [number, number] => {
+    const k1 = acc(v, side);
+    const k2 = acc(v + (dt / 2) * k1, side);
+    const k3 = acc(v + (dt / 2) * k2, side);
+    const k4 = acc(v + dt * k3, side);
+    const vn = v + (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+    const dx = (dt / 6) * (v + 2 * (v + (dt / 2) * k1) + 2 * (v + (dt / 2) * k2) + (v + dt * k3));
+    return [vn, dx];
+  };
+  let v = c.v0;
+  let x = 0;
+  let held: number | null = null;
+  const n = Math.round(c.totalS / h);
+  for (let i = 0; i < n; i += 1) {
+    if (c.releaseAtS !== undefined && i * h >= c.releaseAtS - 1e-12) u = 0;
+    if (held !== null) {
+      const k = u === 0 ? 'in' : rule(held);
+      if (k === 'slide') {
+        x += held * h;
+        continue;
+      }
+      held = null;
+      const [vn, dx] = rk4(v, k, h);
+      v = vn;
+      x += dx;
+      continue;
+    }
+    const side = Math.abs(v) <= vb ? 'in' : 'out';
+    const [vn, dx] = rk4(v, side, h);
+    const crossed = (v - vb) * (vn - vb) < 0 ? vb : (v + vb) * (vn + vb) < 0 ? -vb : null;
+    if (crossed === null || u === 0) {
+      v = vn;
+      x += dx;
+      continue;
+    }
+    let lo = 0;
+    let hi = h;
+    for (let j = 0; j < 80; j += 1) {
+      const mid = (lo + hi) / 2;
+      if ((v - crossed) * (rk4(v, side, mid)[0] - crossed) > 0) lo = mid;
+      else hi = mid;
+    }
+    x += rk4(v, side, hi)[1];
+    const k = rule(crossed);
+    if (k === 'slide') {
+      held = crossed;
+      v = crossed;
+      x += crossed * (h - hi);
+    } else {
+      const [v2, dx2] = rk4(crossed, k, h - hi);
+      v = v2;
+      x += dx2;
+    }
+  }
+  return { v, x };
+}
+
+function runStore(c: RefCase, dt: number): { v: number; x: number } {
+  const store = createSimulationStore({
+    initialControls: { throttle: c.throttle, fieldWeakening: c.fw, gradePercent: c.grade, gearSelector: c.dir > 0 ? 'D' : 'R' },
+  });
+  store.setVehicleSpeed(c.v0);
+  const { ev } = store.getMutableState();
+  const n = Math.round(c.totalS / dt);
+  for (let i = 0; i < n; i += 1) {
+    if (c.releaseAtS !== undefined && i * dt >= c.releaseAtS - 1e-12) store.setThrottle(0);
+    store.step(dt);
+  }
+  return { v: ev.velocityMps, x: ev.distanceM };
+}
+
+describe('B3: first-order convergence restored (event error O(dt²), global O(dt))', () => {
+  const cases: [string, RefCase][] = [
+    ['S4 R, 15 % downhill in travel direction, transversal outward', { fw: false, throttle: 1, dir: -1, grade: 15, v0: -1, totalS: 12 }],
+    ['S10 throttle released at 10 s, departure inward', { fw: false, throttle: 1, dir: 1, grade: 0, v0: 0, totalS: 20, releaseAtS: 10 }],
+    ['R at the 18,000 rpm cliff, held', { fw: true, throttle: 1, dir: -1, grade: 0, v0: -60, totalS: 60 }],
+  ];
+
+  it.each(cases)('correctness: %s — error ratios in [1.9, 2.1] or exactly 0', (_name, c) => {
+    const ref = reference(c, 1 / 4_000);
+    const half = reference(c, 1 / 8_000);
+    // Reference self-check: halving its step moves it far less than any tested error
+    // (the smallest tested |dx| is ~1.8e-5 m, the smallest non-zero |dv| ~2.7e-5 m/s).
+    expect(Math.abs(ref.v - half.v)).toBeLessThan(1e-9);
+    expect(Math.abs(ref.x - half.x)).toBeLessThan(1e-7);
+    const errs = [1 / 60, 1 / 120, 1 / 240].map((dt) => {
+      const s = runStore(c, dt);
+      return { dv: Math.abs(s.v - ref.v), dx: Math.abs(s.x - ref.x) };
+    });
+    for (let i = 0; i + 1 < errs.length; i += 1) {
+      const a = errs[i]!;
+      const b = errs[i + 1]!;
+      if (a.dv < 1e-9 && b.dv < 1e-9) {
+        // Held at v_b at both step sizes: velocity error is exactly the reference's own.
+      } else {
+        const rv = a.dv / b.dv;
+        expect(rv, `dv ratio ${i}`).toBeGreaterThanOrEqual(1.9);
+        expect(rv, `dv ratio ${i}`).toBeLessThanOrEqual(2.1);
+      }
+      const rx = a.dx / b.dx;
+      expect(rx, `dx ratio ${i}`).toBeGreaterThanOrEqual(1.9);
+      expect(rx, `dx ratio ${i}`).toBeLessThanOrEqual(2.1);
+    }
+  });
+
+  it('correctness: work–energy ledger closes over 60 s at the base cliff (held) and in a transversal run', () => {
+    for (const [torqueGrade, dir, v0] of [[0, 1, 0], [15, -1, -1]] as const) {
+      const st = { velocityMps: v0, distanceM: 0 };
+      const drive = createEvDrivetrainState();
+      const input = { throttle: 1, fieldWeakening: false, gearSelector: dir > 0 ? ('D' as const) : ('R' as const) };
+      let work = 0;
+      const ke0 = 0.5 * m * v0 * v0;
+      for (let i = 0; i < 60 * 60; i += 1) {
+        const torque = stepEvDrivetrain(drive, { ...input, velocityMps: st.velocityMps });
+        const b = dir > 0 ? baseBoundary(1, 1) : baseBoundary(1, -1);
+        const res = integrateLongitudinalWithBoundary(st, torque, torqueGrade, DT, b);
+        work += res.tractiveWorkJ + res.roadWorkJ;
+      }
+      const dKE = 0.5 * m * st.velocityMps * st.velocityMps - ke0;
+      expect(Math.abs(work - dKE), `grade ${torqueGrade}`).toBeLessThan(1e-6);
+    }
+  });
+});
