@@ -243,3 +243,34 @@ describe('Slice 08: transfer', () => {
     assert.ok(Math.abs((exact - monthly) / (exact - daily) - 30.3) < 0.05);
   });
 });
+
+describe('Slice 08: tutorial check yourself', () => {
+  it('Q2: 500 N on 1,000 kg, Δt = 0.5 s: (0.25 m/s, 0.0625 m) then (0.5 m/s, 0.25 m), bit-identical to the code', () => {
+    const s = { velocityMps: 0, distanceM: 0 };
+    let v = 0;
+    let x = 0;
+    for (const [vQuoted, xQuoted] of [[0.25, 0.0625], [0.5, 0.25]]) {
+      P.integrateLongitudinal(s, 500 / 1000, 0.5);
+      [v, x] = handStep(v, x, 500 / 1000, 0.5);
+      assert.equal(s.velocityMps, vQuoted);
+      assert.equal(s.distanceM, xQuoted);
+      assert.equal(v, vQuoted);
+      assert.equal(x, xQuoted);
+    }
+    assert.equal(0.5 * 0.5 * 1 * 1, 0.25);
+  });
+
+  it('Q4: coast-down shortfall at Δt = 1/30 s is about 0.309 m, double the 1/60 s value', () => {
+    const exact = (m / (2 * k)) * Math.log(1 + (k * 30 * 30) / rollingN);
+    const short = (dt) => {
+      const s = { velocityMps: 30, distanceM: 0 };
+      while (s.velocityMps > 0) {
+        P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt);
+      }
+      return exact - s.distanceM;
+    };
+    const at30 = short(1 / 30);
+    assert.ok(Math.abs(at30 - 0.309) < 0.0005, `shortfall ${at30}`);
+    assert.ok(Math.abs(at30 / short(1 / 60) - 2) < 0.001);
+  });
+});

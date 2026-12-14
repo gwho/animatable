@@ -233,3 +233,28 @@ The order is the definition of "explicit": forces are computed from the speed **
   Each halving of $\Delta t$ halves the shortfall (ratios 2.000): the **numerical approximation** is first order, as stated in §3. It always falls short here, because the start-of-step speed is the highest in the step, so drag is over-estimated. Step-size effects like this, and the discontinuities that make them worse (torque cliffs, shifts), are Slices 09 and 11.
 
 Reproduced by: *Slice 08: coast-down limitation* in `scripts/__tests__/slice-08-numbers.test.mjs`.
+
+## Check yourself
+
+Six skills: explain, hand-calculate, read code, predict a change, spot a wrong implementation, say where the model fails. The objective each question checks is in brackets.
+
+1. **Explain** (objectives 2, 3). Why is Example A exact at any $\Delta t$, while the coast-down is not? Give the units of $a\,\Delta t$ and of $\tfrac12(v_n + v_{n+1})\Delta t$.
+2. **Hand-calculate** (objective 1). A 1,000 kg cart starts at rest with a constant net force of 500 N. Take two steps of $\Delta t$ = 0.5 s. What are $v$ and $x$ after each step?
+3. **Read code** (objective 2). In `integrateLongitudinal` ([`vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126)), which line makes the distance update a trapezoid rather than a rectangle, and which value of the speed does it use?
+4. **Predict a change** (objective 3). The 30 m/s coast-down at $\Delta t$ = 1/60 s falls 0.155 m short of the exact 2,174.04 m. Roughly how short does it fall at $\Delta t$ = 1/30 s, and why?
+5. **Spot a wrong implementation** (objective 4). A colleague writes `x += vNext * dt` "because the new speed is more up to date". Which test from your lab catches it first, and what does Example A give?
+6. **Where the model fails** (objectives 3, 4). Name one situation in the workbench where a frozen-acceleration step is least trustworthy, and say how you would see it.
+
+<details>
+<summary>Answers</summary>
+
+1. In Example A the acceleration never changes, so speed rises in a straight line and the trapezoid's average of start and end speed *is* the true average speed: no approximation is made (**exact identity**). In the coast-down drag depends on $v^2$, so the acceleration changes within each step and freezing it at $a_n$ is a **numerical approximation**. Units: $a\,\Delta t$ is (m/s²)·s = m/s, a speed change; $\tfrac12(v_n + v_{n+1})\Delta t$ is (m/s)·s = m, a distance.
+2. $a = 500/1{,}000 = 0.5$ m/s². Step 1: $v_1 = 0 + 0.5 \times 0.5 = 0.25$ m/s, $x_1 = 0 + \tfrac12(0 + 0.25)\times 0.5 = 0.0625$ m. Step 2: $v_2 = 0.25 + 0.25 = 0.5$ m/s, $x_2 = 0.0625 + \tfrac12(0.25 + 0.5)\times 0.5 = 0.25$ m, the same as $\tfrac12 a t^2 = \tfrac12 \times 0.5 \times 1^2$ because the force is constant.
+3. L123: `distanceM += 0.5 * (v0 + v1) * step`. It uses both the start speed `v0` and the new speed `v1`, the one already clamped by the Zero-Speed Clamp on L119–121; that average is what makes it a trapezoid.
+4. About 0.309 m, double the shortfall. The method is first order: the error is proportional to $\Delta t$, so doubling the step doubles it (the table in Model Assumptions and Limitations shows ratios of 2.000).
+5. The constant-acceleration oracle, "constant 2 m/s² … 25 m", fails first: Example A gives 30 m instead of 25 m, because every step counts the whole step at its fastest speed. This is semi-implicit Euler's distance rule (Why Not the Obvious Way?).
+6. Wherever the acceleration jumps or changes sharply within one step: a gear shift's 300 ms torque cut, a stall, or the EV torque cliff at base speed with field weakening off. You see it as a distance or speed that changes when you change $\Delta t$, or as chatter in a readout from step to step. Slice 09 measures that error and Slice 11 handles the jumps as events.
+
+</details>
+
+Reproduced by: *Slice 08: tutorial check yourself* in `scripts/__tests__/slice-08-numbers.test.mjs`.
