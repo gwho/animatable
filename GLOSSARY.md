@@ -211,3 +211,19 @@ The torque a car holds at a Torque Cliff when both sides push it onto the cliff 
 One step of the update the workbench uses to turn force into motion: speed moves by the acceleration computed at the start of the step, $v_{n+1} = v_n + a_n\,\Delta t$, and distance by the trapezoid of the start and end speeds, $x_{n+1} = x_n + \tfrac12(v_n + v_{n+1})\,\Delta t$. It is first order (error proportional to $\Delta t$) and exact only while the acceleration is constant. It is not semi-implicit Euler, which would move distance with the new speed alone.
 
 *Code:* `integrateLongitudinal` in `src/physics/vehicleDynamics.ts`.
+
+## Direction Inhibit
+
+The refusal of a D or R selection that opposes a car's direction of travel while it moves faster than that car's threshold: ICE 0.5 m/s, EV 8 km/h (simulator modelling assumptions, research report R3). The car drops to a latched neutral. It never engages the refused gear by itself as it slows; the driver must make a new selection. Each car has its own flag, `isDirectionInhibited` (B2, #41).
+
+*Code:* `isDirectionChangeInhibited` in `drivetrain.ts`; `judgeDirection` in `simulationStore.ts`.
+
+## Commanded Gear
+
+The gear the driver selected: the store's shared `controls.gearSelector`. It is what the selector shows, and it can differ from a car's Effective Gear.
+
+## Effective Gear
+
+The gear a car actually acts on: its Commanded Gear, or N while a Direction Inhibit holds for that car.
+
+*Code:* `effectiveSelector` in `drivetrain.ts`.

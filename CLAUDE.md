@@ -41,7 +41,7 @@ An interactive engineering learning application comparing the torque curves, dri
 2. **Dual-Tier State Access (60fps Render Hygiene):**
    - **Never** push continuous 60fps values (`rpm`, `velocityMps`, `distanceM`, `rotorAngleRad`, `phaseAnglesRad`) into React `useState`.
    - Continuous visualizers (Canvas and SVG refs) read directly from `simulationStore.getMutableState()` inside a `requestAnimationFrame` callback.
-   - React components subscribe via `useSyncExternalStore(simulationStore.subscribe, simulationStore.getUiSnapshot)` which only emits a new snapshot reference when discrete UI state changes (`isPlaying`, `controls`, `ice.gear`, `ice.isShifting`, `ice.isStalled`, `activeModule`).
+   - React components subscribe via `useSyncExternalStore(simulationStore.subscribe, simulationStore.getUiSnapshot)` which only emits a new snapshot reference when discrete UI state changes (`isPlaying`, `controls`, `ice.gear`, `ice.isShifting`, `ice.isStalled`, `ice.isDirectionInhibited`, `ev.isDirectionInhibited`, `activeModule`).
 3. **HiDPI / Retina Canvas Scaling:**
    Every HTML5 `<canvas>` component must scale its backing store by `window.devicePixelRatio` and normalize context transforms so vector arrows and waveforms render razor-sharp.
 4. **Kinematic Gear Accuracy:**
@@ -53,6 +53,7 @@ An interactive engineering learning application comparing the torque curves, dri
 
 ## Domain Physics Rules
 - **ICE Stall Boundary:** Below `750 RPM`, volumetric airflow collapses and `getIceTorque()` strictly returns `0 Nm`. If `iceClutchMode === 'locked-clutch'` and road speed forces engine speed below `750 RPM`, set `ice.isStalled = true` and zero out wheel propulsion until reset or clutch release.
+- **Direction Inhibit (B2):** A D or R selection against the direction of travel is refused above `0.5 m/s` (ICE) or `8 km/h` (EV), modelling assumptions from research report R3. The car drops to a latched neutral (effective gear N; the selector still shows the commanded gear) and never engages the refused gear by itself; only a new selection re-judges it. See ADR 0009.
 - **ICE Shift Interrupt:** Upshifts occur at `6,200 RPM` and trigger a `300 ms` `isShifting` window where engine torque transmitted to the wheels drops to `0 Nm`.
 - **EV Constant Torque vs. Field Weakening:** Delivers `400 Nm` flat from `0` to `4,500 RPM` (base speed). Above `4,500 RPM`:
   - If `fieldWeakening === true`: Injects negative d-axis current ($-I_d$), weakening net rotor flux so torque decays hyperbolically ($\tau = P_{\text{base}} / \omega$) up to `18,000 RPM` while holding Back-EMF under the `800 V` DC bus ceiling.
