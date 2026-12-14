@@ -302,6 +302,25 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     expect(s.ev.isDirectionInhibited).toBe(false);
   });
 
+  it('pressing the engaged D again while rolling back keeps D: a reselection only ends a latch', () => {
+    // Review finding (2026-12-14): re-judging an unchanged gear in full would
+    // refuse a gear that is already engaged, dropping a rolling car to N.
+    const store = createSimulationStore();
+    store.setGrade(15);
+    for (let i = 0; i < 300; i += 1) store.step();
+    const s = store.getMutableState();
+    expect(s.ice.velocityMps).toBeLessThan(-ICE_DIRECTION_INHIBIT_MPS);
+    expect(s.ev.velocityMps).toBeLessThan(-EV_DIRECTION_INHIBIT_MPS);
+    store.setGearSelector('D');
+    store.setControls({ gearSelector: 'D', throttle: 0 });
+    expect(s.ice.isDirectionInhibited).toBe(false);
+    expect(s.ev.isDirectionInhibited).toBe(false);
+    // A different gear is a new selection and is judged in full.
+    store.setGearSelector('N');
+    store.setGearSelector('D');
+    expect(s.ice.isDirectionInhibited).toBe(true);
+  });
+
   it('a speed teleport against an engaged gear latches the inhibit (never recreates the B2 state)', () => {
     const store = createSimulationStore();
     store.setGearSelector('R'); // engaged at rest
@@ -332,18 +351,76 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
   });
 
-  it('documented limit: a latched car that stops and rolls the other way stays in N until reselected', () => {
-    // R refused at 3 m/s forward on a 15 % grade (uphill forwards): the car
-    // stops and rolls back. R now matches the travel direction, but the latch
-    // still holds N: engaging it would be an automatic engagement (Jesse, B-2).
+  it('decision (Jesse, 2026-12-14): a latched car that gravity rolls the other way stays in N in both cars', () => {
+    // R refused at 3 m/s forward on a 15 % grade (uphill forwards): both cars
+    // stop and roll back. R now matches the travel direction, but the latch
+    // still holds N: engaging it would be an automatic engagement. Only
+    // renewed driver intent (a new selection) ends the latch.
     const store = atSpeed(3);
     store.setGrade(15);
     store.setGearSelector('R');
     for (let i = 0; i < 300; i += 1) store.step();
     const s = store.getMutableState();
-    expect(s.ice.velocityMps).toBeLessThan(0);
+    for (const car of [s.ice, s.ev]) {
+      expect(car.velocityMps).toBeLessThan(0);
+      expect(car.isDirectionInhibited).toBe(true);
+      expect(car.wheelTorqueNm).toBe(0);
+    }
+    // The renewed intent: R is now the direction of travel, so it engages.
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('only a selection ends the latch: steps, reads, subscribers and other controls do not', () => {
+    // The store-level counterpart of "a React re-render is not a reselection":
+    // a render only reads the snapshot and the mutable state; the other
+    // controls go through setControls without naming gearSelector.
+    const store = atSpeed(1);
+    store.setGearSelector('R'); // ICE refused at 1 m/s, EV engaged
+    for (let i = 0; i < 60 * 60; i += 1) store.step(); // well below 0.5 m/s now
+    const unsubscribe = store.subscribe(() => undefined);
+    for (let i = 0; i < 100; i += 1) {
+      store.getUiSnapshot();
+      store.getMutableState();
+      store.setThrottle(i % 2);
+      store.setGrade(0);
+      store.setIceGearMode('auto');
+      store.setIceClutchMode('auto-slip');
+      store.setFieldWeakening(true);
+      store.setActiveModule('reverse');
+      store.setControls({ throttle: 0.5 });
+      store.play();
+      store.pause();
+      store.step();
+    }
+    unsubscribe();
+    expect(Math.abs(store.getMutableState().ice.velocityMps)).toBeLessThanOrEqual(ICE_DIRECTION_INHIBIT_MPS);
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().controls.gearSelector).toBe('R');
+  });
+
+  it('ICE and EV latches are independent: each ends only when its own limit permits', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
+    // Coast to between the limits: below 8 km/h, above 0.5 m/s.
+    const s = store.getMutableState();
+    while (s.ev.velocityMps > 1.5 || s.ice.velocityMps > 1.5) store.step();
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false); // EV may reselect
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true); // ICE still too fast
+    // The EV now reverses under power; the ICE keeps coasting in N.
+    store.setThrottle(1);
+    while (s.ice.velocityMps > ICE_DIRECTION_INHIBIT_MPS) store.step();
+    expect(s.ev.velocityMps).toBeLessThan(0);
     expect(s.ice.isDirectionInhibited).toBe(true);
-    expect(s.ice.wheelTorqueNm).toBe(0);
+    // The EV going backwards does not touch the ICE latch, and the ICE
+    // reselection does not touch the EV, which keeps R.
+    store.setGearSelector('R');
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
   });
 
   it('paused: the flag is set at selection time, before any step (Scenario D at speed)', () => {
@@ -355,12 +432,20 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
   });
 
-  it('reset clears both flags', () => {
+  it('reset: both cars at rest with clear flags, controls kept, exactly a fresh store with those controls', () => {
+    // Reset restarts the physics and keeps the controls (Phase 1 behaviour).
+    // At rest no selection opposes the travel direction, so the kept R is
+    // the effective gear: the same state as choosing R in a fresh store.
     const store = atSpeed(KMH_100);
     store.setGearSelector('R');
+    for (let i = 0; i < 120; i += 1) store.step();
     store.reset();
     expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+    const fresh = createSimulationStore();
+    fresh.setControls(store.getUiSnapshot().controls);
+    expect(store.getMutableState()).toEqual(fresh.getMutableState());
+    expect(store.getUiSnapshot()).toEqual(fresh.getUiSnapshot());
   });
 
   it('determinism: two identical inhibited runs give identical state', () => {

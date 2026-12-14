@@ -228,6 +228,15 @@ function integrateVehicle(
   vehicle.wheelAngleRad = wrapAngle(vehicle.wheelAngleRad + (vehicle.velocityMps / WHEEL_RADIUS_M) * dt);
 }
 
+/** How a gear judgement may change a car's Direction Inhibit flag (B2). */
+type JudgeMode = 'select' | 'reselect' | 'teleport';
+
+function nextInhibit(latched: boolean, opposes: boolean, mode: JudgeMode): boolean {
+  if (mode === 'select') return opposes;
+  if (mode === 'reselect') return latched && opposes;
+  return latched || opposes;
+}
+
 export function createSimulationStore(options: SimulationStoreOptions = {}): SimulationStore {
   const scheduler = options.scheduler;
   const initialControls = sanitizeControls(DEFAULT_CONTROLS, options.initialControls ?? {});
@@ -386,10 +395,13 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const next = sanitizeControls(state.controls, patch);
     // Any patch that names a gear is a deliberate selection, even of the gear
     // already shown: it re-judges a latched refusal (B2) against current speed.
+    // Naming the gear already shown can only end a latch: a car already
+    // driving in that gear (a hill roll-back in D) keeps it.
     const selects = patch.gearSelector !== undefined;
+    const mode: JudgeMode = next.gearSelector === state.controls.gearSelector ? 'reselect' : 'select';
     if (controlsEqual(next, state.controls)) {
       if (selects) {
-        judgeDirection(next.gearSelector, false);
+        judgeDirection(next.gearSelector, mode);
         syncSnapshot();
       }
       return;
@@ -397,7 +409,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const releasedClutch =
       state.controls.iceClutchMode === 'locked-clutch' && next.iceClutchMode === 'auto-slip';
     state.controls = Object.freeze(next);
-    if (selects) judgeDirection(next.gearSelector, false);
+    if (selects) judgeDirection(next.gearSelector, mode);
     if (releasedClutch && state.ice.isStalled) {
       // Clutch release lets the driver restart the engine.
       state.ice.isStalled = false;
@@ -408,17 +420,21 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   /**
    * B2 (B-2 latch). A selection is judged against each car's current speed when
-   * it is made, not in stepOnce, so the result is right while paused. With
-   * `latchOnly` (a speed teleport) a flag can only be set, never cleared:
-   * nothing but a new selection engages a refused gear, so falling speed never
+   * it is made, not in stepOnce, so the result is right while paused.
+   * - `select` (a different gear): the flag is set or cleared by the speed test.
+   * - `reselect` (the gear already shown): the flag can only be cleared. A car
+   *   not latched is already in that gear, and pressing it again must not
+   *   take it away (a hill roll-back in D stays in D).
+   * - `teleport` (a speed jump): the flag can only be set, never cleared.
+   * Nothing but a selection engages a refused gear, so falling speed never
    * does. A gear engaged at low speed stays engaged as the car speeds up
-   * under the physics (a hill roll-back in D); only a teleport can latch it.
+   * under the physics; only a teleport can latch it.
    */
-  function judgeDirection(selector: GearSelector, latchOnly: boolean): void {
+  function judgeDirection(selector: GearSelector, mode: JudgeMode): void {
     const ice = isDirectionChangeInhibited(selector, state.ice.velocityMps, ICE_DIRECTION_INHIBIT_MPS);
     const ev = isDirectionChangeInhibited(selector, state.ev.velocityMps, EV_DIRECTION_INHIBIT_MPS);
-    state.ice.isDirectionInhibited = ice || (latchOnly && state.ice.isDirectionInhibited);
-    state.ev.isDirectionInhibited = ev || (latchOnly && state.ev.isDirectionInhibited);
+    state.ice.isDirectionInhibited = nextInhibit(state.ice.isDirectionInhibited, ice, mode);
+    state.ev.isDirectionInhibited = nextInhibit(state.ev.isDirectionInhibited, ev, mode);
   }
 
   function onFrame(nowMs: number): void {
@@ -512,7 +528,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       state.ev.isBoundaryHeld = false;
       // An engaged gear cannot be teleported against the travel direction above
       // the threshold: that would recreate the B2 state. Latch only, never clear.
-      judgeDirection(state.controls.gearSelector, true);
+      judgeDirection(state.controls.gearSelector, 'teleport');
       emitStep();
       syncSnapshot();
     },
