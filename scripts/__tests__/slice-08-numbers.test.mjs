@@ -1,0 +1,112 @@
+/**
+ * Slice 08 (Stepping time forward): every number in the tutorial, lesson and
+ * lab is reproduced here (contract R13.1), against the production physics at
+ * the slice's pinned commit 08ddbee, loaded from src/ by scripts/lib/physics-bundle.mjs.
+ *
+ * Run: npm run test:scripts  (or: node --test scripts/__tests__/slice-08-numbers.test.mjs)
+ */
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { loadPhysics } from '../lib/physics-bundle.mjs';
+
+const P = await loadPhysics();
+
+// Hand constants, retyped from src/physics/vehicleDynamics.ts:26-34 and
+// drivetrain.ts / powertrains.ts @08ddbee, then checked against the code below.
+const m = 1650; // kg
+const g = 9.81; // m/s²
+const k = 0.5 * 1.225 * 0.28 * 2.3; // ½ρC_dA, kg/m
+const rollingN = 0.012 * m * g; // C_rr·m·g, N
+const r = 0.32; // m
+const evWheelTorqueNm = 400 * 9 * 0.95; // τ·G·η, N·m
+
+/** One Euler step exactly as the tutorial writes it: v first, then the trapezoid for x. */
+function handStep(v, x, a, dt) {
+  const vNext = v + a * dt;
+  const xNext = x + 0.5 * (v + vNext) * dt;
+  return [vNext, xNext];
+}
+
+describe('Slice 08: retyped constants match the code', () => {
+  it('mass, drag coefficient, rolling force and EV wheel torque', () => {
+    assert.equal(P.VEHICLE_PARAMS.massKg, m);
+    assert.equal(P.VEHICLE_PARAMS.wheelRadiusM, r);
+    assert.ok(Math.abs(k - 0.39445) < 1e-12, `k = ${k}`);
+    assert.ok(Math.abs(rollingN - 194.238) < 1e-9, `C_rr·m·g = ${rollingN}`);
+    assert.equal(P.EV_STALL_TORQUE_NM * P.EV_REDUCTION_RATIO * P.EV_DRIVETRAIN_EFFICIENCY, evWheelTorqueNm);
+    assert.equal(evWheelTorqueNm / r, 10_687.5);
+  });
+});
+
+describe('Slice 08, worked example A: constant 2 m/s², Δt = 1 s, from rest', () => {
+  const expected = [
+    [2, 1],
+    [4, 4],
+    [6, 9],
+    [8, 16],
+    [10, 25],
+  ];
+
+  it('hand trace: v = 2, 4, 6, 8, 10 m/s and x = 1, 4, 9, 16, 25 m (exact identity: ½at² for constant a)', () => {
+    let v = 0;
+    let x = 0;
+    for (const [vExp, xExp] of expected) {
+      [v, x] = handStep(v, x, 2, 1);
+      assert.equal(v, vExp);
+      assert.equal(x, xExp);
+    }
+  });
+
+  it('integrateLongitudinal gives the same numbers bit for bit', () => {
+    const state = { velocityMps: 0, distanceM: 0 };
+    for (const [vExp, xExp] of expected) {
+      P.integrateLongitudinal(state, 2, 1);
+      assert.ok(Object.is(state.velocityMps, vExp));
+      assert.ok(Object.is(state.distanceM, xExp));
+    }
+  });
+});
+
+describe('Slice 08, worked example B: EV full-throttle launch, three 60 Hz steps', () => {
+  const dt = 1 / 60;
+
+  /** Net force on flat ground with the static-friction rule at v = 0 (Slice 02's Zero-Speed Clamp). */
+  function acceleration(v) {
+    const tractive = evWheelTorqueNm / r;
+    const aero = -k * v * Math.abs(v);
+    const rolling = v === 0 ? -Math.min(tractive, rollingN) : -Math.sign(v) * rollingN;
+    return (tractive + aero + rolling) / m;
+  }
+
+  it('hand trace values quoted in the tutorial (to 9 significant figures)', () => {
+    let v = 0;
+    let x = 0;
+    const quoted = [
+      { a: 6.35955273, v: 0.105992545, x: 0.000883271212 },
+      { a: 6.35955004, v: 0.211985046, x: 0.00353308448 },
+      { a: 6.35954198, v: 0.317977413, x: 0.0079494383 },
+    ];
+    for (const q of quoted) {
+      const a = acceleration(v);
+      [v, x] = handStep(v, x, a, dt);
+      assert.ok(Math.abs(a - q.a) / q.a < 5e-9, `a ${a}`);
+      assert.ok(Math.abs(v - q.v) / q.v < 5e-9, `v ${v}`);
+      assert.ok(Math.abs(x - q.x) / q.x < 5e-9, `x ${x}`);
+    }
+  });
+
+  it('the store reproduces the hand trace to round-off (relative 1e-14)', () => {
+    const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
+    const { ev } = store.getMutableState();
+    let v = 0;
+    let x = 0;
+    for (let i = 0; i < 3; i += 1) {
+      const a = acceleration(v);
+      [v, x] = handStep(v, x, a, dt);
+      store.step();
+      assert.ok(Math.abs(ev.accelerationMps2 - a) / a < 1e-14, `a step ${i + 1}`);
+      assert.ok(Math.abs(ev.velocityMps - v) / v < 1e-14, `v step ${i + 1}`);
+      assert.ok(Math.abs(ev.distanceM - x) / x < 1e-14, `x step ${i + 1}`);
+    }
+  });
+});
