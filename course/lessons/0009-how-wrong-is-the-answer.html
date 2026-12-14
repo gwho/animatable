@@ -142,8 +142,8 @@
           <p id="order-summary" class="muted" aria-live="polite"></p>
           <p class="muted">
             This page reruns the workbench's step rules in your browser (the same explicit Euler and trapezoid as Slice 08)
-            for any step rate. From 16 Hz up the numbers match the real store exactly; the store itself refuses steps longer
-            than 0.1 s. A launch runs for exactly 1.5 s at every rate here: 1.5 × rate is a whole number of steps.
+            for any step rate. From 16 Hz up the launch matches the real store exactly, and the coast-down matches the store's own force
+            and step functions; the store itself clamps any step longer than 0.1 s. A launch runs for exactly 1.5 s at every rate here: 1.5 × rate is a whole number of steps.
           </p>
         </section>
 
@@ -406,7 +406,7 @@
             var d1 = digitTest(lo, hi, 1);
             // The test trusts the estimate, which needs p = 1 to hold: the next move must be half this one.
             var verdict = next === null ? 'No finer run is left to check the ratio, so the estimate is unchecked.'
-              : Math.abs(move / next - 2) > 0.2 ? 'Not trustworthy: the ratio is not near 2, so this estimate (and the test) cannot be relied on.'
+              : Math.abs(move / next - 2) > 0.05 ? 'Not trustworthy: the ratio is not near 2, so this estimate (and the test) cannot be relied on.'
               : 'The ratio is near 2, consistent with p = 1, so the estimate is usable.';
             var rounding = '2 dp ' + d2 + '; 1 dp ' + d1 + '. ' + verdict;
             lastQm = { car: c.toUpperCase(), hz: QUARTER_MILE.hz[i], est: est, rounding: rounding };

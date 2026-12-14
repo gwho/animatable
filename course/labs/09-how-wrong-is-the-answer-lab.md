@@ -33,7 +33,7 @@ Slice 08's prediction was fully worked. Here the first part is worked and you fi
 
 Below base speed the EV's tyre force is constant (10,687.5 N), while drag grows with $v^2$. So the acceleration *falls* during the launch. Explicit Euler freezes the acceleration at its start-of-step value, which is the largest value in that step. Every step therefore gains a little too much speed, and the errors add up: the simulator runs slightly fast. The coast-down is the mirror image: there the deceleration is largest at the start of the step, so the car is slowed too hard and stops short.
 
-**Rule of thumb (numerical approximation):** for explicit Euler, the error's sign follows whether the rate is falling or rising during the step.
+**Rule of thumb (empirical relation, a heuristic rather than a theorem):** for explicit Euler, the error's sign follows whether the rate is falling or rising during the step.
 
 </details>
 
@@ -87,7 +87,7 @@ On a later `master` the total grows as other PRs add tests; the same three fail.
 - The **label test** catches it only because the display happens to tip over a rounding boundary.
 - **No oracle** fails: there is no formula for the 400 m time. A **convergence** check would have failed too, if one existed for the quarter mile: the sabotaged time is 13.35 s at 60, 120 and 240 Hz, so it does not move when you halve the step.
 
-Write that convergence check as a stretch exercise in your scratch file in stage 3 and watch it fail on the sabotaged code. Then revert with `git checkout -- src/physics/simulationStore.ts`.
+Revert now with `git checkout -- src/physics/simulationStore.ts`: stage 3's last test needs the real interpolation. (Stretch exercise: after stage 3 goes green, add a convergence check for the 400 m time to your scratch file, re-apply the sabotage, watch that check fail, and revert again.)
 
 </details>
 
@@ -168,7 +168,7 @@ describe('lab 09: richardsonError', () => {
 <details>
 <summary>Hint 1: estimateOrder</summary>
 
-From $e_1/e_2 = r^p$, take logarithms of both sides: $\ln(e_1/e_2) = p \ln r$. JavaScript has `Math.log` (natural log) and `Math.log2`; only the first works for a ratio $r$ other than 2.
+From $e_1/e_2 = r^p$, take logarithms of both sides: $\ln(e_1/e_2) = p \ln r$. JavaScript has `Math.log` (natural log) and `Math.log2`. Either works, as long as you use the same one for both logarithms: $p = \log(e_1/e_2)/\log r$ in any base.
 
 </details>
 
@@ -205,7 +205,7 @@ With it, all 6 tests pass, and `npm run typecheck` and `npm run lint` stay clean
 
 **Compare with the merged implementation.** There is none on purpose: production code does not need these estimators, only tests do. The closest is the convergence check in [`oracles.test.ts` L74–75](https://github.com/gwho/animatable/blob/9506a8c105c7e742744de79674675140e5be3583/src/physics/__tests__/oracles.test.ts#L74-L75), which asserts the ratio $e_{60}/e_{120}$ lies in [1.8, 2.2] rather than computing $p$. Compare the two styles. A ratio band is easy to read in a failure message, while an order is easier to compare across methods. Neither is wrong; choose the one your reviewers will understand.
 
-**One more test that tells them apart.** Call your `estimateOrder(0.1, -0.05)`: errors of opposite sign. It returns `NaN` (the logarithm of a negative number). That is the right answer: when the error changes sign between runs, you are not in the asymptotic range, and no order exists. Decide whether your function should throw instead, and write the test for your choice.
+**One more test, for a case the six tests do not cover.** Call your `estimateOrder(0.1, -0.05)`: errors of opposite sign. It returns `NaN` (the logarithm of a negative number). That is the right answer: when the error changes sign between runs, you are not in the asymptotic range, and no order exists. Decide whether your function should throw instead, and write the test for your choice.
 
 Keep the scratch file: stage 4 adds to it, and the Clean up section removes it.
 
@@ -224,13 +224,13 @@ Slice 08's savings account grew by explicit Euler: $B_{n+1} = B_n(1 + r\,\Delta 
 1. Monthly: 1,051.161898. Semi-monthly: 1,051.216420.
 2. Move 0.054522, so the estimate is $1{,}051.216420 + 0.054522 = 1{,}051.270942$.
 3. Exact: 1,051.271096. The estimate is off by $1.5 \times 10^{-4}$, while the semi-monthly figure on its own is short by 0.0547: Richardson removed 99.7 % of the error with two cheap runs. (**Numerical approximation**: what is left is the next term of the error, $O(\Delta t^2)$.)
-4. The interval [1,051.216420, 1,051.270942] gives 1,051.22 vs 1,051.27 at 2 dp and 1,051.2 vs 1,051.3 at 1 dp: only the whole currency unit, 1,051, is safe. You would quote the extrapolated 1,051.27, not the semi-monthly figure.
+4. The interval [1,051.216420, 1,051.270942] gives 1,051.22 vs 1,051.27 at 2 dp and 1,051.2 vs 1,051.3 at 1 dp: of the semi-monthly figure, only the whole currency unit, 1,051, is safe. The extrapolated value is better, but two runs give no bound on *its* error. A third run settles it: 48 steps give 1,051.243739, a move of 0.027319, half the previous one (ratio 1.996), so $p = 1$ holds; extrapolating that pair gives 1,051.271058, within $1.2 \times 10^{-4}$ of the two-run estimate. Only with that check would you quote 1,051.27.
 
 Reproduced by: *Slice 09: transfer* in `scripts/__tests__/slice-09-numbers.test.mjs`.
 
 </details>
 
-**Where else this shape appears:** any number produced by stepping or sampling. In data processing, a metric estimated from a sample of 10,000 rows and again from 20,000 rows. In inventory, a stock forecast simulated at daily and half-daily steps. In ERP integration, a batch total recomputed at a finer reconciliation interval. In each case, run twice, check the move shrinks as expected, and quote only the digits that survive the rounding-interval test. (Sampling error shrinks like $1/\sqrt{n}$, so for samples $p = \tfrac12$, not 1: measure it before you extrapolate.)
+**Where else this shape appears:** any number produced by stepping a rate forward. In inventory, a stock forecast simulated at daily and half-daily steps. In data processing, a queue length stepped per second and per half-second from arrival and service rates. In financial modelling, an accrual computed per month and per half-month, as here. In each case, run at least three step sizes, check the moves halve, and quote only the digits that survive the rounding-interval test. (This does not apply to random sampling error, such as a metric estimated from 10,000 and then 20,000 sampled rows: that error is random, not a smooth $C\,\Delta t^p$, and needs statistics (the maths reference's probability and uncertainty topic), not Richardson.)
 
 ## Clean up
 

@@ -94,7 +94,7 @@ The 400 m time has no formula. Run the store twice:
 | 1/60 | 13.343745 |
 | 1/120 | 13.345709 |
 
-Halving the step moved the answer by $13.345709 - 13.343745 = 1.9644$ ms. If the method is first order, the remaining error of the finer run is about the same size as that move, because the error halves each time: $e, e/2, e/4, \dots$ add up to the move you just saw. Fill in the rest, then open the answer.
+Halving the step moved the answer by $13.345709 - 13.343745 = 1.9644$ ms. If the method is first order, the remaining error of the finer run is about the same size as that move, because every further halving moves the answer half as far as the one before: $m/2 + m/4 + m/8 + \dots$ adds up to the move $m$ you just saw. Fill in the rest, then open the answer.
 
 1. What is the estimated converged time?
 2. What is the estimated error of the 60 Hz time?
@@ -105,7 +105,7 @@ Halving the step moved the answer by $13.345709 - 13.343745 = 1.9644$ ms. If the
 
 1. $T_\infty \approx 13.345709 + 0.0019644 = 13.347674$ s.
 2. $13.347674 - 13.343745 = 3.929$ ms. The 60 Hz time is short by about 4 ms.
-3. The truth lies between the 60 Hz value and the estimate: $[13.343745,\ 13.347674]$. Round both ends. To 2 dp they give 13.34 and 13.35: the second decimal is **not** settled. To 1 dp both give 13.3: that digit is safe. This is the **rounding-interval test**, and it is why B6 shows 13.3 s.
+3. The truth lies between the 60 Hz value and the estimate: $[13.343745,\ 13.347674]$. Round both ends. To 2 dp they give 13.34 and 13.35: the second decimal is **not** settled. To 1 dp both give 13.3: that digit is safe. This is the **rounding-interval test**. It agrees with B6's choice of 13.3 s, which B6 made from Slice 08's convergence study.
 
 Is the estimate any good? Running all the way to $\Delta t = 1/7{,}680$ and extrapolating the finest pair gives 13.347676 s. The two-run estimate was within 2 µs of it.
 
@@ -137,7 +137,7 @@ The same table appears in the lesson and the lab (contract R6.2).
 4. **Variables.** $e$, $\Delta t$, $p$, $C$, $r$ from the table.
 5. **Equation.**
 
-   $$e(\Delta t) \approx C\,\Delta t^p \quad\Longrightarrow\quad p \approx \frac{\ln\!\big(e(\Delta t)/e(\Delta t/r)\big)}{\ln r} = \log_2\frac{e(\Delta t)}{e(\Delta t/2)}$$
+   $$e(\Delta t) \approx C\,\Delta t^p \quad\Longrightarrow\quad p \approx \frac{\ln\!\big(e(\Delta t)/e(\Delta t/r)\big)}{\ln r} \quad\text{and, for } r = 2,\quad p \approx \log_2\frac{e(\Delta t)}{e(\Delta t/2)}$$
 
    **Units:** the ratio of two errors in the same unit is dimensionless, and so is its logarithm ✓.
 6. **Hand calculation.** Example A, 60 → 120 Hz: $\log_2(1.7990 \times 10^{-4} / 9.0117 \times 10^{-5}) = \log_2 1.9963 = 0.9974$.
@@ -254,7 +254,7 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 2. **Hand-calculate** (objective 1). A method's errors at $\Delta t$ = 0.1 and 0.05 s are 0.08 m and 0.02 m. What is its order?
 3. **Read code** (objective 4). Which line of `recordQuarterMile` stops the recorded time from jumping in whole steps, and what assumption does it make about distance inside the step?
 4. **Predict a change** (objective 2). The EV time is 13.343745 s at 1/60 s and 13.345709 s at 1/120 s. Without running anything, predict the time at 1/240 s to 4 decimals.
-5. **Spot a wrong implementation** (objective 4). A colleague replaces L160 with `timeS: stepStartS + dt`. Which kind of test (oracle, convergence or characterisation) fails, and what would the 2-dp readout have shown at 60 Hz?
+5. **Spot a wrong implementation** (objective 4). A colleague replaces L160 with `timeS: stepStartS + dt`. Of the three kinds of test (oracle, convergence, characterisation), which would fail, and what would the old 2-dp readout have shown at 60 Hz?
 6. **Where the model fails** (objective 3). Why is a two-run Richardson estimate unreliable for the ICE quarter mile, and what would you run to find out?
 
 <details>
@@ -264,7 +264,7 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 2. Ratio $0.08/0.02 = 4 = 2^2$, so $p = 2$: second order.
 3. L160, `timeS: stepStartS + frac * dt`, with `frac` from L158. It assumes distance grows in a straight line within the step; in fact it is a parabola, but the resulting error is $O(\Delta t^2)$ (L3 note), far below the integration error.
 4. Each halving halves the move: the next move is about $1.9644/2 = 0.98$ ms, so about 13.3467 s. (The store gives 13.346693 s.)
-5. Characterisation fails (`baselines.test.ts`: the time moves from 13.343745 s). No oracle covers the 400 m time. A convergence check would also fail: the time no longer changes when you halve the step (13.35 s at 1/60, 1/120 and 1/240 s, then 13.347917 at 1/480 s). Ironically the 2-dp readout would have shown **13.35**, the right digit, for the wrong reason: rounding the crossing up to the step's end happened to add back the 4 ms the integrator lost.
+5. Characterisation fails (`baselines.test.ts`: the time moves from 13.343745 s). No oracle covers the 400 m time. A convergence check would also fail: the time no longer changes when you halve the step (13.35 s at 1/60, 1/120 and 1/240 s, then 13.347917 at 1/480 s). Two other tests fail too (lab stage 2): a unit test of the interpolation itself (`physics.test.ts` L432) and the readout test, because today's 1-dp label tips over to 13.4 s. Ironically the old 2-dp readout would have shown **13.35**, the right digits, for the wrong reason: rounding the crossing up to the step's end moved the time 6.25 ms later, overshooting the 3.9 ms the integrator lost by 2.3 ms but landing in the right hundredth.
 6. Its successive differences do not halve (ratio 0.571, then 2.22), because the shift interrupt's length is a whole number of steps and changes with $\Delta t$ in jumps. Run at three or more step sizes and check that the ratios settle near 2 before extrapolating; for the ICE they settle at 2.00 only from about 1/3,840 s.
 
 </details>

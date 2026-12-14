@@ -148,7 +148,7 @@ describe('Slice 09, worked example B: Richardson on the EV quarter mile', () => 
     const fine = ev[7] + richardsonError(ev[6], ev[7]);
     quoted(fine, 13.347676, 5e-7);
     const coarse = ev[1] + richardsonError(ev[0], ev[1]);
-    assert.ok(Math.abs(fine - coarse) < 2.5e-6, `|Δ| = ${Math.abs(fine - coarse)}`);
+    assert.ok(Math.abs(fine - coarse) < 2e-6, `|Δ| = ${Math.abs(fine - coarse)}`);
   });
 
   it('rounding interval: 2 dp is ambiguous (13.34 vs 13.35), 1 dp is not (13.3 both)', () => {
@@ -266,6 +266,53 @@ describe('Slice 09: lab 09 quoted numbers', () => {
     assert.deepEqual([b24.toFixed(2), est.toFixed(2)], ['1051.22', '1051.27']);
     assert.deepEqual([b24.toFixed(1), est.toFixed(1)], ['1051.2', '1051.3']);
     assert.equal(b24.toFixed(0), est.toFixed(0));
+  });
+});
+
+describe('Slice 09: tutorial prose numbers', () => {
+  it('Why Not table: 128× the steps cuts 3.93 ms to 0.03 ms; 45 Hz overrun error 0.07 m/s', () => {
+    const ev = [1, 128].map((s) => quarterMile(s).ev);
+    const star = 13.347676;
+    quoted((star - ev[1]) * 1000, 0.03, 5e-3);
+    const overrun = (() => {
+      const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
+      for (let i = 0; i < 68; i += 1) store.step(1 / 45);
+      return store.getMutableState().ev.velocityMps - vExact;
+    })();
+    quoted(overrun, 0.07, 5e-3);
+    assert.ok(overrun / 1.799e-4 > 100, 'hundreds of times the 60 Hz integration error');
+  });
+
+  it('16.7 ms step is about four times the 3.9 ms error; the ICE sits 15 ms above 14.15', () => {
+    quoted(1000 / 60, 16.7, 0.05);
+    quoted(16.667 / 3.929, 4, 0.5);
+    quoted((14.165154 - 14.15) * 1000, 15, 0.5);
+  });
+
+  it('L3: the interpolation error is about one three-thousandth of the 3.9 ms error', () => {
+    quoted(3.929e-3 / 1.2e-6, 3000, 500);
+  });
+});
+
+describe('Slice 09: lesson verdict band', () => {
+  it('with |ratio − 2| ≤ 0.05, only the ICE 1,920/3,840 Hz pair passes, and every EV pair passes', () => {
+    const subs = [1, 2, 4, 8, 16, 32, 64, 128];
+    const runs = subs.map((s) => quarterMile(s));
+    for (const car of ['ev', 'ice']) {
+      const t = runs.map((x) => x[car]);
+      const d = t.slice(1).map((x, i) => x - t[i]);
+      const pass = d.slice(0, -1).map((x, i) => Math.abs(x / d[i + 1] - 2) <= 0.05);
+      if (car === 'ev') assert.ok(pass.every(Boolean), `EV ${pass}`);
+      else assert.deepEqual(pass, [false, false, false, false, false, true]);
+    }
+  });
+
+  it('stage 4 third run: 48 steps 1,051.243739, ratio 1.996, estimate 1,051.271058', () => {
+    const b = (n) => 1000 * (1 + 0.05 / n) ** n;
+    quoted(b(48), 1051.243739, 5e-7);
+    quoted((b(24) - b(12)) / (b(48) - b(24)), 1.996, 5e-4);
+    quoted(b(48) + richardsonError(b(24), b(48)), 1051.271058, 5e-7);
+    quoted(b(48) - b(24), 0.027319, 5e-7);
   });
 });
 

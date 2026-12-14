@@ -252,4 +252,4 @@ A test that compares the simulator with itself at a smaller step and checks the 
 
 ## Rounding-Interval Test
 
-Deciding how many decimals a result supports: report a digit only if it is the same when both ends of the interval between the result and its Richardson Extrapolation are rounded. It is why Module 1 shows the EV's quarter mile as 13.3 s, not 13.34 s (B6, Slice 09). It trusts the error estimate, so check the Asymptotic Range first.
+Deciding how many decimals a result supports: report a digit only if it is the same when both ends of the interval between the result and its Richardson Extrapolation are rounded. Applied to the EV's quarter mile it supports 13.3 s but not 13.34 s, matching the one decimal Module 1 shows since B6 (Slice 09). It trusts the error estimate, so check the Asymptotic Range first.
