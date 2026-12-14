@@ -227,6 +227,45 @@ describe('Slice 09: tutorial L3 note and check yourself', () => {
     };
     [13.35, 13.35, 13.35, 13.347917].forEach((q, i) => quoted(endOfStep(2 ** i), q, 5e-7, `k=${2 ** i}`));
     assert.equal(endOfStep(1).toFixed(2), '13.35');
+    // Lab stage 2: 801 additions of 1/60 land just above 13.35, so today's 1-dp readout shows 13.4.
+    assert.ok(endOfStep(1) > 13.35 && endOfStep(1) - 13.35 < 1e-9, `${endOfStep(1)}`);
+    assert.equal(endOfStep(1).toFixed(1), '13.4');
+    quoted(13.35 * 60, 801, 1e-9);
+  });
+
+  it('lab stage 1: ICE moves 1.184 ms (60 → 120 Hz) then 2.073 ms (120 → 240 Hz), the second larger', () => {
+    const [a, b, c] = [1, 2, 4].map((s) => quarterMile(s).ice);
+    quoted((b - a) * 1000, 1.184, 5e-4);
+    quoted((c - b) * 1000, 2.073, 5e-4);
+    assert.ok(c - b > b - a);
+  });
+
+  it('lab stage 1: launch error at 120 Hz predicted 9.0e-5 from 1.7990e-4 / 2; store 9.0117e-5', () => {
+    quoted(launchSpeed(120) - vExact, 9.0117e-5, 5e-10);
+    quoted(1.799e-4 / 2, 9.0e-5, 5e-7);
+  });
+});
+
+describe('Slice 09: lab 09 quoted numbers', () => {
+  it('stage 2: the sabotaged time is 6.25 ms after the interpolated 60 Hz time', () => {
+    quoted((13.35 - quarterMile(1).ev) * 1000, 6.25, 5e-3);
+  });
+
+  it('stage 3: about 102,500 steps at 1/7,680 s; opposite-sign errors give NaN', () => {
+    quoted(13.35 * 7680, 102500, 50);
+    assert.ok(Number.isNaN(Math.log(0.1 / -0.05) / Math.log(2)));
+  });
+
+  it('stage 4: move 0.054522, 99.7 % of the error removed, only 1,051 survives rounding', () => {
+    const b12 = 1000 * (1 + 0.05 / 12) ** 12;
+    const b24 = 1000 * (1 + 0.05 / 24) ** 24;
+    const exact = 1000 * Math.exp(0.05);
+    const est = b24 + richardsonError(b12, b24);
+    quoted(b24 - b12, 0.054522, 5e-7);
+    quoted(100 * (1 - (exact - est) / (exact - b24)), 99.7, 0.05);
+    assert.deepEqual([b24.toFixed(2), est.toFixed(2)], ['1051.22', '1051.27']);
+    assert.deepEqual([b24.toFixed(1), est.toFixed(1)], ['1051.2', '1051.3']);
+    assert.equal(b24.toFixed(0), est.toFixed(0));
   });
 });
 
