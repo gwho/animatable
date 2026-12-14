@@ -224,19 +224,77 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
   });
 
   it('same-direction operation is unchanged: D while moving forward and R while reversing engage at any speed', () => {
-    const fwd = atSpeed(KMH_100, 'R');
+    // 5 m/s: the ICE's first gear is within its rev range right after a teleport.
+    const fwd = atSpeed(5, 'R');
     fwd.setGearSelector('D');
+    fwd.setThrottle(1);
     expect(fwd.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(fwd.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+    fwd.step();
+    expect(fwd.getMutableState().ice.wheelTorqueNm).toBeGreaterThan(0);
+    expect(fwd.getMutableState().ev.wheelTorqueNm).toBeGreaterThan(0);
     const back = atSpeed(-5, 'D');
     back.setGearSelector('R');
+    back.setThrottle(1);
+    expect(back.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
     expect(back.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+    back.step();
+    expect(back.getMutableState().ice.wheelTorqueNm).toBeLessThan(0);
+    expect(back.getMutableState().ev.wheelTorqueNm).toBeLessThan(0);
+  });
+
+  it('characterisation: a run that never selects against travel is bit-identical to master 1018038', () => {
+    // D launch, N coast, D again, reset, R from rest, FW off + 15 % grade + P.
+    // Final state recorded by running the same script on 1018038 (before B2).
+    const s = createSimulationStore();
+    s.setThrottle(1);
+    for (let i = 0; i < 600; i += 1) s.step();
+    s.setGearSelector('N');
+    for (let i = 0; i < 300; i += 1) s.step();
+    s.setThrottle(0);
+    s.setGearSelector('D');
+    for (let i = 0; i < 300; i += 1) s.step();
+    s.reset();
+    s.setGearSelector('R');
+    s.setThrottle(0.6);
+    for (let i = 0; i < 300; i += 1) s.step();
+    s.setFieldWeakening(false);
+    s.setGrade(15);
+    s.setGearSelector('P');
+    for (let i = 0; i < 300; i += 1) s.step();
+    const st = s.getMutableState();
+    expect([st.ice.velocityMps, st.ice.distanceM, st.ice.engineRpm, st.ice.clutchEnergyJ]).toEqual([
+      -22.70354148590983, -136.34217434043475, 3920.000000000002, 31265.957409151168,
+    ]);
+    expect([st.ev.velocityMps, st.ev.distanceM, st.ev.motorRpm]).toEqual([
+      -24.728321855423978, -155.36781198819372, -6636.043992317589,
+    ]);
+  });
+
+  it('setControls with the gear already shown is also a deliberate reselection', () => {
+    const store = atSpeed(KMH_100);
+    store.setGearSelector('R');
+    store.setVehicleSpeed(0.3);
+    store.setControls({ gearSelector: 'R', throttle: 0.5 });
+    expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(false);
+    expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false);
+  });
+
+  it('timestep: the refusal and the coast are the same flag at 1/60 s and 1/120 s', () => {
+    for (const dt of [1 / 60, 1 / 120]) {
+      const store = atSpeed(KMH_100);
+      store.setGearSelector('R');
+      for (let t = 0; t < 10; t += dt) store.step(dt);
+      expect(store.getMutableState().ice.isDirectionInhibited).toBe(true);
+      expect(store.getMutableState().ev.wheelTorqueNm).toBe(0);
+    }
   });
 
   it('a gear engaged at low speed stays engaged when the car is pushed against it (inhibit acts on selection)', () => {
-    // D engaged at rest on a 20 % downhill-backwards grade with no throttle:
+    // D engaged at rest on a 15 % grade (the maximum) with no throttle:
     // the car rolls back in D; the gear stays engaged, it is not a new selection.
     const store = createSimulationStore();
-    store.setGrade(20);
+    store.setGrade(15);
     for (let i = 0; i < 300; i += 1) store.step();
     const s = store.getMutableState();
     expect(s.ice.velocityMps).toBeLessThan(-ICE_DIRECTION_INHIBIT_MPS);

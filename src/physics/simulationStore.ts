@@ -381,12 +381,20 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   function setControls(patch: Partial<SimulationControls>): void {
     const next = sanitizeControls(state.controls, patch);
-    if (controlsEqual(next, state.controls)) return;
+    // Any patch that names a gear is a deliberate selection, even of the gear
+    // already shown: it re-judges a latched refusal (B2) against current speed.
+    const selects = patch.gearSelector !== undefined;
+    if (controlsEqual(next, state.controls)) {
+      if (selects) {
+        judgeDirection(next.gearSelector, false);
+        syncSnapshot();
+      }
+      return;
+    }
     const releasedClutch =
       state.controls.iceClutchMode === 'locked-clutch' && next.iceClutchMode === 'auto-slip';
-    const selectorChanged = next.gearSelector !== state.controls.gearSelector;
     state.controls = Object.freeze(next);
-    if (selectorChanged) judgeDirection(next.gearSelector, false);
+    if (selects) judgeDirection(next.gearSelector, false);
     if (releasedClutch && state.ice.isStalled) {
       // Clutch release lets the driver restart the engine.
       state.ice.isStalled = false;
@@ -486,16 +494,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     setIceGearMode: (iceGearMode) => setControls({ iceGearMode }),
     setIceClutchMode: (iceClutchMode) => setControls({ iceClutchMode }),
     setFieldWeakening: (fieldWeakening) => setControls({ fieldWeakening }),
-    setGearSelector(gearSelector) {
-      if (gearSelector === state.controls.gearSelector) {
-        // Pressing the gear already shown is a deliberate new selection: it
-        // re-judges a latched refusal (B2) without changing the controls.
-        judgeDirection(gearSelector, false);
-        syncSnapshot();
-        return;
-      }
-      setControls({ gearSelector });
-    },
+    setGearSelector: (gearSelector) => setControls({ gearSelector }),
     setTimeScale: (timeScale) => setControls({ timeScale }),
     setControls,
 
