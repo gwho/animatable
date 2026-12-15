@@ -55,7 +55,7 @@ The roadmap is 19 course slices (08–26) plus a maths primer M1, in three track
 | | 10 | Where does every joule go? (energy ledger) | B1 (done) |
 | | 11 | Cliffs, shifts and events (crossing interpolation) | B3 (done), **B9** shift duration ⌈0.3/dt⌉ (F17), **B8** wheel/rotor angle quadrature (F16) |
 | | 12 | First-order lags done right (exact exponential) | **B10** exact lag α = 1 − e^(−dt/τ) (F18) |
-| B Vehicle realism | 13 | Which parameter matters most? (sensitivity) | **feat P1** `SimParams` (ADR 0007 reserved) |
+| B Vehicle realism | 13 | Which parameter matters most? (sensitivity) | **feat P1** `SimParams`, vehicle group only ([ADR 0007](../adr/0007-sim-params.md), #68) |
 | | 14 | Equivalent mass of rotating parts | P1, **feat P2** |
 | | 15 | Traction limit `min(F, μN)` | P1, **feat P3** |
 | | 16 | Load transfer (RWD vs FWD launch) | P1, P3, **feat P4** |
@@ -87,7 +87,7 @@ The full slice plan (objectives, time budgets, transfer tasks, mermaid dependenc
 | **Motor v2:** accept or reject R1's surface-PMSM set S1 as an opt-in `motorModel: 'dq-v2'` | A keep v1 and fix wording · B patch v1 readouts · **C S1, recommended** · D IPM `Lq/Ld = 2` (teaches MTPA, needs a solver) | Slice 21 planning, feat P8 | [R1 §10, §12](../research/R1-pmsm-parameter-set.md); retro F-2 |
 | **Validation tolerances** per metric | R2's table: 0–100 ±10 %, trap speed ±5 %, coast-down 115→15 km/h ±10 %, quarter-mile ET report-only until the rollout convention is known | Slice 17 planning | [R2 §12](../research/R2-vehicle-parameter-provenance.md); retro F-4 |
 | **B6 display behaviour** | Show one decimal, or show "± error" from a Richardson estimate | B6 fix PR (before Slice 09) | Audit card F13 |
-| **SimParams shape** (P1) | `SimParams { vehicle, ice, ev, battery?, motor? }`, `DEFAULT_PARAMS` built from today's constants (still exported), `createSimulationStore({ params })`, default bit-identical | feat P1 | ADR 0007, to be written in the P1 PR |
+| ~~**SimParams shape** (P1)~~ **Decided 2026-12-14** | Vehicle group only, groups added per slice; fail fast with a `RangeError`; wheel radius fixed. `DEFAULT_PARAMS`, `createSimulationStore({ params })`, `getParams()`, default bit-identical | feat P1 | [ADR 0007](../adr/0007-sim-params.md) |
 
 Settled decisions, which should not be reopened:
 
