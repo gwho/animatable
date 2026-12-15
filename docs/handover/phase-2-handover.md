@@ -1,6 +1,6 @@
-# Phase 2 handover (after Wave 1 and B2)
+# Phase 2 handover (after Wave 2)
 
-- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59).
+- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7).
 - **Purpose:** a fresh agent or contributor can continue Phase 2 from this file and the files it links, without the conversation history.
 - **Status words:** *Done* means merged to `master` with its issue closed. *Decided* means the owner chose and the choice is recorded in the linked file. *Open* means nobody has decided yet.
 
@@ -43,7 +43,19 @@ Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is two
 - The thresholds (ICE 0.5 m/s, EV 8 km/h) are modelling assumptions resting on unverified single sources. Keep that caveat.
 - No further B-2 changes are planned.
 
-**State of `master`:** `npm run verify` passes (179 Vitest tests). Lint, docs lint, HTML/MathML lint and the 46 script tests pass. CI and the Pages deploy are green, and the live site was smoke-tested in Chromium. Firefox, WebKit and screen readers have never been checked (#60).
+### Wave 2: precision, parameters and error (closed 2026-12-15; retro in [`docs/retros/wave-2.md`](../retros/wave-2.md))
+
+| Issue | PR | Merge | What it did |
+| --- | --- | --- | --- |
+| B6 #62 | #63 | `9506a8c` | Quarter-mile time shown to one decimal, through a pure formatter |
+| W2-0 #64 | #65 | `38a5d8e` | Wave 1 retro; contract §20 applicability; exact mutation patches in `scripts/mutation-probe.mjs` |
+| P1 #68 | #69 | `6b0772d` | `SimParams` injected at store creation, vehicle group only, with a whole-state fingerprint ([ADR 0007](../adr/0007-sim-params.md)) |
+| W1-2 #70 | #71 | `74a6705` | Clutch temperature and downshift threshold oracles |
+| Slice 09 #66 | #67 | `a656374` | Course slice "How wrong is the answer?" (error and order of accuracy) |
+
+**State of `master` at `a656374`:** `npm run verify` passes (235 Vitest tests), and the 127 script tests pass. CI and the Pages deploy are green.
+
+**State of `master` at the end of Wave 1:** `npm run verify` passes (179 Vitest tests). Lint, docs lint, HTML/MathML lint and the 46 script tests pass. CI and the Pages deploy are green, and the live site was smoke-tested in Chromium. Firefox, WebKit and screen readers have never been checked (#60).
 
 ## 2. Remaining work against the Phase 2 roadmap
 
@@ -151,16 +163,9 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 ## 6. Recommended next implementation task
 
-**B6: quarter-mile display precision (audit F13), as a `fix/b6-quarter-mile-precision` PR.**
+**Wave 3** (approved by the owner 2026-12-15): finish Track A. Order: Wave 2 retro (#72), accessibility and axe in CI (#49), dedicated mutant tests, B8, B10, B9 with its Slice 09 update in one PR, Slice 10, Slice 11 (the item to move to Wave 4 if needed, with the reason reported first). The owner's decisions D2 and D5 are contract R20.5 and R20.6. Each PR is merged only with the owner's explicit approval.
 
-- **Why first:** it is the only production PR that blocks Slice 09, the next slice in teaching order. It is small, and Slice 08's convergence study already measured the error.
-- **The bug:** `DragStrip.tsx` shows `toFixed(2)` of the 60 Hz crossing time. The EV's 13.34375 s is shown as 13.34 against a reference of 13.34765 s (13.35). The ICE's 14.16028 s is shown as 14.16 against 14.16512 s (14.17).
-- **Before coding:**
-  1. Open the issue (title "B6: Quarter-mile time shown more precisely than the step allows", label `physics`) with the bug record from the template.
-  2. Ask the owner the open display question: one decimal or "± error".
-- **Definition of done:** a failing test first. Forward-driving baselines unchanged. A before/after table in the PR.
-
-feat P1 `SimParams` can start in parallel as the first Track B enabler. It needs a spec, a bit-identical default and ADR 0007. See [ADR 0006](../adr/0006-phase-2-work-types.md), row P1, and the rules below.
+*Wave 2 recommended B6 here; it is done (#63).*
 
 ### Rules for a `feat(physics)` PR (owner's Q6 policy, not otherwise written in the repository)
 
@@ -171,3 +176,11 @@ feat P1 `SimParams` can start in parallel as the first Track B enabler. It needs
 - **TDD:** cover analytic reference cases, invariants, boundaries, stability, timestep sensitivity, invalid inputs, determinism and backward compatibility with the baseline. Document every tolerance and why it is that value.
 - **Model selection:** new models are opt-in, with the baseline kept for comparison and a clear way to choose a model. No generic plugin framework until several concrete implementations justify one.
 - **Scope:** one capability per feature PR. The course slice that teaches it is a separate PR, cites the merged SHA, and includes a reconstruction lab (contract R10).
+
+## 7. Learner progress
+
+The owner is learning to read, review and write this code. Each meaningful PR comes with a companion lesson in the project conversation (not in `src/` or `course/`): problem, concepts, guided reading order with permalinks, a code walkthrough, a hand-traced example, how to read the tests, three exercises done in a scratch folder outside the repository, and three check questions. Exercises never block development.
+
+| Wave 3 item | Stage | Focus |
+| --- | --- | --- |
+| W3-0 retro | Early: explain everything | Reading history with `git log`; what CI checks; what a fingerprint test is |
