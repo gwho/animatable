@@ -27,6 +27,11 @@ function expectSameAngle(actual: number, expected: number): void {
   expect(Math.abs(deltaAngle(expected, actual))).toBeLessThan(1e-9);
 }
 
+/** The smaller and larger of two numbers, as a typed pair. */
+function span(a: number, b: number): readonly [number, number] {
+  return a <= b ? [a, b] : [b, a];
+}
+
 function coastingStore(speedMps: number) {
   const store = createSimulationStore();
   store.setVehicleSpeed(speedMps); // throttle 0: a slow coast, ω nearly constant
@@ -44,7 +49,7 @@ describe('correctness: wheel angle follows the direction of travel', () => {
         store.step(1 / 60);
         const d = deltaAngle(before, car.wheelAngleRad);
         expect(Math.sign(d)).toBe(Math.sign(v));
-        const [lo, hi] = [v0, car.velocityMps].map((u) => (u / WHEEL_RADIUS_M) / 60).sort((x, y) => x - y);
+        const [lo, hi] = span(v0 / WHEEL_RADIUS_M / 60, car.velocityMps / WHEEL_RADIUS_M / 60);
         expect(d).toBeGreaterThanOrEqual(lo - 1e-12);
         expect(d).toBeLessThanOrEqual(hi + 1e-12);
         // Reset the store before the next car so both see the same first step.
@@ -56,7 +61,7 @@ describe('correctness: wheel angle follows the direction of travel', () => {
 
 describe('correctness: EV rotor angle advances by ω·dt', () => {
   it('one step changes the rotor angle by ω_rotor·dt, so halving dt halves the change', () => {
-    const changes = [1 / 60, 1 / 120].map((dt) => {
+    const rotorChange = (dt: number): number => {
       const store = coastingStore(2); // keeps one step under π rad, so the wrap is unambiguous
       const ev = store.getMutableState().ev;
       const v0 = ev.velocityMps;
@@ -64,14 +69,14 @@ describe('correctness: EV rotor angle advances by ω·dt', () => {
       store.step(dt);
       const d = deltaAngle(before, ev.rotorAngleRad);
       const omega = (u: number) => (u / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO; // rad/s at the rotor
-      const [lo, hi] = [omega(v0), omega(ev.velocityMps)].sort((x, y) => x - y);
+      const [lo, hi] = span(omega(v0), omega(ev.velocityMps));
       expect(d).toBeGreaterThanOrEqual(lo * dt - 1e-12);
       expect(d).toBeLessThanOrEqual(hi * dt + 1e-12);
       return d;
-    });
+    };
     // ω ≈ 56.25 rad/s at 2 m/s: 0.94 rad per 1/60 s step, 0.47 per 1/120 s step.
     // Not exactly 2: the coast slows the car slightly, more over the longer step.
-    expect(changes[0] / changes[1]).toBeCloseTo(2, 2);
+    expect(rotorChange(1 / 60) / rotorChange(1 / 120)).toBeCloseTo(2, 2);
   });
 });
 
