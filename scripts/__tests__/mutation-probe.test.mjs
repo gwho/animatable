@@ -36,11 +36,19 @@ test('classifyRun: no report (runner crashed) is INVALID, not a kill', () => {
   assert.equal(classifyRun('M1 x', { nope: 1 }).kind, 'INVALID');
 });
 
-test('classifyRun: a test file that failed to load is INVALID', () => {
-  const report = { numTotalTests: 3, testResults: [{ name: '/r/a.test.ts', status: 'failed', assertionResults: [] }, file('b.test.ts', pass('ok'))] };
+test('classifyRun: a file that failed to load, with no failing assertion anywhere, is INVALID', () => {
+  const report = { numTotalTests: 3, testResults: [{ name: '/r/a.test.ts', status: 'failed', message: 'SyntaxError: x\nstack', assertionResults: [] }, file('b.test.ts', pass('ok'))] };
   const r = classifyRun('M1 x', report);
   assert.equal(r.kind, 'INVALID');
-  assert.match(r.reason, /a\.test\.ts/);
+  assert.match(r.reason, /a\.test\.ts: SyntaxError: x/);
+});
+
+test('classifyRun: a load failure never counts, but failing assertions elsewhere still kill', () => {
+  const report = { numTotalTests: 3, testResults: [{ name: '/r/a.test.ts', status: 'failed', message: 'boom', assertionResults: [] }, file('b.test.ts', fail('real check'))] };
+  const r = classifyRun('M1 x', report);
+  assert.equal(r.kind, 'DEDICATED');
+  assert.deepEqual(r.dedicated, ['b.test.ts > real check']);
+  assert.match(r.reason, /not counted/);
 });
 
 test('classifyRun: zero tests collected is INVALID', () => {

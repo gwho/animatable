@@ -18,8 +18,9 @@
 //   FINGERPRINT-ONLY  only fingerprint (whole-state characterisation) tests fail
 //   SURVIVED          every test passed
 //   EQUIVALENT        survived, and listed in EQUIVALENT with a justification
-//   INVALID           the runner crashed, a test file failed to load, or no tests ran;
-//                     never counted as a kill
+//   INVALID           the runner crashed, no tests ran, or test files failed to load and
+//                     no assertion failed anywhere; never counted as a kill. A file that
+//                     fails to load never counts towards a kill in any class.
 // --without-fingerprint excludes every test file that uses the fingerprint, to show
 // the dedicated tests kill each mutant on their own.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -97,22 +98,23 @@ export function classifyRun(name, report) {
   if (!report || typeof report !== 'object' || !Array.isArray(report.testResults)) {
     return { kind: 'INVALID', reason: 'no JSON report (runner crashed?)', failed: [] };
   }
-  const brokenFiles = report.testResults.filter(
-    (f) => f.status === 'failed' && !(f.assertionResults ?? []).some((a) => a.status === 'failed'),
-  );
-  if (brokenFiles.length > 0) {
-    return { kind: 'INVALID', reason: `test file failed to load: ${brokenFiles.map((f) => f.name.split('/').pop()).join(', ')}`, failed: [] };
-  }
-  if (!(report.numTotalTests > 0)) return { kind: 'INVALID', reason: 'no tests ran', failed: [] };
+  const brokenFiles = report.testResults
+    .filter((f) => f.status === 'failed' && !(f.assertionResults ?? []).some((a) => a.status === 'failed'))
+    .map((f) => `${f.name.split('/').pop()}: ${String(f.message ?? '').split('\n')[0]}`);
   const failed = report.testResults.flatMap((f) =>
     (f.assertionResults ?? []).filter((a) => a.status === 'failed').map((a) => `${f.name.split('/').pop()} > ${a.fullName ?? a.title}`),
   );
+  // A file that fails to load is not a kill: only failing assertions are. With no
+  // failing assertion anywhere, a load failure or an empty run makes the run INVALID.
+  const loadNote = brokenFiles.length > 0 ? `files that failed to load (not counted): ${brokenFiles.join('; ')}` : '';
+  if (failed.length === 0 && brokenFiles.length > 0) return { kind: 'INVALID', reason: loadNote, failed };
+  if (!(report.numTotalTests > 0)) return { kind: 'INVALID', reason: 'no tests ran', failed };
   if (failed.length === 0) {
     const id = name.split(' ')[0];
     return EQUIVALENT[id] ? { kind: 'EQUIVALENT', reason: EQUIVALENT[id], failed } : { kind: 'SURVIVED', reason: '', failed };
   }
   const dedicated = failed.filter((t) => !FINGERPRINT_TEST.test(t));
-  return { kind: dedicated.length > 0 ? 'DEDICATED' : 'FINGERPRINT-ONLY', reason: '', failed, dedicated };
+  return { kind: dedicated.length > 0 ? 'DEDICATED' : 'FINGERPRINT-ONLY', reason: loadNote, failed, dedicated };
 }
 
 function runVitest(root, withoutFingerprint) {
@@ -159,7 +161,7 @@ function main(root, ...rest) {
       writeFileSync(path, original);
     }
     rows.push({ name, ...result });
-    const detail = result.kind === 'DEDICATED' ? `${result.dedicated.length} dedicated, e.g. ${result.dedicated[0]}` : result.reason || `${result.failed.length} failed`;
+    const detail = result.kind === 'DEDICATED' ? `${result.dedicated.length} dedicated, e.g. ${result.dedicated[0]}${result.reason ? ` [${result.reason}]` : ''}` : result.reason || `${result.failed.length} failed`;
     console.log(`${name.padEnd(45)} | ${result.kind.padEnd(16)} | ${detail}`);
   }
   const count = (k) => rows.filter((r) => r.kind === k).length;
