@@ -42,9 +42,11 @@
               </mfrac>
             </math>
           </div>
-          <p>Without an exact answer, the move between two runs tells you how much error the finer run still has:</p>
+          <p>Without an exact answer, the move between two runs gives the Richardson correction c: what to add to the finer run to reach Q<sup>*</sup>.</p>
           <div class="eq">
             <math display="block">
+              <mi>c</mi>
+              <mo>=</mo>
               <msup><mi>Q</mi><mo>*</mo></msup>
               <mo>−</mo>
               <mi>Q</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn><mo stretchy="false">)</mo>
@@ -62,13 +64,14 @@
           <p class="muted">
             Units: the ratio of two errors is dimensionless, and so is its logarithm; a difference of two times divided by a
             pure number is a time. Both are numerical approximations: they hold once Δt is small enough that e ≈ CΔt<sup>p</sup>
-            (the asymptotic range). For the workbench's first-order step, p = 1 and the denominator 2¹ − 1 = 1, so the error
-            left in the finer run equals the last move.
+            (the asymptotic range). For the workbench's first-order step, p = 1 and the denominator 2¹ − 1 = 1, so the correction
+            equals the last move, sign included. The error and the correction are the same size with opposite signs: the signed
+            error e = Q − Q<sup>*</sup> says how far a run is from the truth, the correction c = Q<sup>*</sup> − Q what to add to it.
           </p>
           <details>
             <summary>Read the equations as text</summary>
             <p>p is approximately log base 2 of e of delta t over e of delta t over 2.</p>
-            <p>Q star minus Q of delta t over 2 is approximately, open bracket, Q of delta t over 2 minus Q of delta t, close bracket, over 2 to the power p minus 1.</p>
+            <p>c equals Q star minus Q of delta t over 2, which is approximately, open bracket, Q of delta t over 2 minus Q of delta t, close bracket, over 2 to the power p minus 1.</p>
           </details>
           <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
             <table class="var-table">
@@ -80,7 +83,8 @@
                 <tr><td>Δt</td><td>Length of one step</td><td>s</td><td><code>dt</code> (<code>FIXED_DT</code> = 1/60 s)</td></tr>
                 <tr><td>Q(Δt)</td><td>A result computed with step Δt (a speed, a distance, a time)</td><td>the result's unit</td><td>e.g. <code>quarterMile.timeS</code></td></tr>
                 <tr><td>Q<sup>*</sup></td><td>The exact (converged) value of that result</td><td>the result's unit</td><td>—</td></tr>
-                <tr><td>e(Δt)</td><td>Global error, e = Q(Δt) − Q<sup>*</sup></td><td>the result's unit</td><td>—</td></tr>
+                <tr><td>e(Δt)</td><td>Signed global error, e = Q(Δt) − Q<sup>*</sup>: positive when the run is too high</td><td>the result's unit</td><td>—</td></tr>
+                <tr><td>c</td><td>Richardson correction for the finer run, c = Q<sup>*</sup> − Q(Δt/r) = −e(Δt/r)</td><td>the result's unit</td><td><code>richardsonCorrection</code> in the lab</td></tr>
                 <tr><td>p</td><td>Order of accuracy</td><td>— (dimensionless)</td><td><code>order</code> in the lab</td></tr>
                 <tr><td>C</td><td>Error constant in e ≈ CΔt<sup>p</sup></td><td>result unit / s<sup>p</sup></td><td>—</td></tr>
                 <tr><td>r</td><td>Step refinement ratio (2 when halving)</td><td>—</td><td><code>ratio</code></td></tr>
@@ -137,7 +141,7 @@
             <div><dt>Error at the fine step, e(Δt/2)</dt><dd id="o-e2">—</dd></div>
             <div><dt>Ratio e(Δt) ÷ e(Δt/2)</dt><dd id="o-ratio">—</dd></div>
             <div><dt>Order p = log₂(ratio)</dt><dd id="o-p">—</dd></div>
-            <div><dt>Richardson's estimate of e(Δt/2), from the two runs alone (p = 1)</dt><dd id="o-rich">—</dd></div>
+            <div><dt>Richardson's estimate of the fine run's signed error, e(Δt/2) = −c, from the two runs alone (p = 1)</dt><dd id="o-rich">—</dd></div>
           </dl>
           <p id="order-summary" class="muted" aria-live="polite"></p>
           <p class="muted">
@@ -171,6 +175,7 @@
             <div><dt>Coarse run, Q(Δt)</dt><dd id="q-c">—</dd></div>
             <div><dt>Fine run, Q(Δt/2)</dt><dd id="q-f">—</dd></div>
             <div><dt>Move, Q(Δt/2) − Q(Δt)</dt><dd id="q-move">—</dd></div>
+            <div><dt>Correction c = Q<sup>*</sup> − Q(Δt/2), from the move with p = 1</dt><dd id="q-corr">—</dd></div>
             <div><dt>This move ÷ the next move (2.00 in the asymptotic range)</dt><dd id="q-check">—</dd></div>
             <div><dt>Richardson estimate Q<sup>*</sup> (p = 1)</dt><dd id="q-est">—</dd></div>
             <div><dt>2 decimals, coarse run to estimate</dt><dd id="q-2dp">—</dd></div>
@@ -226,17 +231,17 @@
               <button type="button" data-choice="c">2, and the Richardson denominator would be 3</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>p = 2 gives a ratio of 2² = 4. Each halving then removes three quarters of the error, so the error left is a third of the last move.</p>
+            <p class="explain" hidden>p = 2 gives a ratio of 2² = 4. Each halving then removes three quarters of the error, so the correction is a third of the last move.</p>
           </div>
           <div class="question" data-answer="a">
-            <p>Spot the bug: a colleague swaps the operands and writes <code>richardsonError = (coarse - fine) / (2 ** p - 1)</code>. For the EV times 13.343745 s and 13.345709 s, what goes wrong?</p>
+            <p>Spot the bug: a colleague swaps the operands and writes <code>richardsonCorrection = (coarse - fine) / (2 ** p - 1)</code>. For the EV times 13.343745 s and 13.345709 s, what goes wrong?</p>
             <div class="choices">
               <button type="button" data-choice="a">The estimate lands on the coarse run, 13.343745 s; the interval has zero width, so every digit looks safe and 13.34 would be shown</button>
               <button type="button" data-choice="b">Nothing: the sign of an error estimate does not matter</button>
               <button type="button" data-choice="c">The estimate becomes twice as far above the fine run</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>Fine + (coarse − fine) = coarse. The test then compares 13.343745 with itself and passes at any number of decimals. The converged time is about 13.347674 s, which rounds to 13.35. An oracle-style unit test of richardsonError (lab stage 3) catches this; checking the sign against the direction the runs move does too.</p>
+            <p class="explain" hidden>Fine + (coarse − fine) = coarse. The test then compares 13.343745 with itself and passes at any number of decimals. The converged time is about 13.347674 s, which rounds to 13.35. An oracle-style unit test of richardsonCorrection (lab stage 3) catches this; checking the sign against the direction the runs move does too.</p>
           </div>
           <div class="question" data-answer="c">
             <p>Where does a two-run Richardson estimate stop being reliable?</p>
@@ -363,7 +368,7 @@
           }
           function summariseOrder() {
             orderAnnounce('From ' + lastOrder.hz + ' to ' + 2 * lastOrder.hz + ' Hz the measured order is ' +
-              P.formatNumber(lastOrder.p, 4) + '. Richardson estimates the finer error as ' + sci(lastOrder.richErr, lastOrder.unit) +
+              P.formatNumber(lastOrder.p, 4) + '. Richardson estimates the fine run\'s signed error as ' + sci(lastOrder.richErr, lastOrder.unit) +
               '; it is ' + sci(lastOrder.e2, lastOrder.unit) + '.');
           }
           window.CourseKit.bindRange(rateEl, {
@@ -423,6 +428,7 @@
             setText('q-c', P.formatNumber(coarse, 6) + ' s at ' + P.formatNumber(QUARTER_MILE.hz[i], 0) + ' Hz');
             setText('q-f', P.formatNumber(fine, 6) + ' s at ' + P.formatNumber(QUARTER_MILE.hz[i + 1], 0) + ' Hz');
             setText('q-move', P.formatNumber(move * 1000, 4) + ' ms');
+            setText('q-corr', (move >= 0 ? '+' : '') + P.formatNumber(move * 1000, 4) + ' ms (fine run\'s error e ≈ ' + P.formatNumber(-move * 1000, 4) + ' ms)');
             setText('q-check', next === null ? '— (no finer run)' : P.formatNumber(move / next, 3));
             setText('q-est', P.formatNumber(est, 6) + ' s');
             setText('q-2dp', d2);

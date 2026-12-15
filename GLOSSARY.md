@@ -230,7 +230,7 @@ The gear a car actually acts on: its Commanded Gear, or N while a Direction Inhi
 
 ## Truncation Error
 
-The error a numerical method makes because it replaces a continuous change with finite steps, for example freezing the acceleration for one step. It is separate from float round-off and shrinks as the step shrinks. The global truncation error at a fixed end time is $e(\Delta t) = Q(\Delta t) - Q^*$ (Slice 09).
+The error a numerical method makes because it replaces a continuous change with finite steps, for example freezing the acceleration for one step. It is separate from float round-off and shrinks as the step shrinks. The signed global truncation error at a fixed end time is $e(\Delta t) = Q(\Delta t) - Q^*$: positive when the run is too high (Slice 09). Its negative is the Richardson correction.
 
 ## Order of Accuracy
 
@@ -242,7 +242,7 @@ The range of step lengths small enough for $e \approx C\,\Delta t^p$ to hold, so
 
 ## Richardson Extrapolation
 
-Estimating the error of a result that has no exact answer from two runs at $\Delta t$ and $\Delta t/r$: the error left in the finer run is about $\big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$. For a first-order method and $r = 2$ it equals the last move. It assumes $p$ is known and the runs are in the Asymptotic Range.
+Estimating the converged value of a result that has no exact answer from two runs at $\Delta t$ and $\Delta t/r$. The Richardson correction, what to add to the finer run, is $c = Q^* - Q(\Delta t/r) \approx \big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$. It is the negative of that run's signed Truncation Error, $e = Q(\Delta t/r) - Q^*$. For a first-order method and $r = 2$ the correction equals the last move, sign included. It assumes $p$ is known and the runs are in the Asymptotic Range.
 
 ## Convergence Test
 

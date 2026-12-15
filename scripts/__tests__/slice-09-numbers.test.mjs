@@ -31,8 +31,8 @@ function quoted(actual, expected, halfUnit, label = '') {
 /** Order of accuracy from two errors whose steps differ by `ratio`: p = log(e₁/e₂)/log(ratio). */
 const order = (eCoarse, eFine, ratio = 2) => Math.log(Math.abs(eCoarse / eFine)) / Math.log(ratio);
 
-/** Richardson: estimated error of the fine result, (fine − coarse)/(ratio^p − 1). */
-const richardsonError = (coarse, fine, p = 1, ratio = 2) => (fine - coarse) / (ratio ** p - 1);
+/** Richardson correction c = Q* − Q_fine ≈ (fine − coarse)/(ratio^p − 1): what to add to the fine result (= −its signed error). */
+const richardsonCorrection = (coarse, fine, p = 1, ratio = 2) => (fine - coarse) / (ratio ** p - 1);
 
 // --- Example A: EV launch against the tanh oracle (T0) -----------------------
 const F = (400 * 9 * 0.95) / r; // 10,687.5 N at the tyre
@@ -140,7 +140,7 @@ describe('Slice 09, worked example B: Richardson on the EV quarter mile', () => 
   it('difference 1.9644 ms; Richardson estimate 13.347674 s; error of the 60 Hz time 3.929 ms', () => {
     const diff = ev[1] - ev[0];
     quoted(diff * 1000, 1.9644, 5e-5);
-    const errFine = richardsonError(ev[0], ev[1]);
+    const errFine = richardsonCorrection(ev[0], ev[1]);
     quoted(ev[1] + errFine, 13.347674, 5e-7);
     quoted((ev[1] + errFine - ev[0]) * 1000, 3.929, 5e-4);
   });
@@ -151,15 +151,15 @@ describe('Slice 09, worked example B: Richardson on the EV quarter mile', () => 
   });
 
   it('check against the finest pair: 13.347676 s; the two estimates agree to 2 µs', () => {
-    const fine = ev[7] + richardsonError(ev[6], ev[7]);
+    const fine = ev[7] + richardsonCorrection(ev[6], ev[7]);
     quoted(fine, 13.347676, 5e-7);
-    const coarse = ev[1] + richardsonError(ev[0], ev[1]);
+    const coarse = ev[1] + richardsonCorrection(ev[0], ev[1]);
     assert.ok(Math.abs(fine - coarse) < 2e-6, `|Δ| = ${Math.abs(fine - coarse)}`);
   });
 
   it('rounding interval: 2 dp is ambiguous (13.34 vs 13.35), 1 dp is not (13.3 both)', () => {
     const lo = ev[0];
-    const hi = ev[1] + richardsonError(ev[0], ev[1]);
+    const hi = ev[1] + richardsonCorrection(ev[0], ev[1]);
     assert.equal(lo.toFixed(2), '13.34');
     assert.equal(hi.toFixed(2), '13.35');
     assert.equal(lo.toFixed(1), '13.3');
@@ -174,9 +174,9 @@ describe('Slice 09, worked example B: Richardson on the EV quarter mile', () => 
   });
 
   it('ICE: a two-run Richardson estimate (60/120 Hz) is off by 2.5 ms; the finest pair gives 14.165154 s', () => {
-    const twoRun = ice[1] + richardsonError(ice[0], ice[1]);
+    const twoRun = ice[1] + richardsonCorrection(ice[0], ice[1]);
     quoted(twoRun, 14.162644, 5e-7);
-    const fine = ice[7] + richardsonError(ice[6], ice[7]);
+    const fine = ice[7] + richardsonCorrection(ice[6], ice[7]);
     quoted(fine, 14.165154, 5e-7);
     quoted((fine - twoRun) * 1000, 2.5, 0.05);
   });
@@ -193,7 +193,7 @@ describe('Slice 09: transfer (compound interest, Richardson without e)', () => {
   });
 
   it('Richardson estimate 1,051.270942, off by 1.5e-4 (shortfall of the semi-monthly figure 0.0547)', () => {
-    const est = balance(24) + richardsonError(balance(12), balance(24));
+    const est = balance(24) + richardsonCorrection(balance(12), balance(24));
     quoted(est, 1051.270942, 5e-7);
     quoted(exact - est, 1.5e-4, 5e-6);
     quoted(exact - balance(24), 0.0547, 5e-5);
@@ -267,7 +267,7 @@ describe('Slice 09: lab 09 quoted numbers', () => {
     const b12 = 1000 * (1 + 0.05 / 12) ** 12;
     const b24 = 1000 * (1 + 0.05 / 24) ** 24;
     const exact = 1000 * Math.exp(0.05);
-    const est = b24 + richardsonError(b12, b24);
+    const est = b24 + richardsonCorrection(b12, b24);
     quoted(b24 - b12, 0.054522, 5e-7);
     quoted(100 * (1 - (exact - est) / (exact - b24)), 99.7, 0.05);
     assert.deepEqual([b24.toFixed(2), est.toFixed(2)], ['1051.22', '1051.27']);
@@ -301,11 +301,23 @@ describe('Slice 09: tutorial prose numbers', () => {
   });
 });
 
+describe('Slice 09: sign convention, signed error e = Q − Q* vs correction c = Q* − Q_fine', () => {
+  it('EV: c(120 Hz) = +1.9644 ms; e(60 Hz) = −3.929 ms; e(120 Hz) = −c', () => {
+    const [q60, q120] = [quarterMile(1).ev, quarterMile(2).ev];
+    const c = richardsonCorrection(q60, q120);
+    const qStar = q120 + c;
+    quoted(c * 1000, 1.9644, 5e-5);
+    quoted((q60 - qStar) * 1000, -3.929, 5e-4);
+    assert.equal(q120 - qStar, -c);
+    quoted((q60 - qStar) / qStar, -2.9e-4, 5e-6);
+  });
+});
+
 describe('Slice 09: relative errors (R15.2)', () => {
   it('launch 60 Hz error relative 1.9e-5; quarter-mile 60 Hz error relative 2.9e-4', () => {
     quoted((launchSpeed(60) - vExact) / vExact, 1.9e-5, 5e-7);
     const ev60 = quarterMile(1).ev;
-    const est = quarterMile(2).ev + richardsonError(ev60, quarterMile(2).ev);
+    const est = quarterMile(2).ev + richardsonCorrection(ev60, quarterMile(2).ev);
     quoted((est - ev60) / est, 2.9e-4, 5e-6);
   });
 });
@@ -327,7 +339,7 @@ describe('Slice 09: lesson verdict band', () => {
     const b = (n) => 1000 * (1 + 0.05 / n) ** n;
     quoted(b(48), 1051.243739, 5e-7);
     quoted((b(24) - b(12)) / (b(48) - b(24)), 1.996, 5e-4);
-    quoted(b(48) + richardsonError(b(24), b(48)), 1051.271058, 5e-7);
+    quoted(b(48) + richardsonCorrection(b(24), b(48)), 1051.271058, 5e-7);
     quoted(b(48) - b(24), 0.027319, 5e-7);
   });
 });
@@ -391,22 +403,22 @@ describe('Slice 09: lesson 0009 widgets and quoted numbers', async () => {
     const swapped = ev120 + (ev60 - ev120) / (2 ** 1 - 1);
     assert.equal(swapped, ev60);
     assert.equal(swapped.toFixed(2), '13.34');
-    const right = ev120 + richardsonError(ev60, ev120);
+    const right = ev120 + richardsonCorrection(ev60, ev120);
     quoted(right, 13.347674, 5e-7);
     assert.equal(right.toFixed(2), '13.35');
   });
 
   it('section 4: the ICE 60/120 Hz pair passes at 2 dp with 14.16, but the finest pair shows 14.17', () => {
     const ice = [1, 2, 64, 128].map((s) => quarterMile(s).ice);
-    const twoRun = ice[1] + richardsonError(ice[0], ice[1]);
+    const twoRun = ice[1] + richardsonCorrection(ice[0], ice[1]);
     assert.equal(ice[0].toFixed(2), '14.16');
     assert.equal(twoRun.toFixed(2), '14.16');
-    const finest = ice[3] + richardsonError(ice[2], ice[3]);
+    const finest = ice[3] + richardsonCorrection(ice[2], ice[3]);
     quoted(finest, 14.165154, 5e-7);
     assert.equal(finest.toFixed(2), '14.17');
   });
 
   it('check yourself Q2: 50.00 and 50.60 m at p = 1 give 51.20 m', () => {
-    quoted(50.6 + richardsonError(50, 50.6), 51.2, 5e-3);
+    quoted(50.6 + richardsonCorrection(50, 50.6), 51.2, 5e-3);
   });
 });

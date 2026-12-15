@@ -81,7 +81,7 @@ No entries yet.
 ### Richardson extrapolation and the rounding-interval test (Slice 09)
 
 - **Used for:** estimating the error of a result with no exact answer, and deciding how many decimals to show.
-- **Statement:** $Q^* - Q(\Delta t/r) \approx \big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$ (**numerical approximation**, same assumptions as the order). Report a digit only if it is the same at both ends of $[Q(\Delta t), Q^*]$ (**engineering assumption**: it trusts the estimate). Measured: the EV's 400 m time is 13.343745 s at 60 Hz and 13.345709 s at 120 Hz, so $Q^* \approx 13.347674$ s; 2 dp is ambiguous (13.34 vs 13.35), 1 dp is safe (13.3).
+- **Statement:** the Richardson correction, what to add to the finer run, is $c = Q^* - Q(\Delta t/r) \approx \big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$ (**numerical approximation**, same assumptions as the order). Report a digit only if it is the same at both ends of $[Q(\Delta t), Q^*]$ (**engineering assumption**: it trusts the estimate). Measured: the EV's 400 m time is 13.343745 s at 60 Hz and 13.345709 s at 120 Hz, so $c = +1.9644$ ms, $Q^* \approx 13.347674$ s and the 60 Hz run's signed error is $e = Q - Q^* = -3.929$ ms; 2 dp is ambiguous (13.34 vs 13.35), 1 dp is safe (13.3).
 - **Units:** a difference of two results divided by a pure number has the result's unit.
 - **In code:** `quarterMileLabel.ts` shows one decimal (B6); reproduced by *Slice 09, worked example B* in `scripts/__tests__/slice-09-numbers.test.mjs`.
 - **Taught in:** [Slice 09](../index.html#slice-09). **Builds on:** Order of accuracy from two errors.

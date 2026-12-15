@@ -17,7 +17,7 @@ After this slice you can:
 1. **Compute** the global error of a run against an exact answer, the ratio when $\Delta t$ is halved, and the order $p$ to 3 significant figures.
 2. **Estimate** the error of a result that has no exact answer from two runs (Richardson), and **decide** how many decimals the result supports with the rounding-interval test.
 3. **Predict** when an order estimate cannot be trusted: before the asymptotic range, or when a discrete event moves with $\Delta t$.
-4. **Write test-first** `estimateOrder` and `richardsonError`, and say which kind of test (oracle, characterisation or convergence) catches a planted bug.
+4. **Write test-first** `estimateOrder` and `richardsonCorrection`, and say which kind of test (oracle, characterisation or convergence) catches a planted bug.
 
 **Fading** (contract R8.2), the starting stage of each objective: 1 fully worked (Example A); 2 partially worked (Example B); 3 independent prediction (lab stage 1, parts b and c); 4 implement and debug (lab stages 2 and 3). Lab stage 4 is the transfer.
 
@@ -96,17 +96,17 @@ The 400 m time has no formula. Run the store twice:
 | 1/60 | 13.343745 |
 | 1/120 | 13.345709 |
 
-Halving the step moved the answer by $13.345709 - 13.343745 = 1.9644$ ms. If the method is first order, the remaining error of the finer run is about the same size as that move, because every further halving moves the answer half as far as the one before: $m/2 + m/4 + m/8 + \dots$ adds up to the move $m$ you just saw. Fill in the rest, then open the answer.
+Halving the step moved the answer by $13.345709 - 13.343745 = 1.9644$ ms. If the method is first order, the correction the finer run still needs is about the same size as that move, because every further halving moves the answer half as far as the one before: $m/2 + m/4 + m/8 + \dots$ adds up to the move $m$ you just saw. Fill in the rest, then open the answer.
 
 1. What is the estimated converged time?
-2. What is the estimated error of the 60 Hz time?
+2. What is the estimated signed error $e$ of the 60 Hz time?
 3. Which digits of 13.343745 can you trust?
 
 <details>
 <summary>Answers</summary>
 
-1. $T_\infty \approx 13.345709 + 0.0019644 = 13.347674$ s.
-2. $13.347674 - 13.343745 = 3.929$ ms. The 60 Hz time is short by about 4 ms, a relative error of $2.9 \times 10^{-4}$.
+1. The Richardson correction for the 120 Hz run is $c = +1.9644$ ms, so $Q^* \approx 13.345709 + 0.0019644 = 13.347674$ s.
+2. $e(1/60) = Q(1/60) - Q^* \approx 13.343745 - 13.347674 = -3.929$ ms. Negative: the 60 Hz time is short by about 4 ms, a relative error of $-2.9 \times 10^{-4}$.
 3. The truth lies between the 60 Hz value and the estimate: $[13.343745,\ 13.347674]$. Round both ends. To 2 dp they give 13.34 and 13.35: the second decimal is **not** settled. To 1 dp both give 13.3: that digit is safe. This is the **rounding-interval test**. It agrees with B6's choice of 13.3 s, which B6 made from Slice 08's convergence study.
 
 Is the estimate any good? Running all the way to $\Delta t = 1/7{,}680$ and extrapolating the finest pair gives 13.347676 s. The two-run estimate was within 2 µs of it.
@@ -126,10 +126,13 @@ The same table appears in the lesson and the lab (contract R6.2).
 | $\Delta t$ | Length of one step | s | `dt` (`FIXED_DT` = 1/60 s) |
 | $Q(\Delta t)$ | A result computed with step $\Delta t$ (a speed, a distance, a time) | the result's unit | e.g. `quarterMile.timeS` |
 | $Q^*$ | The exact (converged) value of that result | the result's unit | — |
-| $e(\Delta t)$ | Global error, $e = Q(\Delta t) - Q^*$ | the result's unit | — |
+| $e(\Delta t)$ | Signed global error, $e = Q(\Delta t) - Q^*$: positive when the run is too high | the result's unit | — |
+| $c$ | Richardson correction for the finer run, $c = Q^* - Q(\Delta t/r) = -e(\Delta t/r)$: what you **add** to it | the result's unit | `richardsonCorrection` in the lab |
 | $p$ | Order of accuracy | — (dimensionless) | `order` in the lab |
 | $C$ | Error constant in $e \approx C\,\Delta t^p$ | result unit / s$^p$ | — |
 | $r$ | Step refinement ratio (2 when halving) | — | `ratio` |
+
+**Sign convention.** The error $e$ and the correction $c$ are the same size with opposite signs. The error says how far the run is from the truth ($Q - Q^*$); the correction says what to add to the run to reach it ($Q^* - Q$). Equation 1 uses errors; Equation 2 gives a correction. The EV's 60 Hz quarter mile has $e < 0$ (too short) and needs $c > 0$.
 
 ### Equation 1: order from an exact answer
 
@@ -147,19 +150,19 @@ The same table appears in the lesson and the lab (contract R6.2).
 8. **Implementation.** T0's oracle already checks it: §4.
 9. **Limits.** A log–log plot of $e$ against $\Delta t$ is a straight line of slope $p$ only in the asymptotic range. Outside it, or when the result jumps as $\Delta t$ changes, the "order" you compute is meaningless (Model Assumptions and Limitations).
 
-### Equation 2: error without an exact answer (Richardson)
+### Equation 2: a correction without an exact answer (Richardson)
 
-1. **Intuition.** If each halving removes half the remaining error, then the move between the last two runs tells you how much error is left.
+1. **Intuition.** If each halving removes half the remaining error, then the move between the last two runs tells you how much correction is still needed.
 2. **Engineering question.** How wrong is the 400 m time, given only the simulator?
-3. **Minimal example.** Example B: the move was 1.9644 ms, so about 1.96 ms of error remains in the finer run.
-4. **Variables.** $Q(\Delta t)$, $Q(\Delta t/r)$, $Q^*$, $p$, $r$.
+3. **Minimal example.** Example B: the move was +1.9644 ms, so the finer run needs a correction of about +1.96 ms (its signed error is about −1.96 ms).
+4. **Variables.** $Q(\Delta t)$, $Q(\Delta t/r)$, $Q^*$, $c$, $p$, $r$.
 5. **Equation.**
 
-   $$Q^* - Q(\Delta t/r) \approx \frac{Q(\Delta t/r) - Q(\Delta t)}{r^p - 1}$$
+   $$c = Q^* - Q(\Delta t/r) \approx \frac{Q(\Delta t/r) - Q(\Delta t)}{r^p - 1}$$
 
-   For $r = 2$, $p = 1$ the denominator is 1: the remaining error equals the last move. **Units:** a difference of two results divided by a pure number has the result's unit ✓.
-6. **Hand calculation.** Example B: $(13.345709 - 13.343745)/(2^1 - 1) = 1.9644$ ms, so $Q^* \approx 13.347674$ s.
-7. **Derivation.** From the error model, $Q(\Delta t) = Q^* + C\Delta t^p$ and $Q(\Delta t/r) = Q^* + C\Delta t^p/r^p$. Subtract: $Q(\Delta t) - Q(\Delta t/r) = C\Delta t^p(1 - r^{-p})$. The fine run's error is $C\Delta t^p/r^p$. Divide one by the other and simplify: $C\Delta t^p r^{-p} = \big(Q(\Delta t/r) - Q(\Delta t)\big)\cdot\big(-1/(r^p - 1)\big)$, which rearranges to the equation. Same **numerical approximation** as Equation 1, now used the other way round: it assumes $p$ is known and you are in the asymptotic range.
+   For $r = 2$, $p = 1$ the denominator is 1: the correction equals the last move, sign included. **Units:** a difference of two results divided by a pure number has the result's unit ✓.
+6. **Hand calculation.** Example B: $c = (13.345709 - 13.343745)/(2^1 - 1) = +1.9644$ ms, so $Q^* \approx 13.345709 + 0.0019644 = 13.347674$ s.
+7. **Derivation.** From the error model, $Q(\Delta t) = Q^* + C\Delta t^p$ and $Q(\Delta t/r) = Q^* + C\Delta t^p/r^p$. Subtract: $Q(\Delta t) - Q(\Delta t/r) = C\Delta t^p(1 - r^{-p})$. The fine run's signed error is $e(\Delta t/r) = C\Delta t^p/r^p$. Divide one by the other and simplify: $e(\Delta t/r) = -\big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$. The correction is its negative, $c = -e(\Delta t/r)$, which is the equation. Same **numerical approximation** as Equation 1, now used the other way round: it assumes $p$ is known and you are in the asymptotic range.
 8. **Implementation.** You write it in the lab, stage 3.
 9. **Limits.** Garbage in, garbage out: if $p$ is wrong, or the runs are not yet in the asymptotic range, the estimate is wrong. Check $p$ first with a third run (the ICE in Model Assumptions and Limitations).
 

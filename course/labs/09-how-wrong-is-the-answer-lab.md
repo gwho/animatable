@@ -17,7 +17,8 @@ The variables are the same as in the tutorial and lesson:
 | $\Delta t$ | Length of one step | s | `dt` (`FIXED_DT` = 1/60 s) |
 | $Q(\Delta t)$ | A result computed with step $\Delta t$ (a speed, a distance, a time) | the result's unit | e.g. `quarterMile.timeS` |
 | $Q^*$ | The exact (converged) value of that result | the result's unit | — |
-| $e(\Delta t)$ | Global error, $e = Q(\Delta t) - Q^*$ | the result's unit | — |
+| $e(\Delta t)$ | Signed global error, $e = Q(\Delta t) - Q^*$: positive when the run is too high | the result's unit | — |
+| $c$ | Richardson correction for the finer run, $c = Q^* - Q(\Delta t/r) = -e(\Delta t/r)$: what you **add** to it | the result's unit | `richardsonCorrection` |
 | $p$ | Order of accuracy | — (dimensionless) | `order` in the lab |
 | $C$ | Error constant in $e \approx C\,\Delta t^p$ | result unit / s$^p$ | — |
 | $r$ | Step refinement ratio (2 when halving) | — | `ratio` |
@@ -73,7 +74,12 @@ Then run `npx vitest run`.
 - `physics.test.ts` › `records each vehicle once per run, interpolated, and clears on reset`
 - `quarterMileLabel.test.ts` › `formats the record the 60 Hz store actually produces`
 
-On a later `master` the total grows as other PRs add tests; the same three fail.
+On a later `master` more tests fail, not only these three. P1 (#69, merged as `6b0772d`) added whole-state fingerprint tests that hash every state value after every step, including the quarter-mile record, so they catch this sabotage too. Reproduced at `6b0772d`: **5 of 227** fail, the three above plus:
+
+- `params.test.ts` › `characterisation: no params reproduces the pre-P1 fingerprint of every state leaf after every step`
+- `params.test.ts` › `params: {} and every default spelled out give the same fingerprint`
+
+On `master` the line is L169, not L160 (P1 moved it); the `diff` above matches the text, so it still applies.
 
 <details>
 <summary>Answer</summary>
@@ -85,6 +91,7 @@ On a later `master` the total grows as other PRs add tests; the same three fail.
 - The **characterisation** test (`baselines.test.ts`) says the time moved. It cannot say which value is right.
 - The **unit test of the behaviour** (`physics.test.ts`, L432) checks that the time is *not* on the 1/60 s grid. It names the cause directly.
 - The **label test** catches it only because the display happens to tip over a rounding boundary.
+- The **fingerprint** tests on later `master` are characterisation tests too, only wider: they say *something* in the trace changed, not what or why.
 - **No oracle** fails: there is no formula for the 400 m time. A **convergence** check would have failed too, if one existed for the quarter mile: the sabotaged time is 13.35 s at 60, 120 and 240 Hz, so it does not move when you halve the step.
 
 Revert now with `git checkout -- src/physics/simulationStore.ts`: stage 3's last test needs the real interpolation. (Stretch exercise: after stage 3 goes green, add a convergence check for the 400 m time to your scratch file, re-apply the sabotage, watch that check fail, and revert again.)
@@ -93,7 +100,7 @@ Revert now with `git checkout -- src/physics/simulationStore.ts`: stage 3's last
 
 ## Stage 3: Reconstruct (TDD, red first)
 
-- **Problem:** write `estimateOrder(coarseError, fineError, ratio)` and `richardsonError(coarse, fine, order, ratio)`, then use them on the real store.
+- **Problem:** write `estimateOrder(coarseError, fineError, ratio)`, which takes two signed errors $e = Q - Q^*$, and `richardsonCorrection(coarse, fine, order, ratio)`, which returns the correction $c = Q^* - Q_{\text{fine}}$ to add to the fine run, then use them on the real store.
 - **Starting interface:** create the scratch file `src/physics/__tests__/lab09-error.test.ts` (Vitest collects it; do not commit it) with this content:
 
 ```ts
@@ -107,7 +114,7 @@ function estimateOrder(_coarseError: number, _fineError: number, _ratio = 2): nu
   return 0;
 }
 
-function richardsonError(_coarse: number, _fine: number, _order = 1, _ratio = 2): number {
+function richardsonCorrection(_coarse: number, _fine: number, _order = 1, _ratio = 2): number {
   return 0;
 }
 
@@ -133,20 +140,20 @@ describe('lab 09: estimateOrder', () => {
   });
 });
 
-describe('lab 09: richardsonError', () => {
-  it('first order, halved step: the error left equals the last move', () => {
-    expect(richardsonError(50, 50.6)).toBeCloseTo(0.6, 12);
+describe('lab 09: richardsonCorrection', () => {
+  it('first order, halved step: the correction equals the last move', () => {
+    expect(richardsonCorrection(50, 50.6)).toBeCloseTo(0.6, 12);
   });
 
   it('second order: a third of the last move', () => {
-    expect(richardsonError(50, 50.6, 2)).toBeCloseTo(0.2, 12);
+    expect(richardsonCorrection(50, 50.6, 2)).toBeCloseTo(0.2, 12);
   });
 
   it('EV quarter mile: the 60/120 Hz estimate agrees with the finest pair to 2.5 µs', () => {
     const t60 = quarterMileEv(1);
     const t120 = quarterMileEv(2);
-    const fromCoarse = t120 + richardsonError(t60, t120);
-    const fromFinest = quarterMileEv(128) + richardsonError(quarterMileEv(64), quarterMileEv(128));
+    const fromCoarse = t120 + richardsonCorrection(t60, t120);
+    const fromFinest = quarterMileEv(128) + richardsonCorrection(quarterMileEv(64), quarterMileEv(128));
     expect(Math.abs(fromCoarse - fromFinest)).toBeLessThan(2.5e-6);
   });
 });
@@ -159,9 +166,9 @@ describe('lab 09: richardsonError', () => {
   | `estimateOrder(0.08, 0.02)` | 2 | Ratio 4 = 2² (tutorial check yourself 2) |
   | `estimateOrder(-0.3092, -0.1546)` | 1.000 | The coast-down: the ratio of two shortfalls is positive |
   | `estimateOrder(0.09, 0.01, 3)` | 2 | Ratio 9 = 3² |
-  | `richardsonError(50, 50.6)` | 0.6 | $(50.6 - 50)/(2^1 - 1)$ |
-  | `richardsonError(50, 50.6, 2)` | 0.2 | $(50.6 - 50)/(2^2 - 1)$ |
-  | `richardsonError(13.343745, 13.345709)` | 0.0019644 s | Tutorial Example B |
+  | `richardsonCorrection(50, 50.6)` | 0.6 | $(50.6 - 50)/(2^1 - 1)$ |
+  | `richardsonCorrection(50, 50.6, 2)` | 0.2 | $(50.6 - 50)/(2^2 - 1)$ |
+  | `richardsonCorrection(13.343745, 13.345709)` | 0.0019644 s | Tutorial Example B |
 
 - **First failing test:** run `npx vitest run src/physics/__tests__/lab09-error.test.ts`. All 6 tests fail (reproduced): the stubs return 0, so the first test reads 0 where 2 is expected. The last test takes about a second: four runs, about 156,000 store steps, most of them at the two finest steps.
 
@@ -173,9 +180,9 @@ From $e_1/e_2 = r^p$, take logarithms of both sides: $\ln(e_1/e_2) = p \ln r$. J
 </details>
 
 <details>
-<summary>Hint 2: richardsonError's sign</summary>
+<summary>Hint 2: richardsonCorrection's sign</summary>
 
-The estimate is *added* to the fine result to get $Q^*$. If the runs move up as the step shrinks (the EV), the estimate must be positive: `fine - coarse`, not `coarse - fine`. The lesson's check yourself question 5 shows what the swapped version does to the rounding-interval test.
+The correction $c = Q^* - Q_{\text{fine}}$ is *added* to the fine result to get $Q^*$. It is the negative of the fine run's signed error $e = Q_{\text{fine}} - Q^*$. If the runs move up as the step shrinks (the EV), the correction must be positive: `fine - coarse`, not `coarse - fine`. The lesson's check yourself question 5 shows what the swapped version does to the rounding-interval test.
 
 </details>
 
@@ -194,7 +201,7 @@ function estimateOrder(coarseError: number, fineError: number, ratio = 2): numbe
   return Math.log(coarseError / fineError) / Math.log(ratio);
 }
 
-function richardsonError(coarse: number, fine: number, order = 1, ratio = 2): number {
+function richardsonCorrection(coarse: number, fine: number, order = 1, ratio = 2): number {
   return (fine - coarse) / (ratio ** order - 1);
 }
 ```
@@ -214,7 +221,7 @@ Keep the scratch file: stage 4 adds to it, and the Clean up section removes it.
 Slice 08's savings account grew by explicit Euler: $B_{n+1} = B_n(1 + r\,\Delta t)$ with $r$ = 5 % a year. Now pretend you do not know $e^{0.05}$.
 
 1. **Compute** the balance after one year with monthly crediting (12 steps) and semi-monthly crediting (24 steps), starting from 1,000.
-2. **Estimate** the continuous-growth balance with `richardsonError`, assuming first order.
+2. **Estimate** the continuous-growth balance with `richardsonCorrection`, assuming first order.
 3. **Check** your estimate against the exact $1{,}000\,e^{0.05}$, and compare that gap with the semi-monthly figure's own error.
 4. **Decide** with the rounding-interval test how many decimals of the semi-monthly balance you could quote as the continuous value.
 
