@@ -47,10 +47,11 @@ import {
   createForceBreakdown,
   integrateLongitudinal,
   integrateLongitudinalWithBoundary,
-  VEHICLE_PARAMS,
   type BoundaryStepResult,
   type TractiveBoundary,
+  type VehicleParams,
 } from './vehicleDynamics';
+import { resolveSimParams, type SimParamOverrides, type SimParams } from './params';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
 export const QUARTER_MILE_M = 400;
@@ -87,6 +88,12 @@ export interface SimulationStoreOptions {
   activeModule?: ViewId;
   /** When provided, `play()` drives `advance()` from this scheduler automatically. */
   scheduler?: FrameScheduler;
+  /**
+   * Parameter overrides, resolved and frozen once at creation (ADR 0007).
+   * Omitted: DEFAULT_PARAMS, bit-identical to the pre-P1 store. Invalid
+   * values throw a RangeError here; nothing is clamped.
+   */
+  params?: SimParamOverrides;
 }
 
 export type Listener = () => void;
@@ -121,6 +128,8 @@ export interface SimulationStore {
   setControls(patch: Partial<SimulationControls>): void;
 
   getMutableState(): Readonly<SimulationState>;
+  /** The parameters this store was created with. Fixed for its lifetime; reset keeps them. */
+  getParams(): Readonly<SimParams>;
   getUiSnapshot(): UiSnapshot;
   /** Discrete-change subscription (useSyncExternalStore compatible). */
   subscribe(listener: Listener): () => void;
@@ -199,6 +208,7 @@ function integrateVehicle(
   wheelTorqueNm: number,
   controls: Readonly<SimulationControls>,
   dt: number,
+  vehicleParams: Readonly<VehicleParams>,
   boundary?: Readonly<TractiveBoundary>,
   result?: BoundaryStepResult,
 ): void {
@@ -208,7 +218,7 @@ function integrateVehicle(
     // Park pawl locks the transmission output: the car is held exactly still.
     // Idealisation: velocity is zeroed in one step, so up to ½·m·(0.5 m/s)²
     // ≈ 206 J of kinetic energy vanishes with no impulse modelled.
-    computeLongitudinalForces(0, 0, controls.gradePercent, VEHICLE_PARAMS, vehicle.forces);
+    computeLongitudinalForces(0, 0, controls.gradePercent, vehicleParams, vehicle.forces);
     vehicle.forces.netN = 0;
     vehicle.forces.accelerationMps2 = 0;
     vehicle.velocityMps = 0;
@@ -216,11 +226,11 @@ function integrateVehicle(
     return;
   }
   if (boundary && result) {
-    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, VEHICLE_PARAMS, vehicle.forces, result);
+    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, vehicleParams, vehicle.forces, result);
     // Final sub-interval values (identical to the whole-step values without an event).
     vehicle.wheelTorqueNm = result.wheelTorqueNm;
   } else {
-    computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, VEHICLE_PARAMS, vehicle.forces);
+    computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, vehicleParams, vehicle.forces);
     integrateLongitudinal(vehicle, vehicle.forces.accelerationMps2, dt);
   }
   const forces = vehicle.forces;
@@ -239,6 +249,8 @@ function nextInhibit(latched: boolean, opposes: boolean, mode: JudgeMode): boole
 
 export function createSimulationStore(options: SimulationStoreOptions = {}): SimulationStore {
   const scheduler = options.scheduler;
+  // Resolved and frozen once, before any state exists: invalid params throw here (ADR 0007).
+  const params = resolveSimParams(options.params);
   const initialControls = sanitizeControls(DEFAULT_CONTROLS, options.initialControls ?? {});
 
   const state: SimulationState = {
@@ -314,7 +326,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       dt,
     });
     const iceBefore = { d: ice.distanceM, v: ice.velocityMps };
-    integrateVehicle(ice, iceWheelTorque, c, dt);
+    integrateVehicle(ice, iceWheelTorque, c, dt, params.vehicle);
     recordQuarterMile(ice, iceBefore.d, iceBefore.v, state.timeS, dt);
     ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * dt);
 
@@ -327,7 +339,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const evWheelTorque = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
-    integrateVehicle(ev, evWheelTorque, c, dt, evBoundary, evBoundaryResult);
+    integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, dt);
@@ -540,6 +552,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     },
 
     getMutableState: () => state,
+    getParams: () => params,
     getUiSnapshot: () => snapshot,
 
     subscribe(listener) {

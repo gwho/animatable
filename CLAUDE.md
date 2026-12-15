@@ -19,7 +19,8 @@ An interactive engineering learning application comparing the torque curves, dri
   - `powertrains.ts` — `getIceTorque`, `getEvTorque`, `getEvElectromagnetics` (back-EMF, I_d/I_q)
   - `drivetrain.ts` — ICE 6-speed + launch clutch + shift interrupt; EV 9.0:1 reduction
   - `vehicleDynamics.ts` — longitudinal force model + zero-speed-safe integrator
-  - `simulationStore.ts` — fixed-timestep store (`play/pause/reset/step/advance`, setters, `subscribe`, `getUiSnapshot`, `getMutableState`)
+  - `simulationStore.ts` — fixed-timestep store (`play/pause/reset/step/advance`, setters, `subscribe`, `getUiSnapshot`, `getMutableState`, `getParams`)
+  - `params.ts` — `SimParams`, frozen `DEFAULT_PARAMS`, `resolveSimParams` (validated, fail-fast); injected via `createSimulationStore({ params })`, vehicle group only (ADR 0007)
   - `types.ts` — shared interfaces; `index.ts` — public barrel
 - `src/app/simulation.ts` — the store instance, bound to `requestAnimationFrame` via an injected `FrameScheduler`
 - `src/app/App.tsx` — integrated workbench: guided-scenario toolbar, view tabs (Modules 1–4 + "All-in-One Overview"), Key Engineering Takeaways drawer, module panel
