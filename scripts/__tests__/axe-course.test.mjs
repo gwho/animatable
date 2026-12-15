@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { AXE_TAGS, BASE_PATH, COURSE_DIR, ORIGIN, WIDTHS, contentType, formatViolations, listCoursePages, resolveCourseFile } from '../axe-course.mjs';
+import { AXE_TAGS, BASE_PATH, COURSE_DIR, ORIGIN, WIDTHS, contentType, formatViolations, listCoursePages, parseArgs, resolveCourseFile } from '../axe-course.mjs';
 
 test('every course HTML page is in the gate, and nothing else', () => {
   // Independent of listCoursePages's own walk: Node's recursive readdir.
@@ -51,4 +51,10 @@ test('violations are reported per page, width and rule, with at most three targe
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^lessons\/x\.html @320px: scrollable-region-focusable \(serious\) 4 node\(s\): /);
   assert.equal(lines[0].split(' | ').length, 3);
+});
+
+test('the engine defaults to Chromium and only Playwright engines are accepted', () => {
+  assert.deepEqual(parseArgs([]), { engine: 'chromium', filters: [] });
+  assert.deepEqual(parseArgs(['--browser=webkit', '0005']), { engine: 'webkit', filters: ['0005'] });
+  assert.throws(() => parseArgs(['--browser=edge']), /unknown browser/);
 });

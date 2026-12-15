@@ -7,8 +7,9 @@
 // horizontal overflow. Any request outside the course subpath fails the page, so a
 // CDN or fetch() dependency cannot slip in (contract §17).
 //
-// Usage: node scripts/axe-course.mjs [page-substring ...]
-// Needs Playwright's Chromium (CI: `npx playwright install --with-deps chromium`).
+// Usage: node scripts/axe-course.mjs [--browser=chromium|firefox|webkit] [page-substring ...]
+// Needs that Playwright browser (CI: `npx playwright install --with-deps chromium`).
+// CI runs Chromium; Firefox and WebKit are for one-off checks (ADR 0006, #60).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { extname, join, relative, sep } from 'node:path';
@@ -78,14 +79,21 @@ export function formatViolations(page, width, violations) {
   return violations.map((v) => `${page} @${width}px: ${v.id} (${v.impact ?? 'n/a'}) ${v.nodes.length} node(s): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
 }
 
-async function main(filters) {
+export function parseArgs(argv) {
+  const engine = (argv.find((a) => a.startsWith('--browser=')) ?? '--browser=chromium').slice('--browser='.length);
+  if (!['chromium', 'firefox', 'webkit'].includes(engine)) throw new Error(`unknown browser: ${engine}`);
+  return { engine, filters: argv.filter((a) => !a.startsWith('--')) };
+}
+
+async function main(argv) {
+  const { engine, filters } = parseArgs(argv);
   const require = createRequire(import.meta.url);
-  const { chromium } = await import('playwright');
+  const playwright = await import('playwright');
   const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   const pages = listCoursePages().filter((p) => filters.length === 0 || filters.some((f) => p.includes(f)));
   if (pages.length === 0) throw new Error('no course pages matched');
 
-  const browser = await chromium.launch();
+  const browser = await playwright[engine].launch();
   const failures = [];
   try {
     for (const width of WIDTHS) {
@@ -132,7 +140,7 @@ async function main(filters) {
   } finally {
     await browser.close();
   }
-  console.log(`\n${pages.length} pages x ${WIDTHS.length} widths, axe-core tags: ${AXE_TAGS.join(', ')}`);
+  console.log(`\n${engine}: ${pages.length} pages x ${WIDTHS.length} widths, axe-core tags: ${AXE_TAGS.join(', ')}`);
   if (failures.length > 0) {
     console.error(`\n${failures.length} problem(s):\n${failures.join('\n')}`);
     process.exitCode = 1;
