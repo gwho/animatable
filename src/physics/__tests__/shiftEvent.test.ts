@@ -61,7 +61,7 @@ interface ShiftRecord {
 }
 
 /** Full-throttle launch at `hz` for `seconds`; returns every upshift with its times. */
-function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftRecord[]; store: SimulationStore } {
+function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftRecord[]; store: SimulationStore; splitChecks: number } {
   const dt = 1 / hz;
   const store = createSimulationStore({ initialControls: { throttle: 1, gradePercent } });
   const st = store.getMutableState();
@@ -69,6 +69,7 @@ function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftReco
   let current: ShiftRecord | null = null;
   // The latest predicted crossing; kept until a shift starts, so a late onset is measured, not lost.
   let pending = Number.NaN;
+  let splitChecks = 0;
   for (let k = 0; k < Math.round(seconds * hz); k += 1) {
     const t0 = st.timeS;
     const v0 = st.ice.velocityMps;
@@ -96,10 +97,12 @@ function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftReco
         restoredTorqueNm: Number.NaN,
       };
       pending = Number.NaN;
-      // Split physics: drive torque up to t*, zero torque from v* to t₁.
-      if (Number.isFinite(predicted) && predicted === pending) {
+      // Split physics: drive torque up to t*, then zero torque from v* to t₁.
+      // Only when this step's own prediction found the crossing (the store's case).
+      if (Number.isFinite(predicted)) {
         const aZero = computeLongitudinalForces(0, upshiftSpeedMps(gear), gradePercent).accelerationMps2;
         expect(Math.abs(st.ice.velocityMps - (upshiftSpeedMps(gear) + aZero * (t1 - predicted)))).toBeLessThan(TOL_V);
+        splitChecks += 1;
       }
     } else if (current && st.ice.isShifting) {
       expect(Math.abs(t1 + st.ice.shiftTimerS - current.endS)).toBeLessThan(TOL_S);
@@ -113,15 +116,16 @@ function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftReco
       current = null;
     }
   }
-  return { shifts, store };
+  return { shifts, store, splitChecks };
 }
 
 const RATES = [30, 45, 60, 120, 240];
 
 describe('B9: the upshift interrupt starts and ends at its exact times', () => {
   it.each(RATES)('onset is the in-step crossing of 6,200 rpm, not the next step start, at %i Hz', (hz) => {
-    const { shifts } = launch(hz);
+    const { shifts, splitChecks } = launch(hz);
     expect(shifts.length).toBe(4);
+    expect(splitChecks).toBe(4); // the speed check after each onset step really ran
     for (const s of shifts) {
       expect(Number.isFinite(s.predictedOnsetS)).toBe(true);
       expect(Math.abs(s.onsetS - s.predictedOnsetS)).toBeLessThan(TOL_S);
