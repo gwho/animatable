@@ -34,7 +34,7 @@
 
           <div class="question" data-answer="pass">
             <p>(1) Exactly at the Stall Boundary:</p>
-            <pre><code>expect(getIceTorque(750, 1)).toBe(0);</code></pre>
+            <pre tabindex="0" role="group" aria-label="Code example 1, scrolls sideways"><code>expect(getIceTorque(750, 1)).toBe(0);</code></pre>
             <div class="choices">
               <button type="button" data-choice="pass">Passes</button>
               <button type="button" data-choice="fail">Fails</button>
@@ -49,7 +49,7 @@
 
           <div class="question" data-answer="fail">
             <p>(2) One second of catch-up in one call:</p>
-            <pre><code>const store = createSimulationStore();
+            <pre tabindex="0" role="group" aria-label="Code example 2, scrolls sideways"><code>const store = createSimulationStore();
 store.play();
 expect(store.advance(1)).toBe(60);</code></pre>
             <div class="choices">
@@ -67,7 +67,7 @@ expect(store.advance(1)).toBe(60);</code></pre>
 
           <div class="question" data-answer="fail">
             <p>(3) The first frame through a Manual Scheduler:</p>
-            <pre><code>const store = createSimulationStore({ scheduler });
+            <pre tabindex="0" role="group" aria-label="Code example 3, scrolls sideways"><code>const store = createSimulationStore({ scheduler });
 store.play();
 flush(0);
 expect(store.getMutableState().stepCount).toBe(1);</code></pre>
@@ -85,7 +85,7 @@ expect(store.getMutableState().stepCount).toBe(1);</code></pre>
 
           <div class="question" data-answer="pass">
             <p>(4) Scenario D under fake timers, advanced by exactly the delay:</p>
-            <pre><code>vi.useFakeTimers();
+            <pre tabindex="0" role="group" aria-label="Code example 4, scrolls sideways"><code>vi.useFakeTimers();
 const runner = createScenarioRunner(store, prefs, {
   setTimeout: (fn, ms) =&gt; setTimeout(fn, ms),
   clearTimeout: (h) =&gt; clearTimeout(h),
@@ -107,7 +107,7 @@ expect(store.getMutableState().controls.gearSelector).toBe('R');</code></pre>
 
           <div class="question" data-answer="fail">
             <p>(5) A helpful comment is added at the end of <code>src/physics/math.ts</code>, and the boundary test (L309–322) runs:</p>
-            <pre><code>// Never call window.requestAnimationFrame from here: inject a FrameScheduler.</code></pre>
+            <pre tabindex="0" role="group" aria-label="Code example 5, scrolls sideways"><code>// Never call window.requestAnimationFrame from here: inject a FrameScheduler.</code></pre>
             <div class="choices">
               <button type="button" data-choice="pass">Passes</button>
               <button type="button" data-choice="fail">Fails</button>
@@ -122,7 +122,7 @@ expect(store.getMutableState().controls.gearSelector).toBe('R');</code></pre>
 
           <div class="question" data-answer="pass">
             <p>(6) The UI snapshot across one step at rest:</p>
-            <pre><code>const store = createSimulationStore();   // throttle 0, at rest
+            <pre tabindex="0" role="group" aria-label="Code example 6, scrolls sideways"><code>const store = createSimulationStore();   // throttle 0, at rest
 const before = store.getUiSnapshot();
 store.step();
 expect(store.getUiSnapshot()).toBe(before);</code></pre>

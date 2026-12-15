@@ -60,6 +60,7 @@
           <section id="viewport" class="mock-viewport" tabindex="0" aria-label="Mock app viewport. Scroll it in the overview."></section>
           <p class="muted">The viewport's observer margin is <code>120px 0px</code>, as in the app, so a module starts animating 120 px before it scrolls in.</p>
 
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Lifecycle state table, scrolls sideways">
           <table class="state">
             <caption class="visually-hidden">Lifecycle state of each mock module and the takeaways drawer</caption>
             <thead>
@@ -73,6 +74,7 @@
             </thead>
             <tbody id="state-rows"></tbody>
           </table>
+          </div>
           <p id="loop-count"></p>
           <p id="sim-status" aria-live="polite"></p>
 
@@ -108,6 +110,7 @@
             <div><dt>Motor target</dt><dd id="t-rpm">0 rpm</dd></div>
             <div><dt>Field weakening</dt><dd id="t-fw">on</dd></div>
           </dl>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Scheduled timers table, scrolls sideways">
           <table class="state">
             <caption class="visually-hidden">Timers the scenario runner has scheduled</caption>
             <thead>
@@ -115,6 +118,7 @@
             </thead>
             <tbody id="timer-rows"></tbody>
           </table>
+          </div>
           <p class="muted">
             Hand port of <code>createScenarioRunner</code>'s <code>later</code>/<code>cancel</code> (<code>src/app/scenarios.ts</code> L65–78) and
             of Scenarios C (L110–125) and D (L126–132) at <code>d8e397b</code>, reduced to the fields shown. Try: run C, advance twice, then
