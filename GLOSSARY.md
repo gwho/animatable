@@ -281,3 +281,9 @@ Deliberately planting one small bug (a Mutant) in `src/physics` and running the 
 ## Historical Fixture
 
 A frozen record of results from an earlier model, kept so a course can show "before" next to "after" a fix. It names its source commit, parameters, step sizes, scenario, generation method and units, and is checked by CI against the record, never against the live code (contract R20.6). Distinct from a Golden Baseline, which pins the *current* model.
+
+## First-Order Lag
+
+A quantity $n$ that moves towards a target $u$ at a rate proportional to the gap, $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$, with time constant $\tau$ (s). After one $\tau$ it has covered $1 - e^{-1} \approx 63.2\,\%$ of the gap. For a target held constant over a step the **exact** update is $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$, which gives the same curve at every frame rate and never overshoots. The shortcut $\alpha = \Delta t/\tau$ is only the first term of that factor's series: it runs ahead by an amount proportional to $\Delta t$, and with $\Delta t \ge \tau$ (clamped to 1) it jumps to the target in one step. The ICE free-rev in Neutral is one, with $\tau = 0.15$ s (B10, #80).
+
+*Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`.
