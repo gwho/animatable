@@ -1,0 +1,106 @@
+// Hand mutation probe for src/physics (Wave 0 retro F-7, Wave 1 retro W1-3).
+//
+// Each mutant is one exact string patch: [name, file under src/physics/, find, replace].
+// `find` must occur exactly once in its file; scripts/__tests__/mutation-probe.test.mjs
+// checks that on every CI run, so a PR that moves a patched line must update the
+// mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
+// rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
+// the end with new numbers.
+//
+// Usage (on demand, not in CI; about 2 minutes):
+//   git worktree add /tmp/probe origin/master
+//   ln -s "$PWD/node_modules" /tmp/probe/node_modules
+//   node scripts/mutation-probe.mjs /tmp/probe [M1,M2,...]
+// The worktree must be clean. Every file is restored after its mutant runs.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const PHYSICS_DIR = 'src/physics/';
+const ANSI_COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
+export const MUTANTS = [
+ ['M1 trapezoid->forward Euler pos', 'vehicleDynamics.ts', '0.5 * (v0 + v1) * step', 'v0 * step'],
+ ['M2 trapezoid->backward Euler pos', 'vehicleDynamics.ts', '0.5 * (v0 + v1) * step', 'v1 * step'],
+ ['M3 drop cos on rolling', 'vehicleDynamics.ts', 'm * g * Math.cos(theta)', 'm * g'],
+ ['M4 sin->tan grade', 'vehicleDynamics.ts', 'Math.sin(theta)', 'Math.tan(theta)'],
+ ['M5 grade sign flip', 'vehicleDynamics.ts', 'const gradeN = -m * g', 'const gradeN = m * g'],
+ ['M6 aero v|v| -> v^2', 'vehicleDynamics.ts', 'v * Math.abs(v)', 'v * v'],
+ ['M7 drop 0.5 in aero', 'vehicleDynamics.ts', '-0.5 * params.airDensityKgM3', '-1 * params.airDensityKgM3'],
+ ['M8 epsilon 1e-9 -> 1e-3', 'math.ts', 'ZERO_VELOCITY_EPSILON = 1e-9', 'ZERO_VELOCITY_EPSILON = 1e-3'],
+ ['M9 epsilon 1e-9 -> 0.1', 'math.ts', 'ZERO_VELOCITY_EPSILON = 1e-9', 'ZERO_VELOCITY_EPSILON = 0.1'],
+ ['M10 remove ICE efficiency', 'drivetrain.ts', 'engineTorque * ratio * ICE_DRIVETRAIN_EFFICIENCY * direction', 'engineTorque * ratio * direction'],
+ ['M11 remove EV efficiency', 'drivetrain.ts', 'motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction', 'motorTorqueNm * EV_REDUCTION_RATIO * direction'],
+ ['M12 phase sequence sign swap', 'simulationStore.ts', "=== 'ABC' ? -1 : 1", "=== 'ABC' ? 1 : -1"],
+ ['M13 drop pole pairs', 'simulationStore.ts', 'ev.rotorAngleRad * EV_POLE_PAIRS', 'ev.rotorAngleRad'],
+ ['M14 mass not used in accel (m=1500)', 'vehicleDynamics.ts', 'out.accelerationMps2 = netN / m;', 'out.accelerationMps2 = netN / 1500;'],
+ ['M15 wheel radius 0.32->0.33', 'drivetrain.ts', 'WHEEL_RADIUS_M = 0.32', 'WHEEL_RADIUS_M = 0.33'],
+ ['M16 EV ratio 9->8', 'drivetrain.ts', 'EV_REDUCTION_RATIO = 9.0', 'EV_REDUCTION_RATIO = 8.0'],
+ ['M17 ICE final drive 3.5->3.2', 'drivetrain.ts', 'ICE_FINAL_DRIVE = 3.5', 'ICE_FINAL_DRIVE = 3.2'],
+ ['M18 Cd 0.28->0.35', 'vehicleDynamics.ts', 'dragCoefficient: 0.28', 'dragCoefficient: 0.35'],
+ ['M19 Crr 0.012->0.02', 'vehicleDynamics.ts', 'rollingResistanceCoefficient: 0.012', 'rollingResistanceCoefficient: 0.02'],
+ ['M20 mass 1650->1800', 'vehicleDynamics.ts', 'massKg: 1_650', 'massKg: 1_800'],
+ ['M21 clutch heat cap halved', 'drivetrain.ts', 'CLUTCH_HEAT_CAPACITY_J_PER_K = 2_500', 'CLUTCH_HEAT_CAPACITY_J_PER_K = 1_250'],
+ ['M22 clutch cooling sign', 'drivetrain.ts', '(heating - cooling)', '(heating + cooling)'],
+ ['M23 slip power uses engine rpm only', 'drivetrain.ts', 'rpmToRadPerS(slipTargetRpm - state.inputShaftRpm)', 'rpmToRadPerS(slipTargetRpm)'],
+ ['M24 quarter-mile no interpolation (frac=1)', 'simulationStore.ts', 'const frac = span > 0 ? (QUARTER_MILE_M - prevDistanceM) / span : 1;', 'const frac = span > 0 ? 1 : 1;'],
+ ['M25 trap speed uses prev v', 'simulationStore.ts', 'trapSpeedMps: prevVelocityMps + (vehicle.velocityMps - prevVelocityMps) * frac', 'trapSpeedMps: prevVelocityMps'],
+ ['M26 Id sign flip', 'powertrains.ts', 'idA: -EV_MAX_ID_A * (1 - netFluxRatio)', 'idA: EV_MAX_ID_A * (1 - netFluxRatio)'],
+ ['M27 iq FW ignores flux ratio', 'powertrains.ts', '((torqueNm / EV_STALL_TORQUE_NM) / netFluxRatio) * EV_MAX_IQ_A', '(torqueNm / EV_STALL_TORQUE_NM) * EV_MAX_IQ_A'],
+ ['M28 ICE throttle squared', 'powertrains.ts', 'getIceFullLoadTorque(rpm) * clamp01(throttle)', 'getIceFullLoadTorque(rpm) * clamp01(throttle) ** 2'],
+ ['M29 EV throttle squared', 'powertrains.ts', 'getEvFullLoadTorque(rpm, fieldWeakening) * clamp01(throttle)', 'getEvFullLoadTorque(rpm, fieldWeakening) * clamp01(throttle) ** 2'],
+ ['M30 shift 0.3->0.25', 'drivetrain.ts', 'ICE_SHIFT_DURATION_S = 0.3', 'ICE_SHIFT_DURATION_S = 0.25'],
+ ['M31 static friction uses full limit', 'vehicleDynamics.ts', '-Math.sign(appliedN) * Math.min(Math.abs(appliedN), rollingLimitN)', '-Math.sign(appliedN) * rollingLimitN'],
+ ['M32 grade ignored at rest', 'vehicleDynamics.ts', 'const appliedN = tractiveN + gradeN;', 'const appliedN = tractiveN;'],
+ ['M33 wheel angle sign', 'simulationStore.ts', 'vehicle.wheelAngleRad + (vehicle.velocityMps', 'vehicle.wheelAngleRad - (vehicle.velocityMps'],
+ ['M34 rotor angle drop dt', 'simulationStore.ts', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)) * dt)', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)))'],
+ ['M35 sign reversal clamp removed', 'vehicleDynamics.ts', 'if (s0 !== 0 && signWithDeadband(v1) !== s0) v1 = 0;', ''],
+ ['M36 v1 uses accel*step*0.5', 'vehicleDynamics.ts', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step;', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step * 0.5;'],
+ ['M37 ICE peak torque 360->380', 'powertrains.ts', 'ICE_PEAK_TORQUE_NM = 360', 'ICE_PEAK_TORQUE_NM = 380'],
+ ['M38 downshift threshold 2000->1500', 'drivetrain.ts', 'ICE_DOWNSHIFT_RPM = 2_000', 'ICE_DOWNSHIFT_RPM = 1_500'],
+ ['M39 gear ratio 2nd 2.4->2.0', 'drivetrain.ts', '[3.8, 2.4, 1.7', '[3.8, 2.0, 1.7'],
+ ['M40 air density 1.225->1.0', 'vehicleDynamics.ts', 'airDensityKgM3: 1.225', 'airDensityKgM3: 1.0'],
+];
+
+/** Applies one mutant to source text; throws unless `find` occurs exactly once. */
+export function applyMutant(source, [name, , find, replace]) {
+  const count = source.split(find).length - 1;
+  if (count !== 1) throw new Error(`${name}: pattern found ${count} times, expected 1`);
+  return source.replace(find, replace);
+}
+
+function main(root, onlyList) {
+  if (!root) throw new Error('usage: node scripts/mutation-probe.mjs <clean worktree> [M1,M2,...]');
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', PHYSICS_DIR], { cwd: root, encoding: 'utf8' });
+  if (dirty.trim() !== '') throw new Error(`refusing to run: ${PHYSICS_DIR} has uncommitted changes in ${root}`);
+  const only = onlyList ? new Set(onlyList.split(',')) : null;
+  let killed = 0;
+  let survived = 0;
+  for (const mutant of MUTANTS) {
+    const [name, file] = mutant;
+    if (only && !only.has(name.split(' ')[0])) continue;
+    const path = join(root, PHYSICS_DIR, file);
+    const original = readFileSync(path, 'utf8');
+    writeFileSync(path, applyMutant(original, mutant));
+    let output = '';
+    let passed = true;
+    try {
+      output = execFileSync('npx', ['vitest', 'run'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      passed = false;
+      output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+    } finally {
+      writeFileSync(path, original);
+    }
+    const plain = output.replace(ANSI_COLOUR, '');
+    const tests = (plain.match(/Tests\s+([^\n]+)/) ?? [undefined, '?'])[1].trim();
+    const files = [...new Set([...plain.matchAll(/FAIL\s+(\S+\.test\.ts)/g)].map((m) => m[1].split('/').pop()))];
+    if (passed) survived += 1;
+    else killed += 1;
+    console.log(`${name.padEnd(45)} | ${tests.padEnd(30)} | ${passed ? 'SURVIVED' : `KILLED  ${files.join(', ')}`}`);
+  }
+  console.log(`\nkilled ${killed}, survived ${survived}`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv[2], process.argv[3]);
