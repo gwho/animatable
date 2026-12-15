@@ -118,13 +118,6 @@ jobs:
       - name: axe (WCAG 2.1 AA + best practice), 320 and 1280 px
         run: npm run test:a11y
 
-      # TEMPORARY (reverted next commit): one-off Firefox and WebKit evidence for ADR 0006.
-      - name: TEMP Firefox and WebKit
-        run: |
-          npx playwright install --with-deps firefox webkit
-          node scripts/axe-course.mjs --browser=firefox
-          node scripts/axe-course.mjs --browser=webkit
-
   production-build:
     name: Production build
     # The slowest gate; only spend it once the cheaper gates pass (ADR 0004).
