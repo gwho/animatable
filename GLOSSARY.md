@@ -281,3 +281,9 @@ Deliberately planting one small bug (a Mutant) in `src/physics` and running the 
 ## Historical Fixture
 
 A frozen record of results from an earlier model, kept so a course can show "before" next to "after" a fix. It names its source commit, parameters, step sizes, scenario, generation method and units, and is checked by CI against the record, never against the live code (contract R20.6). Distinct from a Golden Baseline, which pins the *current* model.
+
+## Rolling Without Slip
+
+The rule that drives every display angle from the distance the car actually travelled: each step the road wheel turns through $\Delta\theta_{\text{wheel}} = \Delta x / r$ and the EV rotor through $\Delta\theta_{\text{rotor}} = G\,\Delta x / r$, where $\Delta x$ is the integrator's own distance increment (the trapezoid, piecewise across a torque-cliff split), $r = 0.32$ m and $G = 9$. Positive angle means forward travel ($\Delta x > 0$). It is an **exact identity** of the model (no tyre slip is modelled), so arc and distance never drift apart (B8, #78). The ICE crank angle is not covered: it follows engine speed, which differs from road speed while the clutch slips.
+
+*Code:* `integrateVehicle` and `updateEvField` in `src/physics/simulationStore.ts`; tested in `src/physics/__tests__/wheelArc.test.ts`.
