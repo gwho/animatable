@@ -213,6 +213,7 @@ function integrateVehicle(
   result?: BoundaryStepResult,
 ): void {
   if (result) result.outcome = 'none';
+  const distanceBeforeM = vehicle.distanceM;
   vehicle.wheelTorqueNm = wheelTorqueNm;
   if (controls.gearSelector === 'P' && Math.abs(vehicle.velocityMps) < PARK_PAWL_ENGAGE_MPS) {
     // Park pawl locks the transmission output: the car is held exactly still.
@@ -235,7 +236,10 @@ function integrateVehicle(
   }
   const forces = vehicle.forces;
   vehicle.accelerationMps2 = forces.accelerationMps2;
-  vehicle.wheelAngleRad = wrapAngle(vehicle.wheelAngleRad + (vehicle.velocityMps / WHEEL_RADIUS_M) * dt);
+  // Rolling without slip (B8): the wheel turns through the arc the car actually
+  // travelled this step, Δθ = Δx / r. Δx is the integrator's trapezoid ½(v₀ + v₁)·dt,
+  // piecewise across a B3 cliff split, so arc and distance never drift apart.
+  vehicle.wheelAngleRad = wrapAngle(vehicle.wheelAngleRad + (vehicle.distanceM - distanceBeforeM) / WHEEL_RADIUS_M);
 }
 
 /** How a gear judgement may change a car's Direction Inhibit flag (B2). */
@@ -342,7 +346,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
-    updateEvField(ev, dt);
+    updateEvField(ev, ev.distanceM - evBefore.d);
 
     state.timeS += dt;
     state.stepCount += 1;
@@ -386,11 +390,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     ev.isBoundaryHeld = false;
   }
 
-  function updateEvField(ev: EvVehicleState, dt: number): void {
-    // Integrate with the post-step speed (semi-implicit, matches the wheel angle).
-    // Distance, by contrast, uses the trapezoid of the old and new speeds
-    // (integrateLongitudinal), so wheel arc and distance differ by O(dt).
-    ev.rotorAngleRad = wrapAngle(ev.rotorAngleRad + rpmToRadPerS(evMotorRpm(ev.velocityMps)) * dt);
+  function updateEvField(ev: EvVehicleState, stepDistanceM: number): void {
+    // The rotor turns G times the wheel's rolled arc this step, Δθ = G·Δx / r (B8),
+    // so it moves with the same trapezoid as distance and the wheel angle.
+    ev.rotorAngleRad = wrapAngle(ev.rotorAngleRad + (stepDistanceM / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO);
     ev.electricalAngleRad = wrapAngle(ev.rotorAngleRad * EV_POLE_PAIRS);
     const offset = (2 * Math.PI) / 3;
     const sequenceSign = ev.phaseSequence === 'ABC' ? -1 : 1;

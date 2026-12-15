@@ -19,12 +19,16 @@ import {
 import { traceFingerprint } from './defaultTrace';
 
 /**
- * Characterisation: the fingerprint of TRACE_SCENARIOS on master 9506a8c,
- * before P1 existed (computed with the same helper on that commit). A change
- * to it means the default simulation is no longer bit-identical, or
- * SimulationState gained a field; the PR that moves it must say which.
+ * Characterisation: the fingerprint of TRACE_SCENARIOS for the default store.
+ * A change to it means the default simulation is no longer bit-identical, or
+ * SimulationState gained a field; the PR that moves it must say which, with the
+ * evidence contract R20.5 lists. History (newest first):
+ *   6c02697b… B8 (#78): wheel, rotor, electrical and phase angles now roll with
+ *             distance (Δθ = Δx / r); those 7 leaves change, every other leaf is
+ *             bit-identical over all 6,242 recorded steps.
+ *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
-const FINGERPRINT_AT_9506A8C = 'ceb49128ca5924ebf2a57fc6bacd4f38b3a6503e0edf16bedd63e305a6201050';
+const FINGERPRINT_DEFAULT = '6c02697b2759b2fd9a949440ec97e600f89559e61c777ce8e988aa2170f1319d';
 
 const ALL_DEFAULTS_SPELLED_OUT: SimParamOverrides = {
   vehicle: {
@@ -67,14 +71,14 @@ function iceZeroTo100(params?: SimParamOverrides): number {
 }
 
 describe('P1 backward compatibility: the default is bit-identical, step by step', () => {
-  it('characterisation: no params reproduces the pre-P1 fingerprint of every state leaf after every step', () => {
-    expect(traceFingerprint(() => createSimulationStore())).toBe(FINGERPRINT_AT_9506A8C);
+  it('characterisation: no params reproduces the pinned default fingerprint of every state leaf after every step', () => {
+    expect(traceFingerprint(() => createSimulationStore())).toBe(FINGERPRINT_DEFAULT);
   });
 
   it('params: {} and every default spelled out give the same fingerprint', () => {
-    expect(traceFingerprint(() => createSimulationStore({ params: {} }))).toBe(FINGERPRINT_AT_9506A8C);
-    expect(traceFingerprint(() => createSimulationStore({ params: { vehicle: {} } }))).toBe(FINGERPRINT_AT_9506A8C);
-    expect(traceFingerprint(() => createSimulationStore({ params: ALL_DEFAULTS_SPELLED_OUT }))).toBe(FINGERPRINT_AT_9506A8C);
+    expect(traceFingerprint(() => createSimulationStore({ params: {} }))).toBe(FINGERPRINT_DEFAULT);
+    expect(traceFingerprint(() => createSimulationStore({ params: { vehicle: {} } }))).toBe(FINGERPRINT_DEFAULT);
+    expect(traceFingerprint(() => createSimulationStore({ params: ALL_DEFAULTS_SPELLED_OUT }))).toBe(FINGERPRINT_DEFAULT);
   });
 
   it('without params the store holds DEFAULT_PARAMS, whose vehicle group is VEHICLE_PARAMS itself', () => {
@@ -237,7 +241,7 @@ describe('P1 isolation and determinism', () => {
   it('the same overrides give a bit-identical trace', () => {
     const params: SimParamOverrides = { vehicle: { massKg: 1_900, dragCoefficient: 0.31 } };
     expect(traceFingerprint(() => createSimulationStore({ params }))).toBe(traceFingerprint(() => createSimulationStore({ params })));
-    expect(traceFingerprint(() => createSimulationStore({ params }))).not.toBe(FINGERPRINT_AT_9506A8C);
+    expect(traceFingerprint(() => createSimulationStore({ params }))).not.toBe(FINGERPRINT_DEFAULT);
   });
 });
 
