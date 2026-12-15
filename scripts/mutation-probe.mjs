@@ -204,7 +204,7 @@ function main(...argv) {
     console.log(`${name.padEnd(45)} | ${result.kind.padEnd(16)} | ${detail}`);
   }
   const count = (k) => rows.filter((r) => r.kind === k).length;
-  console.log(`\n${withoutFingerprint ? 'fingerprint files excluded; ' : ''}DEDICATED ${count('DEDICATED')}, FINGERPRINT-ONLY ${count('FINGERPRINT-ONLY')}, SURVIVED ${count('SURVIVED')}, EQUIVALENT ${count('EQUIVALENT')}, INVALID ${count('INVALID')}`);
+  console.log(`\n${withoutFingerprint ? 'fingerprint tests skipped; ' : ''}DEDICATED ${count('DEDICATED')}, FINGERPRINT-ONLY ${count('FINGERPRINT-ONLY')}, SURVIVED ${count('SURVIVED')}, EQUIVALENT ${count('EQUIVALENT')}, INVALID ${count('INVALID')}`);
   if (jsonOut) writeFileSync(jsonOut, `${JSON.stringify(rows, null, 1)}\n`);
 }
 
