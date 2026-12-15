@@ -2,8 +2,8 @@
 // mutant's pattern must still occur exactly once in today's physics source.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { MUTANTS, PHYSICS_DIR, applyMutant } from '../mutation-probe.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { EQUIVALENT, FINGERPRINT_FILES, MUTANTS, PHYSICS_DIR, applyMutant, classifyRun } from '../mutation-probe.mjs';
 
 const root = new URL('../../', import.meta.url);
 
@@ -23,4 +23,50 @@ for (const mutant of MUTANTS) {
 test('applyMutant refuses an ambiguous or missing pattern', () => {
   assert.throws(() => applyMutant('a a', ['Mx', 'f', 'a', 'b']), /found 2 times/);
   assert.throws(() => applyMutant('a', ['Mx', 'f', 'z', 'b']), /found 0 times/);
+});
+
+// R20.7 classification (Wave 2 retro W2-3): a crashed or empty run is never a kill.
+
+const file = (name, ...assertions) => ({ name: `/r/src/physics/__tests__/${name}`, status: assertions.some((a) => a.status === 'failed') ? 'failed' : 'passed', assertionResults: assertions });
+const pass = (title) => ({ title, fullName: title, status: 'passed' });
+const fail = (title) => ({ title, fullName: title, status: 'failed' });
+
+test('classifyRun: no report (runner crashed) is INVALID, not a kill', () => {
+  assert.equal(classifyRun('M1 x', null).kind, 'INVALID');
+  assert.equal(classifyRun('M1 x', { nope: 1 }).kind, 'INVALID');
+});
+
+test('classifyRun: a test file that failed to load is INVALID', () => {
+  const report = { numTotalTests: 3, testResults: [{ name: '/r/a.test.ts', status: 'failed', assertionResults: [] }, file('b.test.ts', pass('ok'))] };
+  const r = classifyRun('M1 x', report);
+  assert.equal(r.kind, 'INVALID');
+  assert.match(r.reason, /a\.test\.ts/);
+});
+
+test('classifyRun: zero tests collected is INVALID', () => {
+  assert.equal(classifyRun('M1 x', { numTotalTests: 0, testResults: [] }).kind, 'INVALID');
+});
+
+test('classifyRun: all green is SURVIVED, or EQUIVALENT only when justified in EQUIVALENT', () => {
+  const report = { numTotalTests: 1, testResults: [file('a.test.ts', pass('ok'))] };
+  assert.equal(classifyRun('M99 x', report).kind, 'SURVIVED');
+  EQUIVALENT.M99 = 'test-only justification';
+  try {
+    assert.deepEqual([classifyRun('M99 x', report).kind, classifyRun('M99 x', report).reason], ['EQUIVALENT', 'test-only justification']);
+  } finally {
+    delete EQUIVALENT.M99;
+  }
+});
+
+test('classifyRun: only fingerprint tests failing is FINGERPRINT-ONLY; any other failure is DEDICATED', () => {
+  const fp = file('params.test.ts', fail('characterisation: no params reproduces the pre-P1 fingerprint'), pass('other'));
+  assert.equal(classifyRun('M1 x', { numTotalTests: 2, testResults: [fp] }).kind, 'FINGERPRINT-ONLY');
+  const both = { numTotalTests: 3, testResults: [fp, file('kinematicAngles.test.ts', fail('wheel angle follows travel'))] };
+  const r = classifyRun('M1 x', both);
+  assert.equal(r.kind, 'DEDICATED');
+  assert.deepEqual(r.dedicated, ['kinematicAngles.test.ts > wheel angle follows travel']);
+});
+
+test('the fingerprint files the probe can exclude exist', () => {
+  for (const f of FINGERPRINT_FILES) assert.ok(existsSync(new URL(f, root)), f);
 });
