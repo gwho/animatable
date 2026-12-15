@@ -5,15 +5,27 @@
  * scripts/lib/physics-bundle.mjs. A later physics change that moves a quoted
  * number fails this file on purpose, and the slice is then re-pinned.
  *
+ * B9 (#82) re-pinned the ICE numbers: they are now the current model, with the
+ * upshift at its exact time. The ICE numbers from before B9, which the course
+ * keeps as "Before B9", are a historical fixture (contract R20.6): they are read
+ * from scripts/historical/before-b9-quarter-mile.json (pinned to a656374), never
+ * from src/, and every test that uses them says "before B9" in its title.
+ *
  * Tolerances: half a unit in the last digit the course quotes (contract R15).
  *
  * Run: npm run test:scripts  (or: node --test scripts/__tests__/slice-09-numbers.test.mjs)
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
 
 const P = await loadPhysics();
+
+/** Historical fixture (R20.6): 400 m times at FIXED_DT / 1 … 128 from a656374, before B9. */
+const BEFORE_B9 = JSON.parse(readFileSync(new URL('../historical/before-b9-quarter-mile.json', import.meta.url), 'utf8'));
+const iceBeforeB9 = BEFORE_B9.results.quarterMileTimeS.ice;
+const evBeforeB9 = BEFORE_B9.results.quarterMileTimeS.ev;
 
 // Hand constants, retyped from src/physics/vehicleDynamics.ts and drivetrain.ts
 // @9506a8c (the same values Slice 08 checks against the code).
@@ -166,19 +178,39 @@ describe('Slice 09, worked example B: Richardson on the EV quarter mile', () => 
     assert.equal(hi.toFixed(1), '13.3');
   });
 
-  it('ICE: differences 1.184, 2.073, 0.934 ms give ratios 0.571 then 2.22: not yet asymptotic', () => {
-    const d = ice.slice(1).map((t, i) => t - ice[i]);
+  it('ICE before B9 (fixture): differences 1.184, 2.073, 0.934 ms give ratios 0.571 then 2.22: not yet asymptotic', () => {
+    const d = iceBeforeB9.slice(1).map((t, i) => t - iceBeforeB9[i]);
     [1.184, 2.073, 0.934].forEach((q, i) => quoted(d[i] * 1000, q, 5e-4, `ICE diff ${i}`));
     quoted(d[0] / d[1], 0.571, 5e-4);
     quoted(d[1] / d[2], 2.22, 5e-3);
   });
 
-  it('ICE: a two-run Richardson estimate (60/120 Hz) is off by 2.5 ms; the finest pair gives 14.165154 s', () => {
-    const twoRun = ice[1] + richardsonCorrection(ice[0], ice[1]);
+  it('ICE before B9 (fixture): a two-run estimate (60/120 Hz) is off by 2.5 ms; the finest pair gives 14.165154 s', () => {
+    const twoRun = iceBeforeB9[1] + richardsonCorrection(iceBeforeB9[0], iceBeforeB9[1]);
     quoted(twoRun, 14.162644, 5e-7);
-    const fine = ice[7] + richardsonCorrection(ice[6], ice[7]);
+    const fine = iceBeforeB9[7] + richardsonCorrection(iceBeforeB9[6], iceBeforeB9[7]);
     quoted(fine, 14.165154, 5e-7);
     quoted((fine - twoRun) * 1000, 2.5, 0.05);
+  });
+
+  it('the EV is the same before and after B9: the fixture equals the store bit for bit', () => {
+    ev.forEach((t, i) => assert.equal(t, evBeforeB9[i], `EV ${i}`));
+  });
+
+  it('ICE after B9: differences 1.516, 0.762, 0.382 ms give ratios 1.988 then 1.996: asymptotic from the start', () => {
+    const d = ice.slice(1).map((t, i) => t - ice[i]);
+    [1.516, 0.762, 0.382].forEach((q, i) => quoted(d[i] * 1000, q, 5e-4, `ICE diff ${i}`));
+    quoted(d[0] / d[1], 1.988, 5e-4);
+    quoted(d[1] / d[2], 1.996, 5e-4);
+  });
+
+  it('ICE after B9: the 60/120 Hz estimate 14.165171 s is 0.011 ms from the finest pair\'s 14.165182 s', () => {
+    const twoRun = ice[1] + richardsonCorrection(ice[0], ice[1]);
+    quoted(twoRun, 14.165171, 5e-7);
+    const fine = ice[7] + richardsonCorrection(ice[6], ice[7]);
+    quoted(fine, 14.165182, 5e-7);
+    quoted((fine - twoRun) * 1000, 0.011, 5e-4);
+    quoted(ice[0], 14.162139, 5e-7);
   });
 });
 
@@ -200,6 +232,22 @@ describe('Slice 09: transfer (compound interest, Richardson without e)', () => {
   });
 });
 
+describe('Slice 09: B9 limitation prose (tutorial)', () => {
+  it('0.3 s is a whole number of steps at all eight rates; at 45 Hz it takes 14 steps, 311 ms', () => {
+    for (const hz of [60, 120, 240, 480, 960, 1920, 3840, 7680]) assert.ok(Number.isInteger(0.3 * hz), `${hz} Hz`);
+    assert.equal(Math.ceil(0.3 * 45), 14);
+    quoted((14 / 45) * 1000, 311, 0.5);
+  });
+
+  it('before B9 (fixture) the ratios were near 2 only for steps below about 0.5 ms (1/1,920 s and finer)', () => {
+    const d = iceBeforeB9.slice(1).map((t, i) => t - iceBeforeB9[i]);
+    const near = d.slice(1).map((x, i) => Math.abs(d[i] / x - 2) <= 0.05);
+    // The only passing ratio uses the 1/1,920, 1/3,840 and 1/7,680 s runs.
+    assert.deepEqual(near, [false, false, false, false, false, true]);
+    quoted(1000 / 1920, 0.5, 0.05);
+  });
+});
+
 describe('Slice 09: tutorial L3 note and check yourself', () => {
   it('L3: at 400 m the EV has a ≈ 1.63 m/s², v ≈ 47.5 m/s; a·Δt²/(8v) ≈ 1.2e-6 s', () => {
     const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
@@ -214,12 +262,20 @@ describe('Slice 09: tutorial L3 note and check yourself', () => {
     quoted(quarterMile(4).ev, 13.346693, 5e-7);
   });
 
-  it('Q6: ICE difference ratios settle at 2.00 only from the 1/1,920 → 1/3,840 → 1/7,680 s runs', () => {
-    const ice = [1, 2, 4, 8, 16, 32, 64, 128].map((s) => quarterMile(s).ice);
-    const d = ice.slice(1).map((t, i) => t - ice[i]);
+  it('Q6 before B9 (fixture): ICE difference ratios settle at 2.00 only from the 1/1,920 → 1/3,840 → 1/7,680 s runs', () => {
+    const d = iceBeforeB9.slice(1).map((t, i) => t - iceBeforeB9[i]);
     const ratios = d.slice(1).map((x, i) => d[i] / x);
     quoted(ratios[ratios.length - 1], 2.0, 0.005);
     assert.ok(ratios.slice(0, -1).every((q) => Math.abs(q - 2) > 0.005), `ratios ${ratios.map((q) => q.toFixed(3))}`);
+  });
+
+  it('Q6 after B9: every ICE ratio is within 0.012 of 2 (1.988 to 2.001)', () => {
+    const ice = [1, 2, 4, 8, 16, 32, 64, 128].map((s) => quarterMile(s).ice);
+    const d = ice.slice(1).map((t, i) => t - ice[i]);
+    const ratios = d.slice(1).map((x, i) => d[i] / x);
+    assert.ok(ratios.every((q) => Math.abs(q - 2) < 0.012), `ratios ${ratios.map((q) => q.toFixed(3))}`);
+    quoted(Math.min(...ratios), 1.988, 5e-4);
+    quoted(Math.max(...ratios), 2.001, 5e-4);
   });
 
   it('Q5 / lab stage 2: recording the end of the crossing step gives 13.35, 13.35, 13.35, 13.347917 s', () => {
@@ -239,8 +295,15 @@ describe('Slice 09: tutorial L3 note and check yourself', () => {
     quoted(13.35 * 60, 801, 1e-9);
   });
 
-  it('lab stage 1: ICE moves 1.184 ms (60 → 120 Hz) then 2.073 ms (120 → 240 Hz), the second larger', () => {
+  it('lab stage 1: ICE moves 1.516 ms (60 → 120 Hz), half of that is 0.758 ms, the store moves 0.762 ms', () => {
     const [a, b, c] = [1, 2, 4].map((s) => quarterMile(s).ice);
+    quoted((b - a) * 1000, 1.516, 5e-4);
+    quoted(((b - a) * 1000) / 2, 0.758, 5e-4);
+    quoted((c - b) * 1000, 0.762, 5e-4);
+  });
+
+  it('lab stage 1 before B9 (fixture): ICE moved 1.184 ms then 2.073 ms, the second larger', () => {
+    const [a, b, c] = iceBeforeB9.slice(0, 3);
     quoted((b - a) * 1000, 1.184, 5e-4);
     quoted((c - b) * 1000, 2.073, 5e-4);
     assert.ok(c - b > b - a);
@@ -290,10 +353,11 @@ describe('Slice 09: tutorial prose numbers', () => {
     assert.ok(overrun / 1.799e-4 > 100, 'hundreds of times the 60 Hz integration error');
   });
 
-  it('16.7 ms step is about four times the 3.9 ms error; the ICE sits 15 ms above 14.15', () => {
+  it('16.7 ms step is about four times the 3.9 ms error; the ICE sits 15 ms above 14.15 (before and after B9)', () => {
     quoted(1000 / 60, 16.7, 0.05);
     quoted(16.667 / 3.929, 4, 0.5);
     quoted((14.165154 - 14.15) * 1000, 15, 0.5);
+    quoted((14.165182 - 14.15) * 1000, 15, 0.5);
   });
 
   it('L3: the interpolation error is about one three-thousandth of the 3.9 ms error', () => {
@@ -323,16 +387,18 @@ describe('Slice 09: relative errors (R15.2)', () => {
 });
 
 describe('Slice 09: lesson verdict band', () => {
-  it('with |ratio − 2| ≤ 0.05, only the ICE 1,920/3,840 Hz pair passes, and every EV pair passes', () => {
+  it('with |ratio − 2| ≤ 0.05, every EV and every ICE pair passes; before B9 (fixture) only the ICE 1,920/3,840 Hz pair did', () => {
     const subs = [1, 2, 4, 8, 16, 32, 64, 128];
     const runs = subs.map((s) => quarterMile(s));
-    for (const car of ['ev', 'ice']) {
-      const t = runs.map((x) => x[car]);
+    const verdicts = (t) => {
       const d = t.slice(1).map((x, i) => x - t[i]);
-      const pass = d.slice(0, -1).map((x, i) => Math.abs(x / d[i + 1] - 2) <= 0.05);
-      if (car === 'ev') assert.ok(pass.every(Boolean), `EV ${pass}`);
-      else assert.deepEqual(pass, [false, false, false, false, false, true]);
+      return d.slice(0, -1).map((x, i) => Math.abs(x / d[i + 1] - 2) <= 0.05);
+    };
+    for (const car of ['ev', 'ice']) {
+      const pass = verdicts(runs.map((x) => x[car]));
+      assert.ok(pass.every(Boolean), `${car} ${pass}`);
     }
+    assert.deepEqual(verdicts(iceBeforeB9), [false, false, false, false, false, true]);
   });
 
   it('stage 4 third run: 48 steps 1,051.243739, ratio 1.996, estimate 1,051.271058', () => {
@@ -349,15 +415,17 @@ describe('Slice 09: lesson 0009 widgets and quoted numbers', async () => {
   const html = await readFile(new URL('../../course/lessons/0009-how-wrong-is-the-answer.html', import.meta.url), 'utf8');
   const match = html.match(/var QUARTER_MILE = (\{.*\});/);
 
-  it('the embedded QUARTER_MILE table is the store at FIXED_DT / 1 … 128, to 1e-9 s', () => {
+  it('the embedded QUARTER_MILE table is the store at FIXED_DT / 1 … 128 (EV, ICE) and the fixture (ICE before B9), to 1e-9 s', () => {
     assert.ok(match, 'QUARTER_MILE literal not found in the lesson');
     const table = JSON.parse(match[1]);
     const subdivisions = [1, 2, 4, 8, 16, 32, 64, 128];
     assert.deepEqual(table.hz, subdivisions.map((s) => 60 * s));
+    assert.deepEqual(BEFORE_B9.stepsHz, table.hz);
     subdivisions.forEach((s, i) => {
       const q = quarterMile(s);
       quoted(table.ev[i], q.ev, 1e-9, `EV ${s}`);
       quoted(table.ice[i], q.ice, 1e-9, `ICE ${s}`);
+      quoted(table.iceBeforeB9[i], iceBeforeB9[i], 1e-9, `ICE before B9 ${s}`);
     });
   });
 
@@ -408,14 +476,23 @@ describe('Slice 09: lesson 0009 widgets and quoted numbers', async () => {
     assert.equal(right.toFixed(2), '13.35');
   });
 
-  it('section 4: the ICE 60/120 Hz pair passes at 2 dp with 14.16, but the finest pair shows 14.17', () => {
-    const ice = [1, 2, 64, 128].map((s) => quarterMile(s).ice);
-    const twoRun = ice[1] + richardsonCorrection(ice[0], ice[1]);
-    assert.equal(ice[0].toFixed(2), '14.16');
+  it('section 4 before B9 (fixture): the ICE 60/120 Hz pair passed at 2 dp with 14.16, but the finest pair shows 14.17', () => {
+    const [i60, i120] = iceBeforeB9;
+    const twoRun = i120 + richardsonCorrection(i60, i120);
+    assert.equal(i60.toFixed(2), '14.16');
     assert.equal(twoRun.toFixed(2), '14.16');
-    const finest = ice[3] + richardsonCorrection(ice[2], ice[3]);
+    const finest = iceBeforeB9[7] + richardsonCorrection(iceBeforeB9[6], iceBeforeB9[7]);
     quoted(finest, 14.165154, 5e-7);
     assert.equal(finest.toFixed(2), '14.17');
+  });
+
+  it('section 4 after B9: the ICE 60/120 Hz pair is ambiguous at 2 dp (14.16 vs 14.17) and safe at 1 dp (14.2)', () => {
+    const ice = [1, 2].map((s) => quarterMile(s).ice);
+    const twoRun = ice[1] + richardsonCorrection(ice[0], ice[1]);
+    assert.equal(ice[0].toFixed(2), '14.16');
+    assert.equal(twoRun.toFixed(2), '14.17');
+    assert.equal(ice[0].toFixed(1), '14.2');
+    assert.equal(twoRun.toFixed(1), '14.2');
   });
 
   it('check yourself Q2: 50.00 and 50.60 m at p = 1 give 51.20 m', () => {

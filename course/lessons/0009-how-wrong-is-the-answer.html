@@ -155,13 +155,15 @@
           <h2 id="qm-title">4. No exact answer: the quarter mile</h2>
           <p>
             These 400 m times come from the real store at eight step rates (the table is checked against
-            <code>src/physics</code> by the slice's number tests). Pick a pair of runs and decide how many decimals the result
-            supports.
+            <code>src/physics</code> by the slice's number tests). "ICE before B9" is the same run on the model before the
+            shift-timing fix B9, kept as a historical record pinned to commit <code>a656374</code>. Pick a pair of runs and
+            decide how many decimals the result supports.
           </p>
           <fieldset>
             <legend>Car</legend>
             <label><input type="radio" name="car" value="ev" checked> EV</label>
             <label><input type="radio" name="car" value="ice"> ICE</label>
+            <label><input type="radio" name="car" value="iceBeforeB9"> ICE before B9 (a656374)</label>
           </fieldset>
           <label for="pair">Coarser run of the pair</label>
           <input id="pair" type="range" min="0" max="6" step="1" value="0">
@@ -185,9 +187,11 @@
           <p id="qm-summary" class="muted" aria-live="polite"></p>
           <p class="muted">
             The rounding-interval test reports a digit only if it is the same at both ends of [Q(Δt), Q<sup>*</sup>]. It trusts
-            the estimate, so check the ratio first: for the ICE the 300 ms shift interrupt lasts a whole number of steps, its
-            length jumps as Δt changes, and the ratios settle at 2.00 only for the finest runs. At 60 and 120 Hz the ICE pair
-            passes the test at 2 dp with 14.16, yet the finest pair gives 14.165154 s, which shows as 14.17.
+            the estimate, so check the ratio first. Before B9 the store started each ICE upshift at the first step boundary
+            after the 6,200 rpm crossing, late by a different part of a step for each shift and each Δt, so the ratios settled
+            at 2.00 only for the finest runs. Its 60/120 Hz pair passed the test at 2 dp with 14.16, yet the finest pair gives
+            14.165154 s, which shows as 14.17. Since B9 the store starts the shift at the crossing itself: every ICE ratio is
+            within 0.012 of 2, and the same pair is correctly ambiguous at 2 dp (14.16 vs 14.17) and safe at 1 dp (14.2).
           </p>
         </section>
 
@@ -251,7 +255,7 @@
               <button type="button" data-choice="c">Outside the asymptotic range, or when a discrete event such as the ICE shift interrupt moves with Δt</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>The ICE's 60/120 Hz estimate is 14.162644 s, 2.5 ms below the 14.165154 s from the finest pair. A third run would have shown it: the ratio of the first two moves is 0.571, not 2.</p>
+            <p class="explain" hidden>Before B9 the ICE's 60/120 Hz estimate was 14.162644 s, 2.5 ms below the 14.165154 s from the finest pair. A third run would have shown it: the ratio of the first two moves was 0.571, not 2. B9 moved the upshift to its exact time; the same estimate is now 14.165171 s, 0.011 ms from the finest pair.</p>
           </div>
           <p class="score" data-score aria-live="polite"></p>
           <button type="button" data-quiz-reset>Try again</button>
@@ -272,10 +276,13 @@
       // at Δt = FIXED_DT / 1, 2, 4, …, 128. scripts/__tests__/slice-09-numbers.test.mjs reads this
       // array from the page and checks every value against src/physics, and checks the hand ports
       // against the store from 16 Hz up. Rounding happens only for display.
+      // QUARTER_MILE.iceBeforeB9 is a historical fixture (contract R20.6), not the store:
+      // the ICE before B9 (#82) at a656374, from scripts/historical/before-b9-quarter-mile.json.
       (function () {
         'use strict';
 
-        var QUARTER_MILE = {"hz":[60,120,240,480,960,1920,3840,7680],"ev":[13.34374514,13.34570949,13.346692688,13.347184091,13.347429955,13.347552871,13.347614325,13.347645053],"ice":[14.160275945,14.16146009,14.163532892,14.164466612,14.164895053,14.165034309,14.165094222,14.165124182]};
+        var QUARTER_MILE = {"hz":[60,120,240,480,960,1920,3840,7680],"ev":[13.34374514,13.34570949,13.346692688,13.347184091,13.347429955,13.347552871,13.347614325,13.347645053],"ice":[14.16213922,14.163654972,14.164417325,14.164799247,14.16499037,14.165086005,14.165133796,14.165157695],"iceBeforeB9":[14.160275945,14.16146009,14.163532892,14.164466612,14.164895053,14.165034309,14.165094222,14.165124182]};
+        var CAR_LABEL = { ev: 'EV', ice: 'ICE', iceBeforeB9: 'ICE before B9' };
 
         var M = 1650; // kg
         var K = 0.5 * 1.225 * 0.28 * 2.3; // ½ρC_dA, kg/m
@@ -414,14 +421,14 @@
               : Math.abs(move / next - 2) > 0.05 ? 'Not trustworthy: the ratio is not near 2, so this estimate (and the test) cannot be relied on.'
               : 'The ratio is near 2, consistent with p = 1, so the estimate is usable.';
             var rounding = '2 dp ' + d2 + '; 1 dp ' + d1 + '. ' + verdict;
-            lastQm = { car: c.toUpperCase(), hz: QUARTER_MILE.hz[i], est: est, rounding: rounding };
+            lastQm = { car: CAR_LABEL[c], hz: QUARTER_MILE.hz[i], est: est, rounding: rounding };
             var dtMs = QUARTER_MILE.hz.map(function (hz) { return 1000 / hz; });
             qmChart.update({
               xLabel: 'step length Δt (ms)',
               yLabel: 'time − 60 Hz time (ms)',
               x: [0, 17],
               series: [
-                { label: 'store runs', points: t.map(function (v, k) { return [dtMs[k], (v - t[0]) * 1000]; }) },
+                { label: c === 'iceBeforeB9' ? 'runs at a656374' : 'store runs', points: t.map(function (v, k) { return [dtMs[k], (v - t[0]) * 1000]; }) },
                 { label: 'pair line', points: [[0, est], [dtMs[i + 1], fine], [dtMs[i], coarse]].map(function (q) { return [q[0], (q[1] - t[0]) * 1000]; }) },
               ],
             });
