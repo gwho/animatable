@@ -352,7 +352,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   /**
    * Advances the ICE by `dt`, split at its shift events so each happens at its
-   * own time, not at a step boundary (B9, #82; ADR 0011). Events, in time order:
+   * own time, not at a step boundary (B9, #82; ADR 0010). Events, in time order:
    * the end of a running shift (t_onset + ICE_SHIFT_DURATION_S, when the timer
    * runs out inside the step) and the onset of an upshift (the instant v reaches
    * v*, the gear's 6,200 rpm speed; within a sub-step the explicit Euler velocity
