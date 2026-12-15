@@ -1,0 +1,139 @@
+// Accessibility gate for the static course (Wave 3, W3-7; Wave 0 retro F-5, #49).
+//
+// Serves every course/**/*.html under the Pages subpath /animatable/course/ by
+// Playwright request interception (no HTTP server, no network), then runs axe-core
+// (WCAG 2.1 A/AA + best-practice, as CLAUDE.md invariant 6 requires) at a phone
+// width and a desktop width. At the phone width it also fails on page-level
+// horizontal overflow. Any request outside the course subpath fails the page, so a
+// CDN or fetch() dependency cannot slip in (contract §17).
+//
+// Usage: node scripts/axe-course.mjs [page-substring ...]
+// Needs Playwright's Chromium (CI: `npx playwright install --with-deps chromium`).
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { extname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const COURSE_DIR = fileURLToPath(new URL('../course/', import.meta.url));
+export const ORIGIN = 'http://course.test';
+export const BASE_PATH = '/animatable/course/';
+export const WIDTHS = [320, 1280];
+export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
+
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/** Every HTML page under course/, as POSIX paths relative to it, sorted. */
+export function listCoursePages(dir = COURSE_DIR) {
+  const out = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d)) {
+      const full = join(d, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (extname(name) === '.html') out.push(relative(dir, full).split(sep).join('/'));
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+export function contentType(path) {
+  return CONTENT_TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
+}
+
+/**
+ * Maps a request URL to a file under course/, or null when it is outside the
+ * served subpath (which the gate treats as a forbidden external request).
+ * A directory URL serves its index.html, as GitHub Pages does.
+ */
+export function resolveCourseFile(url, dir = COURSE_DIR) {
+  const u = new URL(url);
+  if (u.origin !== ORIGIN || !u.pathname.startsWith(BASE_PATH)) return null;
+  let rel = decodeURIComponent(u.pathname.slice(BASE_PATH.length));
+  if (rel === '' || rel.endsWith('/')) rel += 'index.html';
+  const full = join(dir, rel);
+  if (relative(dir, full).startsWith('..')) return null;
+  return full;
+}
+
+/** One-line summary per violation: page, width, rule, node count. */
+export function formatViolations(page, width, violations) {
+  return violations.map((v) => `${page} @${width}px: ${v.id} (${v.impact ?? 'n/a'}) ${v.nodes.length} node(s): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+}
+
+async function main(filters) {
+  const require = createRequire(import.meta.url);
+  const { chromium } = await import('playwright');
+  const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+  const pages = listCoursePages().filter((p) => filters.length === 0 || filters.some((f) => p.includes(f)));
+  if (pages.length === 0) throw new Error('no course pages matched');
+
+  const browser = await chromium.launch();
+  const failures = [];
+  try {
+    for (const width of WIDTHS) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      for (const pagePath of pages) {
+        const page = await context.newPage();
+        const external = [];
+        const consoleErrors = [];
+        page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+        page.on('pageerror', (e) => consoleErrors.push(String(e)));
+        await page.route('**/*', async (route) => {
+          const url = route.request().url();
+          if (url.startsWith('data:')) return route.continue();
+          const file = resolveCourseFile(url);
+          if (file === null) {
+            external.push(url);
+            return route.abort();
+          }
+          try {
+            return route.fulfill({ status: 200, contentType: contentType(file), body: readFileSync(file) });
+          } catch {
+            return route.fulfill({ status: 404, body: 'not found' });
+          }
+        });
+        await page.goto(`${ORIGIN}${BASE_PATH}${pagePath}`, { waitUntil: 'load' });
+        await page.evaluate(() => document.fonts.ready);
+        await page.addScriptTag({ content: axeSource });
+        const result = await page.evaluate((tags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
+        failures.push(...formatViolations(pagePath, width, result.violations));
+        if (width <= 320) {
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          if (overflow > 0) failures.push(`${pagePath} @${width}px: page-level horizontal overflow of ${overflow}px`);
+        }
+        for (const url of external) failures.push(`${pagePath} @${width}px: request outside ${BASE_PATH}: ${url}`);
+        for (const text of consoleErrors) failures.push(`${pagePath} @${width}px: console error: ${text}`);
+        console.log(`${result.violations.length === 0 ? 'ok  ' : 'FAIL'} ${pagePath} @${width}px (${result.passes.length} rules passed)`);
+        await page.close();
+      }
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`\n${pages.length} pages x ${WIDTHS.length} widths, axe-core tags: ${AXE_TAGS.join(', ')}`);
+  if (failures.length > 0) {
+    console.error(`\n${failures.length} problem(s):\n${failures.join('\n')}`);
+    process.exitCode = 1;
+  } else {
+    console.log('0 violations');
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error);
+    process.exitCode = 2;
+  });
+}
