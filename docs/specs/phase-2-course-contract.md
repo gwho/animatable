@@ -164,6 +164,12 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R13.3** Every new equation shows its dimensional check (units of both sides).
 - **R13.4** Where a numerical method is taught, its error order is stated and measured (for example a log–log slope with its tolerance).
 - **R13.5** Independent review of course numbers: a second Claude pass, given only the artifact and the repository (not the author's notes or working), recomputes every number. Disagreements are recorded in the PR, never erased; Jesse decides them.
+  - **R13.5a Signed quantities** (owner, 2026-12-15; [Wave 2 retro](../retros/wave-2.md) W2-8). The same review verifies, and records the outcome in the PR's independent-review evidence, that:
+    1. every signed quantity has an explicit mathematical definition (for example $e = Q - Q^*$);
+    2. its positive and negative directions are stated (which way is forward, which sign means "too slow");
+    3. the sign convention is the same in every equation, implementation, test, tutorial, lesson, lab and glossary entry that uses it;
+    4. signed errors, absolute errors and corrective quantities (such as the Richardson correction $c = Q^* - Q_{\text{fine}}$) are explicitly distinguished;
+    5. positive, negative and zero-value examples are checked where they apply.
 
 ## 14. Physical validation
 
@@ -269,6 +275,9 @@ Every Phase 2 PR copies the groups that apply to its work type (ADR 0006) into i
 - **R20.2** A `fix/` or `feat/` PR leaves out a course-only group only when the group is genuinely inapplicable, and says which groups it left out. If it changes anything under `course/`, the course groups apply to that change in full.
 - **R20.3** Any PR that changes what a workbench control does (a selector, a button, a slider, keyboard handling) includes a scripted Chromium interaction check in Tier 3. The check covers repeated presses, held keys and mode switches, and states what it drove and what it read back (Wave 1 retro W1-1).
 - **R20.4** `fix/` PRs keep the bug record (ADR 0006). `feat/` PRs keep the spec items of the owner's development policy: governing equations, units, sign conventions, assumptions, a hand-calculated example, V&V methods, cost.
+- **R20.5** (owner decision W3-D2, 2026-12-15; [Wave 2 retro](../retros/wave-2.md) W2-1) A characterisation fingerprint (for example P1's whole-state hash in `params.test.ts`) is re-pinned only in the PR that intentionally changes behaviour, never to make CI pass. The PR states: the old and new hashes; the behavioural change; the scenarios and state variables affected; quantified before-and-after differences; evidence that unrelated behaviour is unchanged (unaffected baselines bit-identical); the independent regression tests that establish the new behaviour is correct; and, where practical, the first step and state variable at which the traces diverge.
+- **R20.6** (owner decision W3-D5, 2026-12-15; W2-4) A historical number (a result from an earlier model, such as "Before B9") is reproduced from its pinned commit in an isolated environment where possible. A committed frozen JSON fixture is the deterministic fallback that CI checks, so CI needs no network. The fixture records the source commit SHA, the simulation parameters, the step sizes, the scenario, how it was generated, the results with units, and how to verify it. Historical fixtures live apart from, and are named differently to, current-model expectations. A lab that quotes a test count quotes it at a pinned SHA and names the failing tests, so later merges cannot make it wrong.
+- **R20.7** (W2-3) Mutation results are reported in five classes: killed by a dedicated test; killed only by a characterisation or fingerprint test; survived; equivalent (with a justification); invalid or infrastructure failure (the runner crashed, a file failed to import, or no tests ran). An invalid run never counts as a kill. The mutation score is one measure of test effectiveness, not a target on its own.
 
 ### Mathematical correctness
 
@@ -321,6 +330,7 @@ Every Phase 2 PR copies the groups that apply to its work type (ADR 0006) into i
 
 - [ ] `/code-review` has run, and each finding is resolved or answered (R18.2)
 - [ ] An independent pass recomputed every number from the artifact and the repository alone (R13.5)
+- [ ] The same pass verified every signed quantity's definition, direction and consistency, and the outcome is recorded (R13.5a)
 - [ ] Disagreements are recorded in the PR, not erased
 
 ### PR evidence and merge risk
@@ -354,6 +364,7 @@ In [`phase-2-templates/`](phase-2-templates/). They live outside `course/`, so t
 | Independent number review by a second Claude pass without the author's working; Jesse decides disagreements | Owner, D4 open item 7 |
 | Wave 0 retro applied: R16.5 experiment re-run, R18.7 integration procedure, R18.8 bots are advisory; infrastructure cited at merged SHAs | [Wave 0 retro](../retros/wave-0.md), section E |
 | Wave 1 retro applied: §20 applicability table, R20.1–R20.4 (DoD per work type; scripted interaction checks when control behaviour changes) | Owner 2026-12-14; [Wave 1 retro](../retros/wave-1.md), W1-1 and W1-5 |
+| Wave 2 retro applied: R20.5 fingerprint re-pin (W3-D2), R20.6 historical fixtures (W3-D5), R20.7 mutation classes, R13.5a signed quantities | Owner 2026-12-15; [Wave 2 retro](../retros/wave-2.md), W2-1, W2-3, W2-4, W2-8 |
 
 ## Open questions
 
