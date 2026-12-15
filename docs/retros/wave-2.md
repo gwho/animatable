@@ -69,9 +69,9 @@ No P0 findings.
 | W2-3 | P2 | The probe counts runner crashes as kills; the dedicated/fingerprint classifier is not in the repository | `scripts/mutation-probe.mjs` L88–100 at `a656374`; classifier only in planning files | Inflated, unreproducible kill counts | Contract R20.7; W3-4 moves the classifier into the probe and reports *invalid* runs separately | S |
 | W2-4 | P2 | Lab test counts drift with later merges | Lab 09: 186 → 227 → 235 | A lab quoting a bare count goes stale | Contract R20.6: counts are quoted at a pinned SHA and the failing tests are named | S |
 | W2-5 | P2 | axe is not in CI | `c80c7b4`; #49 open since Wave 0 | Accessibility regressions reach review or production | W3-7: fix #49 and add axe to CI, separate from physics | M |
-| W2-6 | P2 | The skills plugin does not persist between cloud sessions | Reinstalled 2026-12-15 | Skills applied by hand; risk of drift from the methods | **Owner:** add `claude plugin install mattpocock-skills@claude-plugins-official` to the cloud environment's setup script | S (owner) |
+| W2-6 | P2 | The skills plugin does not persist between cloud sessions | Reinstalled 2026-12-15 | Skills applied by hand; risk of drift from the methods | **Owner (2026-12-15):** configures plugin availability in the cloud environment. Until then, apply the methods by hand; each new session reports which skills loaded | S (owner) |
 | W2-7 | P3 | Subpath browser checks use ad-hoc interception scripts | Wave 2 runs | Checks not reproducible from the repository | W3-7's axe script commits the interception | S |
-| W2-8 | P2 | The independent number review (R13.5) recomputed values but did not check that signed quantities are defined the same way everywhere | #67 owner correction | Sign errors can pass review with every number right | **Proposed, not applied:** add to R13.5 "each signed quantity has one definition, used consistently in every artifact". Needs owner approval | S |
+| W2-8 | P2 | The independent number review (R13.5) recomputed values but did not check that signed quantities are defined the same way everywhere | #67 owner correction | Sign errors can pass review with every number right | **Approved by the owner (2026-12-15):** contract R13.5a, checked by the independent review and recorded in its evidence | S |
 | F-7 | P2 | Carry-over: survivors | Section B | – | Re-run at each retro, with R20.7 classes | S per wave |
 | F-12 | P2 | Carry-over: slice time budget uncalibrated | No timing | Slices may overrun | Optional timed walkthrough by the owner | S (owner) |
 
@@ -84,6 +84,8 @@ The owner's Wave 3 decisions are prefixed `W3-` so they are not confused with th
 | W3-D2: re-pin the fingerprint only in the PR that intentionally changes behaviour, with full evidence | Contract R20.5 |
 | W3-D5: reproduce historical numbers from the pinned commit where possible; frozen JSON as the deterministic fallback checked by CI | Contract R20.6 |
 | Mutation results in five classes; a crashed runner never counts as a kill | Contract R20.7 |
+| W2-8: the independent review verifies signed quantities (definition, direction, consistency, signed vs absolute vs correction, ± and zero examples) | Contract R13.5a |
+| W2-6: the owner configures the skills plugin in the cloud environment; until then methods are applied by hand, and the next session reports which skills loaded | Owner action |
 
 ## Status of carried findings
 
