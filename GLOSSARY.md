@@ -265,3 +265,19 @@ A test that compares the simulator with itself at a smaller step and checks the 
 ## Rounding-Interval Test
 
 Deciding how many decimals a result supports: report a digit only if it is the same when both ends of the interval between the result and its Richardson Extrapolation are rounded. Applied to the EV's quarter mile it supports 13.3 s but not 13.34 s, matching the one decimal Module 1 shows since B6 (Slice 09). It trusts the error estimate, so check the Asymptotic Range first.
+
+## State Fingerprint
+
+A Characterisation Test that hashes every state value after every step of several fixed scenarios and compares the hash with one pinned at a known commit. It shows that *something* changed, not what or whether the change is right. It is re-pinned only in the PR that changes behaviour on purpose, with the evidence contract R20.5 lists.
+
+*Code:* `traceFingerprint` in `src/physics/__tests__/params.test.ts` (P1).
+
+## Mutation Probe
+
+Deliberately planting one small bug (a Mutant) in `src/physics` and running the tests to see whether any test fails. A Mutant is *killed* by a dedicated test, killed only by a Characterisation Test such as the State Fingerprint, *survives*, is *equivalent* (no observable behaviour can differ), or the run is *invalid* (the runner crashed or no tests ran). An invalid run never counts as a kill (contract R20.7).
+
+*Code:* `scripts/mutation-probe.mjs`, exact patches.
+
+## Historical Fixture
+
+A frozen record of results from an earlier model, kept so a course can show "before" next to "after" a fix. It names its source commit, parameters, step sizes, scenario, generation method and units, and is checked by CI against the record, never against the live code (contract R20.6). Distinct from a Golden Baseline, which pins the *current* model.
