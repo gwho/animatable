@@ -54,7 +54,7 @@ Re-run at `74a6705` with 235 tests; a kill is *dedicated* when at least one non-
 
 ## D. Educational
 
-- **The before/after framing is now a requirement.** Slice 09's ICE example rests on B9 being unfixed; D4 keeps it as a pinned "Before B9" table rather than silently re-pinning (Wave 3).
+- **The before/after framing is now a requirement.** Slice 09's ICE example rests on B9 being unfixed; The owner's Wave 3 decision W3-D4 keeps it as a pinned "Before B9" table, shipped in the same PR as the B9 fix, rather than silently re-pinning.
 - **The time budgets are still author estimates** (F-12): Slice 09 says 75 min.
 - **Fading:** Slice 09 starts objective 3 at independent prediction; whether that step is too steep is untested.
 
@@ -64,7 +64,7 @@ No P0 findings.
 
 | ID | P | Finding | Evidence | Impact | Action | Effort |
 | --- | --- | --- | --- | --- | --- | --- |
-| W2-1 | P1 | The fingerprint is the only guard on five mutants and cannot tell a fix from a regression | Probe at `74a6705` (section B) | An intended fix and a regression look identical; a careless re-pin would hide a bug | **D2 (owner, 2026-12-15):** contract R20.5. Dedicated tests for the five in W3-4 | M |
+| W2-1 | P1 | The fingerprint is the only guard on five mutants and cannot tell a fix from a regression | Probe at `74a6705` (section B) | An intended fix and a regression look identical; a careless re-pin would hide a bug | **W3-D2 (owner, 2026-12-15):** contract R20.5. Dedicated tests for the five in W3-4 | M |
 | W2-2 | P1 | M8 is not equivalent; no test covers creep from rest | Scratch test above | A deadband that stops gentle starts would pass CI | W3-4: creep and breakaway tests | S |
 | W2-3 | P2 | The probe counts runner crashes as kills; the dedicated/fingerprint classifier is not in the repository | `scripts/mutation-probe.mjs` L88–100 at `a656374`; classifier only in planning files | Inflated, unreproducible kill counts | Contract R20.7; W3-4 moves the classifier into the probe and reports *invalid* runs separately | S |
 | W2-4 | P2 | Lab test counts drift with later merges | Lab 09: 186 → 227 → 235 | A lab quoting a bare count goes stale | Contract R20.6: counts are quoted at a pinned SHA and the failing tests are named | S |
@@ -77,10 +77,12 @@ No P0 findings.
 
 ## Owner decisions applied in this PR (2026-12-15)
 
+The owner's Wave 3 decisions are prefixed `W3-` so they are not confused with the Wave 0 docs PRs D1–D4.
+
 | Decision | Where it is applied |
 | --- | --- |
-| D2: re-pin the fingerprint only in the PR that intentionally changes behaviour, with full evidence | Contract R20.5 |
-| D5: reproduce historical numbers from the pinned commit where possible; frozen JSON as the deterministic fallback checked by CI | Contract R20.6 |
+| W3-D2: re-pin the fingerprint only in the PR that intentionally changes behaviour, with full evidence | Contract R20.5 |
+| W3-D5: reproduce historical numbers from the pinned commit where possible; frozen JSON as the deterministic fallback checked by CI | Contract R20.6 |
 | Mutation results in five classes; a crashed runner never counts as a kill | Contract R20.7 |
 
 ## Status of carried findings
