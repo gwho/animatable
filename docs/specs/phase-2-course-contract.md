@@ -251,6 +251,25 @@ The only Phase 1 touches allowed:
 
 Every Phase 2 PR copies the groups that apply to its work type (ADR 0006) into its body, under Evidence, and ticks them. The [PR body template](phase-2-templates/pr-body.md) shows where.
 
+### Which groups apply (Wave 1 retro W1-5, owner 2026-12-14)
+
+| Group | Course slice (`slice/`) | `fix/` and `feat/` PR |
+| --- | --- | --- |
+| Mathematical correctness | Yes | Yes |
+| Source-code traceability | Yes | Only if the PR changes course content |
+| Physical assumptions | Yes | Yes for a `feat/` PR (its spec); for a `fix/` PR, only if it changes a model assumption or limit |
+| Reproducible numerical experiments | Yes | Yes |
+| Automated verification | Yes | Yes, except the "no production file changed" item |
+| Browser and offline compatibility | Yes | Only if the PR changes course content; see also R20.2 |
+| Educational completeness | Yes | Only if the PR changes course content |
+| Independent review | Yes | Yes |
+| PR evidence and merge risk | Yes | Yes |
+
+- **R20.1** A course slice keeps every group. Within a group, an item may be marked "n/a" only with a one-line reason, as Slice 08 did for R14, R16.4 and R16.5.
+- **R20.2** A `fix/` or `feat/` PR leaves out a course-only group only when the group is genuinely inapplicable, and says which groups it left out. If it changes anything under `course/`, the course groups apply to that change in full.
+- **R20.3** Any PR that changes what a workbench control does (a selector, a button, a slider, keyboard handling) includes a scripted Chromium interaction check in Tier 3. The check covers repeated presses, held keys and mode switches, and states what it drove and what it read back (Wave 1 retro W1-1).
+- **R20.4** `fix/` PRs keep the bug record (ADR 0006). `feat/` PRs keep the spec items of the owner's development policy: governing equations, units, sign conventions, assumptions, a hand-calculated example, V&V methods, cost.
+
 ### Mathematical correctness
 
 - [ ] Every new equation has its variables with SI units and a dimensional check (R13.3)
@@ -334,6 +353,7 @@ In [`phase-2-templates/`](phase-2-templates/). They live outside `course/`, so t
 | Retros in `docs/retros/wave-N.md`, linked from the next wave's first PR | Owner, D4 open item 6 |
 | Independent number review by a second Claude pass without the author's working; Jesse decides disagreements | Owner, D4 open item 7 |
 | Wave 0 retro applied: R16.5 experiment re-run, R18.7 integration procedure, R18.8 bots are advisory; infrastructure cited at merged SHAs | [Wave 0 retro](../retros/wave-0.md), section E |
+| Wave 1 retro applied: §20 applicability table, R20.1–R20.4 (DoD per work type; scripted interaction checks when control behaviour changes) | Owner 2026-12-14; [Wave 1 retro](../retros/wave-1.md), W1-1 and W1-5 |
 
 ## Open questions
 

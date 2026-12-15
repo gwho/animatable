@@ -228,6 +228,18 @@ The gear a car actually acts on: its Commanded Gear, or N while a Direction Inhi
 
 *Code:* `effectiveSelector` in `drivetrain.ts`.
 
+## SimParams
+
+The parameters that describe the simulated car, fixed when a store is created and readable with `getParams()`. P1 has one group, `vehicle` (mass, drag coefficient, frontal area, rolling resistance coefficient, air density, gravity); later features add groups. Not to be confused with controls, which a learner changes while the simulation runs. See ADR 0007.
+
+*Code:* `SimParams`, `resolveSimParams` in `params.ts`; `createSimulationStore({ params })`.
+
+## Default Params
+
+The SimParams a store uses when none are given: today's constants, with the vehicle group being `VEHICLE_PARAMS` itself, so the default simulation is bit-identical to the store before P1.
+
+*Code:* `DEFAULT_PARAMS` in `params.ts`.
+
 ## Truncation Error
 
 The error a numerical method makes because it replaces a continuous change with finite steps, for example freezing the acceleration for one step. It is separate from float round-off and shrinks as the step shrinks. The signed global truncation error at a fixed end time is $e(\Delta t) = Q(\Delta t) - Q^*$: positive when the run is too high (Slice 09). Its negative is the Richardson correction.

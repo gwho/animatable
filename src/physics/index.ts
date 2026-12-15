@@ -6,4 +6,5 @@ export * from './vehicleDynamics';
 export * from './curves';
 export * from './pmsm';
 export * from './simulationStore';
+export * from './params';
 export type * from './types';
