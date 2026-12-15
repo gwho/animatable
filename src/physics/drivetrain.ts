@@ -107,6 +107,34 @@ export function wheelCoupledRpm(velocityMps: number, direction: -1 | 0 | 1, over
 }
 
 /**
+ * Forward road speed (m/s) at which `gear` couples the engine to ICE_UPSHIFT_RPM:
+ * v* = ω_up·r / (i_g·i_final), the target of the store's upshift event (B9, #82).
+ */
+export function iceUpshiftSpeedMps(gear: number): number {
+  return (rpmToRadPerS(ICE_UPSHIFT_RPM) * WHEEL_RADIUS_M) / (getIceGearRatio(gear) * ICE_FINAL_DRIVE);
+}
+
+/** True while an auto-D upshift from the current gear is still possible. */
+export function canIceUpshift(state: Readonly<IceDrivetrainState>, gearMode: IceGearMode, gearSelector: GearSelector): boolean {
+  return gearSelector === 'D' && gearMode === 'auto' && !state.isStalled && !state.isShifting && state.gear < ICE_GEAR_COUNT;
+}
+
+/**
+ * Starts an upshift at this instant: clutch open, zero torque, ICE_SHIFT_DURATION_S
+ * left. The store calls it at the exact crossing time inside a step (B9, #82);
+ * stepIceDrivetrain calls it when a step already starts at or above 6,200 rpm.
+ */
+export function beginIceUpshift(state: IceDrivetrainState, velocityMps: number): void {
+  state.isShifting = true;
+  state.targetGear = state.gear + 1;
+  state.shiftTimerS = ICE_SHIFT_DURATION_S;
+  state.engineRpm = wheelCoupledRpm(velocityMps, 1, getIceGearRatio(state.gear) * ICE_FINAL_DRIVE);
+  state.inputShaftRpm = state.engineRpm;
+  state.engineTorqueNm = 0;
+  state.clutchState = 'open';
+}
+
+/**
  * Signed gearbox input-shaft speed (rpm) for a given road speed: positive when
  * the car moves in the selected direction, negative when it moves against it
  * (R at forward speed, or rolling back in D). Unlike {@link wheelCoupledRpm}
@@ -218,7 +246,15 @@ function computeIceWheelTorque(
     return 0;
   }
 
-  // --- Upshift in progress: clutch open, zero torque reaches the wheels.
+  // --- Auto upshift due at the step start (the store starts in-step upshifts
+  // itself, at the exact crossing time, B9). The whole step is then interrupted.
+  if (inAutoDrive && !state.isShifting && state.gear < ICE_GEAR_COUNT && coupled(state.gear) >= ICE_UPSHIFT_RPM) {
+    beginIceUpshift(state, v);
+  }
+
+  // --- Upshift in progress: clutch open, zero torque reaches the wheels. The
+  // shift ends when its timer runs out; the store sizes the last sub-step so
+  // the timer reaches zero exactly at t_onset + ICE_SHIFT_DURATION_S (B9).
   if (state.isShifting) {
     state.shiftTimerS -= dt;
     const progress = clamp01(1 - state.shiftTimerS / ICE_SHIFT_DURATION_S);
@@ -237,18 +273,8 @@ function computeIceWheelTorque(
     return 0;
   }
 
-  // --- Automatic gear selection.
+  // --- Automatic downshift (upshifts are handled above).
   if (inAutoDrive) {
-    if (coupled(state.gear) >= ICE_UPSHIFT_RPM && state.gear < ICE_GEAR_COUNT) {
-      state.isShifting = true;
-      state.targetGear = state.gear + 1;
-      state.shiftTimerS = ICE_SHIFT_DURATION_S - dt; // this step is the first interrupted one
-      state.engineRpm = coupled(state.gear);
-      state.inputShaftRpm = state.engineRpm;
-      state.engineTorqueNm = 0;
-      state.clutchState = 'open';
-      return 0;
-    }
     while (
       state.gear > 1 &&
       coupled(state.gear) < ICE_DOWNSHIFT_RPM &&
