@@ -3,15 +3,16 @@
 // its request mapping honest without launching a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AXE_TAGS, BASE_PATH, COURSE_DIR, ORIGIN, WIDTHS, contentType, formatViolations, listCoursePages, resolveCourseFile } from '../axe-course.mjs';
 
-test('every committed course HTML page is in the gate, and nothing else', () => {
-  const tracked = execFileSync('git', ['ls-files', '*.html'], { cwd: COURSE_DIR, encoding: 'utf8' })
-    .split('\n').filter(Boolean).sort();
-  assert.ok(tracked.length >= 12, 'course map, nine lessons, maths and helper reference');
-  assert.deepEqual(listCoursePages(), tracked);
+test('every course HTML page is in the gate, and nothing else', () => {
+  // Independent of listCoursePages's own walk: Node's recursive readdir.
+  const all = readdirSync(COURSE_DIR, { recursive: true }).map(String)
+    .filter((p) => p.endsWith('.html')).map((p) => p.split('\\').join('/')).sort();
+  assert.ok(all.length >= 12, 'course map, nine lessons, maths and helper reference');
+  assert.deepEqual(listCoursePages(), all);
   assert.ok(listCoursePages().includes('index.html'));
   assert.ok(listCoursePages().includes('lessons/0002-pure-solvers-zero-speed.html'));
 });
@@ -25,6 +26,7 @@ test('requests under the Pages subpath map to files in course/', () => {
   assert.equal(resolveCourseFile(`${ORIGIN}${BASE_PATH}lessons/0001-types-constants-invariants.html`), join(COURSE_DIR, 'lessons/0001-types-constants-invariants.html'));
   assert.equal(resolveCourseFile(`${ORIGIN}${BASE_PATH}assets/course.css?v=1`), join(COURSE_DIR, 'assets/course.css'));
   assert.equal(resolveCourseFile(`${ORIGIN}${BASE_PATH}`), join(COURSE_DIR, 'index.html'), 'a directory serves its index, as Pages does');
+  assert.equal(resolveCourseFile(`${ORIGIN}${BASE_PATH}math`), join(COURSE_DIR, 'math/index.html'), 'no trailing slash: Pages redirects to the index');
 });
 
 test('anything outside the subpath is refused, so a CDN or a root-absolute path fails the page', () => {
@@ -32,6 +34,7 @@ test('anything outside the subpath is refused, so a CDN or a root-absolute path 
   assert.equal(resolveCourseFile(`${ORIGIN}/assets/course.css`), null, 'root-absolute /assets breaks under /animatable/');
   assert.equal(resolveCourseFile(`${ORIGIN}/animatable/workbench.html`), null);
   assert.equal(resolveCourseFile(`${ORIGIN}${BASE_PATH}..%2F..%2Fpackage.json`), null, 'no escaping course/');
+  assert.equal(resolveCourseFile(`${ORIGIN}${BASE_PATH}assets/x%E0.css`), null, 'a malformed escape is refused, not thrown');
 });
 
 test('content types match what GitHub Pages serves for the course assets', () => {

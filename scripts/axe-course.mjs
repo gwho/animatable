@@ -9,7 +9,7 @@
 //
 // Usage: node scripts/axe-course.mjs [page-substring ...]
 // Needs Playwright's Chromium (CI: `npx playwright install --with-deps chromium`).
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,10 +59,17 @@ export function contentType(path) {
 export function resolveCourseFile(url, dir = COURSE_DIR) {
   const u = new URL(url);
   if (u.origin !== ORIGIN || !u.pathname.startsWith(BASE_PATH)) return null;
-  let rel = decodeURIComponent(u.pathname.slice(BASE_PATH.length));
+  let rel;
+  try {
+    rel = decodeURIComponent(u.pathname.slice(BASE_PATH.length));
+  } catch {
+    return null; // a malformed escape is refused, never left unsettled
+  }
   if (rel === '' || rel.endsWith('/')) rel += 'index.html';
-  const full = join(dir, rel);
+  let full = join(dir, rel);
   if (relative(dir, full).startsWith('..')) return null;
+  // Pages serves a directory's index.html (it redirects /dir to /dir/ first).
+  if (existsSync(full) && statSync(full).isDirectory()) full = join(full, 'index.html');
   return full;
 }
 
@@ -86,6 +93,7 @@ async function main(filters) {
       for (const pagePath of pages) {
         const page = await context.newPage();
         const external = [];
+        const missing = [];
         const consoleErrors = [];
         page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
         page.on('pageerror', (e) => consoleErrors.push(String(e)));
@@ -97,24 +105,26 @@ async function main(filters) {
             external.push(url);
             return route.abort();
           }
-          try {
-            return route.fulfill({ status: 200, contentType: contentType(file), body: readFileSync(file) });
-          } catch {
+          if (!existsSync(file)) {
+            missing.push(url);
             return route.fulfill({ status: 404, body: 'not found' });
           }
+          return route.fulfill({ status: 200, contentType: contentType(file), body: readFileSync(file) });
         });
         await page.goto(`${ORIGIN}${BASE_PATH}${pagePath}`, { waitUntil: 'load' });
         await page.evaluate(() => document.fonts.ready);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate((tags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
+        const before = failures.length;
         failures.push(...formatViolations(pagePath, width, result.violations));
         if (width <= 320) {
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           if (overflow > 0) failures.push(`${pagePath} @${width}px: page-level horizontal overflow of ${overflow}px`);
         }
         for (const url of external) failures.push(`${pagePath} @${width}px: request outside ${BASE_PATH}: ${url}`);
+        for (const url of missing) failures.push(`${pagePath} @${width}px: missing file (404): ${url}`);
         for (const text of consoleErrors) failures.push(`${pagePath} @${width}px: console error: ${text}`);
-        console.log(`${result.violations.length === 0 ? 'ok  ' : 'FAIL'} ${pagePath} @${width}px (${result.passes.length} rules passed)`);
+        console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} ${pagePath} @${width}px (${result.passes.length} rules passed)`);
         await page.close();
       }
       await context.close();
