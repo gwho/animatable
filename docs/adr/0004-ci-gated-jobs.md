@@ -19,7 +19,9 @@ The naive approach is one `verify` job running typecheck → test → build in s
 | `physics-unit-tests` | `npm run test:coverage`, with a coverage table written to `$GITHUB_STEP_SUMMARY` | The physics is the product; coverage is visible on the run page without downloading artifacts. |
 | `production-build` | `npm run build` (after `needs: [static-checks, physics-unit-tests]`) | Building is the slowest step and pointless if either gate is red. |
 
-The first two run in parallel. `.github/workflows/deploy.yml` deploys to GitHub Pages on pushes to the default branch, publishing the workbench and the static `course/` directory (see ADR 0005). It uses `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survives.
+The first two run in parallel.
+
+**Amendment (Wave 3, W3-7, #49, 2026-12-15).** A fourth job, `course-accessibility` ("Course accessibility"), runs `npm run test:a11y`: axe-core (WCAG 2.1 AA + best practice) over every `course/**/*.html` at 320 and 1280 px, served under `/animatable/course/` by Playwright request interception. It is a separate job because it downloads Chromium, which would slow the cheap static gate; it runs in parallel with the others and does not gate `production-build`. Chromium only; other engines are tracked in #60. `.github/workflows/deploy.yml` deploys to GitHub Pages on pushes to the default branch, publishing the workbench and the static `course/` directory (see ADR 0005). It uses `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survives.
 
 Linting uses **oxlint** rather than ESLint with typescript-eslint, because typescript-eslint does not yet support the TypeScript 7 compiler this project uses. Type-level correctness stays with `tsc`.
 
@@ -31,6 +33,6 @@ Linting uses **oxlint** rather than ESLint with typescript-eslint, because types
 
 ## Consequences
 
-- Branch protection can require the three job names individually.
-- `npm run verify` reproduces typecheck + test + build locally; `npm run lint`, `lint:docs` and `lint:html` reproduce the rest of `static-checks`.
+- Branch protection can require the job names individually (four since W3-7).
+- `npm run verify` reproduces typecheck + test + build locally; `npm run lint`, `lint:docs` and `lint:html` reproduce the rest of `static-checks`; `npm run test:a11y` reproduces `course-accessibility`.
 - `cancel-in-progress: true` on deploys means a superseded deployment can be cut off mid-flight. The next run redeploys the newer commit, so the site converges on the latest default-branch commit.
