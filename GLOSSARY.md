@@ -239,3 +239,29 @@ The parameters that describe the simulated car, fixed when a store is created an
 The SimParams a store uses when none are given: today's constants, with the vehicle group being `VEHICLE_PARAMS` itself, so the default simulation is bit-identical to the store before P1.
 
 *Code:* `DEFAULT_PARAMS` in `params.ts`.
+
+## Truncation Error
+
+The error a numerical method makes because it replaces a continuous change with finite steps, for example freezing the acceleration for one step. It is separate from float round-off and shrinks as the step shrinks. The signed global truncation error at a fixed end time is $e(\Delta t) = Q(\Delta t) - Q^*$: positive when the run is too high (Slice 09). Its negative is the Richardson correction.
+
+## Order of Accuracy
+
+The power $p$ in $e \approx C\,\Delta t^p$: how fast the error shrinks with the step. Measured from two runs as $p = \log_2\big(e(\Delta t)/e(\Delta t/2)\big)$. The workbench's Explicit Euler Step is first order ($p = 1$): halving the step halves the error.
+
+## Asymptotic Range
+
+The range of step lengths small enough for $e \approx C\,\Delta t^p$ to hold, so that successive halvings give the same ratio $2^p$. An Order of Accuracy or Richardson Extrapolation computed outside it is meaningless. Discrete events whose timing moves with $\Delta t$, such as the ICE shift interrupt, push the range to very small steps.
+
+## Richardson Extrapolation
+
+Estimating the converged value of a result that has no exact answer from two runs at $\Delta t$ and $\Delta t/r$. The Richardson correction, what to add to the finer run, is $c = Q^* - Q(\Delta t/r) \approx \big(Q(\Delta t/r) - Q(\Delta t)\big)/(r^p - 1)$. It is the negative of that run's signed Truncation Error, $e = Q(\Delta t/r) - Q^*$. For a first-order method and $r = 2$ the correction equals the last move, sign included. It assumes $p$ is known and the runs are in the Asymptotic Range.
+
+## Convergence Test
+
+A test that compares the simulator with itself at a smaller step and checks the error shrinks at the claimed Order of Accuracy, for example that $e_{60}/e_{120}$ lies in [1.8, 2.2]. It needs no exact answer, unlike an Analytic Oracle, and unlike a Characterisation Test it says whether the method behaves, not only whether the output moved.
+
+*Code:* the ratio check in the tanh launch test, `src/physics/__tests__/oracles.test.ts`.
+
+## Rounding-Interval Test
+
+Deciding how many decimals a result supports: report a digit only if it is the same when both ends of the interval between the result and its Richardson Extrapolation are rounded. Applied to the EV's quarter mile it supports 13.3 s but not 13.34 s, matching the one decimal Module 1 shows since B6 (Slice 09). It trusts the error estimate, so check the Asymptotic Range first.

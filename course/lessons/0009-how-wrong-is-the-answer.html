@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0009 · How Wrong Is the Answer? Error and Order of Accuracy</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/09-how-wrong-is-the-answer.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 09 · Lesson 0009</p>
+        <h1>How Wrong Is the Answer? Error and Order of Accuracy</h1>
+        <p>
+          Purpose: explore and predict. Module 1 shows the EV's quarter mile as 13.3 s. How many of those digits can you
+          trust when there is no exact answer to compare with? Here you measure how fast the error shrinks when the step is
+          halved, then use two runs to estimate an error you cannot look up.
+        </p>
+      </header>
+
+      <main>
+        <section aria-labelledby="eq-title">
+          <h2 id="eq-title">1. Two equations, one idea</h2>
+          <p>
+            If the error is proportional to Δt<sup>p</sup>, then halving the step divides it by 2<sup>p</sup>. One ratio of
+            two errors gives the order p:
+          </p>
+          <div class="eq">
+            <math display="block">
+              <mi>p</mi>
+              <mo>≈</mo>
+              <msub><mi>log</mi><mn>2</mn></msub>
+              <mfrac>
+                <mrow><mi>e</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo stretchy="false">)</mo></mrow>
+                <mrow><mi>e</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn><mo stretchy="false">)</mo></mrow>
+              </mfrac>
+            </math>
+          </div>
+          <p>Without an exact answer, the move between two runs gives the Richardson correction c: what to add to the finer run to reach Q<sup>*</sup>.</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Richardson correction equation, scrolls sideways on narrow screens">
+            <math display="block">
+              <mi>c</mi>
+              <mo>=</mo>
+              <msup><mi>Q</mi><mo>*</mo></msup>
+              <mo>−</mo>
+              <mi>Q</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn><mo stretchy="false">)</mo>
+              <mo>≈</mo>
+              <mfrac>
+                <mrow>
+                  <mi>Q</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn><mo stretchy="false">)</mo>
+                  <mo>−</mo>
+                  <mi>Q</mi><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo stretchy="false">)</mo>
+                </mrow>
+                <mrow><msup><mn>2</mn><mi>p</mi></msup><mo>−</mo><mn>1</mn></mrow>
+              </mfrac>
+            </math>
+          </div>
+          <p class="muted">
+            Units: the ratio of two errors is dimensionless, and so is its logarithm; a difference of two times divided by a
+            pure number is a time. Both are numerical approximations: they hold once Δt is small enough that e ≈ CΔt<sup>p</sup>
+            (the asymptotic range). For the workbench's first-order step, p = 1 and the denominator 2¹ − 1 = 1, so the correction
+            equals the last move, sign included. The error and the correction are the same size with opposite signs: the signed
+            error e = Q − Q<sup>*</sup> says how far a run is from the truth, the correction c = Q<sup>*</sup> − Q what to add to it.
+          </p>
+          <details>
+            <summary>Read the equations as text</summary>
+            <p>p is approximately log base 2 of e of delta t over e of delta t over 2.</p>
+            <p>c equals Q star minus Q of delta t over 2, which is approximately, open bracket, Q of delta t over 2 minus Q of delta t, close bracket, over 2 to the power p minus 1.</p>
+          </details>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variables (same table in the tutorial and lab)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Δt</td><td>Length of one step</td><td>s</td><td><code>dt</code> (<code>FIXED_DT</code> = 1/60 s)</td></tr>
+                <tr><td>Q(Δt)</td><td>A result computed with step Δt (a speed, a distance, a time)</td><td>the result's unit</td><td>e.g. <code>quarterMile.timeS</code></td></tr>
+                <tr><td>Q<sup>*</sup></td><td>The exact (converged) value of that result</td><td>the result's unit</td><td>—</td></tr>
+                <tr><td>e(Δt)</td><td>Signed global error, e = Q(Δt) − Q<sup>*</sup>: positive when the run is too high</td><td>the result's unit</td><td>—</td></tr>
+                <tr><td>c</td><td>Richardson correction for the finer run, c = Q<sup>*</sup> − Q(Δt/r) = −e(Δt/r)</td><td>the result's unit</td><td><code>richardsonCorrection</code> in the lab</td></tr>
+                <tr><td>p</td><td>Order of accuracy</td><td>— (dimensionless)</td><td><code>order</code> in the lab</td></tr>
+                <tr><td>C</td><td>Error constant in e ≈ CΔt<sup>p</sup></td><td>result unit / s<sup>p</sup></td><td>—</td></tr>
+                <tr><td>r</td><td>Step refinement ratio (2 when halving)</td><td>—</td><td><code>ratio</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">2. Predict before you explore</h2>
+          <p>Answer both before you touch the sliders in sections 3 and 4.</p>
+          <div class="question" data-answer="a">
+            <p>At 60 Hz the EV's speed after 1.5 s is 1.7990 × 10⁻⁴ m/s too high. The method is first order. At 240 Hz (four times as many steps) the error is about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">4.5 × 10⁻⁵ m/s, a quarter</button>
+              <button type="button" data-choice="b">9.0 × 10⁻⁵ m/s, a half</button>
+              <button type="button" data-choice="c">1.1 × 10⁻⁵ m/s, a sixteenth</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>First order: the error is proportional to Δt. Two halvings divide it by 2 × 2 = 4; the store gives 4.5100 × 10⁻⁵ m/s. A sixteenth would be fourth order.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>The EV's 400 m time is 13.343745 s at Δt = 1/60 s and 13.345709 s at 1/120 s. Where is the converged time most likely to be?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Below 13.343745 s</button>
+              <button type="button" data-choice="b">Between the two runs</button>
+              <button type="button" data-choice="c">Above 13.345709 s, by about as much again</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Halving the step moved the time up by 1.9644 ms. The remaining error halves at each further halving, and 1/2 + 1/4 + … adds up to one more move: about 13.347674 s.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="order-title">
+          <h2 id="order-title">3. Measure the order where the answer is known</h2>
+          <fieldset>
+            <legend>Scenario</legend>
+            <label><input type="radio" name="scenario" value="launch" checked> EV launch: speed after 1.5 s (tanh formula)</label>
+            <label><input type="radio" name="scenario" value="coast"> Coast-down from 30 m/s: stopping distance (exact formula)</label>
+          </fieldset>
+          <label for="rate">Coarser run's step rate</label>
+          <input id="rate" type="range" min="1" max="9" step="1" value="1">
+          <p class="muted">Coarse run: <output for="rate">2 Hz (Δt = 0.5 s)</output>; the finer run uses twice the rate.</p>
+          <p><button type="button" id="order-reset">Reset</button></p>
+          <svg id="order-plot" width="560" height="300" role="img" aria-labelledby="order-plot-title order-plot-desc">
+            <title id="order-plot-title">Log of the error against log of the step rate, for step rates from 2 Hz to 1,024 Hz</title>
+            <desc id="order-plot-desc">Each step right doubles the rate. The selected pair is drawn on top. The numbers are in the readout below.</desc>
+          </svg>
+          <dl class="readout">
+            <div><dt>Exact answer Q<sup>*</sup></dt><dd id="o-exact">—</dd></div>
+            <div><dt>Error at the coarse step, e(Δt)</dt><dd id="o-e1">—</dd></div>
+            <div><dt>Error at the fine step, e(Δt/2)</dt><dd id="o-e2">—</dd></div>
+            <div><dt>Ratio e(Δt) ÷ e(Δt/2)</dt><dd id="o-ratio">—</dd></div>
+            <div><dt>Order p = log₂(ratio)</dt><dd id="o-p">—</dd></div>
+            <div><dt>Richardson's estimate of the fine run's signed error, e(Δt/2) = −c, from the two runs alone (p = 1)</dt><dd id="o-rich">—</dd></div>
+          </dl>
+          <p id="order-summary" class="muted" aria-live="polite"></p>
+          <p class="muted">
+            This page reruns the workbench's step rules in your browser (the same explicit Euler and trapezoid as Slice 08)
+            for any step rate. From 16 Hz up the launch matches the real store exactly, and the coast-down matches the store's own force
+            and step functions; the store itself clamps any step longer than 0.1 s. A launch runs for exactly 1.5 s at every rate here: 1.5 × rate is a whole number of steps.
+          </p>
+        </section>
+
+        <section aria-labelledby="qm-title">
+          <h2 id="qm-title">4. No exact answer: the quarter mile</h2>
+          <p>
+            These 400 m times come from the real store at eight step rates (the table is checked against
+            <code>src/physics</code> by the slice's number tests). Pick a pair of runs and decide how many decimals the result
+            supports.
+          </p>
+          <fieldset>
+            <legend>Car</legend>
+            <label><input type="radio" name="car" value="ev" checked> EV</label>
+            <label><input type="radio" name="car" value="ice"> ICE</label>
+          </fieldset>
+          <label for="pair">Coarser run of the pair</label>
+          <input id="pair" type="range" min="0" max="6" step="1" value="0">
+          <p class="muted">Pair: <output for="pair">60 Hz and 120 Hz</output></p>
+          <p><button type="button" id="qm-reset">Reset</button></p>
+          <svg id="qm-plot" width="560" height="300" role="img" aria-labelledby="qm-plot-title qm-plot-desc">
+            <title id="qm-plot-title">400 m time, measured from the 60 Hz run, against step length, with the straight line through the selected pair extended to a step of zero</title>
+            <desc id="qm-plot-desc">A first-order method lies on a straight line here. The numbers are in the readout below.</desc>
+          </svg>
+          <dl class="readout">
+            <div><dt>Coarse run, Q(Δt)</dt><dd id="q-c">—</dd></div>
+            <div><dt>Fine run, Q(Δt/2)</dt><dd id="q-f">—</dd></div>
+            <div><dt>Move, Q(Δt/2) − Q(Δt)</dt><dd id="q-move">—</dd></div>
+            <div><dt>Correction c = Q<sup>*</sup> − Q(Δt/2), from the move with p = 1</dt><dd id="q-corr">—</dd></div>
+            <div><dt>This move ÷ the next move (2.00 in the asymptotic range)</dt><dd id="q-check">—</dd></div>
+            <div><dt>Richardson estimate Q<sup>*</sup> (p = 1)</dt><dd id="q-est">—</dd></div>
+            <div><dt>2 decimals, coarse run to estimate</dt><dd id="q-2dp">—</dd></div>
+            <div><dt>1 decimal, coarse run to estimate</dt><dd id="q-1dp">—</dd></div>
+          </dl>
+          <p id="q-verdict"></p>
+          <p id="qm-summary" class="muted" aria-live="polite"></p>
+          <p class="muted">
+            The rounding-interval test reports a digit only if it is the same at both ends of [Q(Δt), Q<sup>*</sup>]. It trusts
+            the estimate, so check the ratio first: for the ICE the 300 ms shift interrupt lasts a whole number of steps, its
+            length jumps as Δt changes, and the ratios settle at 2.00 only for the finest runs. At 60 and 120 Hz the ICE pair
+            passes the test at 2 dp with 14.16, yet the finest pair gives 14.165154 s, which shows as 14.17.
+          </p>
+        </section>
+
+        <section data-quiz aria-labelledby="check-title">
+          <h2 id="check-title">5. Check yourself</h2>
+          <div class="question" data-answer="b">
+            <p>Explain: in section 3's plot each step right doubles the rate. Why does a first-order method's line fall by one unit per step?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Because the error grows with the number of steps</button>
+              <button type="button" data-choice="b">Because doubling the rate halves Δt, which halves the error, and log₂ of a half is −1</button>
+              <button type="button" data-choice="c">Because the exact answer is subtracted</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>e ≈ CΔt¹, so log₂e = log₂C + log₂Δt: a straight line whose slope is the order. A second-order method would fall two units per step.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: a first-order simulation gives 50.00 m at Δt = 0.2 s and 50.60 m at 0.1 s. What is the Richardson estimate of the exact distance?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">51.20 m</button>
+              <button type="button" data-choice="b">50.90 m</button>
+              <button type="button" data-choice="c">50.30 m</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Move = 0.60 m; with p = 1 the denominator is 2¹ − 1 = 1, so Q* ≈ 50.60 + 0.60 = 51.20 m. 50.30 m is the midpoint, which assumes the truth lies between the runs.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Read code: in <code>recordQuarterMile</code> at 9506a8c, what does <code>frac</code> (L158) measure?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The error of the time, as a fraction of Δt</button>
+              <button type="button" data-choice="b">The fraction of 400 m covered so far in the run</button>
+              <button type="button" data-choice="c">How far through the crossing step the car reached 400 m, assuming distance grows in a straight line within the step</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>frac = (400 − x before) ÷ (x after − x before). L160 then records the step's start time plus frac × Δt, so the time does not jump in whole steps.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Predict a change: if the store used a second-order method, halving Δt would divide the quarter-mile error by…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">2, and the Richardson denominator would still be 1</button>
+              <button type="button" data-choice="b">4, and the Richardson denominator would be 2² − 1 = 3</button>
+              <button type="button" data-choice="c">2, and the Richardson denominator would be 3</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>p = 2 gives a ratio of 2² = 4. Each halving then removes three quarters of the error, so the correction is a third of the last move.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Spot the bug: a colleague swaps the operands and writes <code>richardsonCorrection = (coarse - fine) / (2 ** p - 1)</code>. For the EV times 13.343745 s and 13.345709 s, what goes wrong?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The estimate lands on the coarse run, 13.343745 s; the interval has zero width, so every digit looks safe and 13.34 would be shown</button>
+              <button type="button" data-choice="b">Nothing: the sign of an error estimate does not matter</button>
+              <button type="button" data-choice="c">The estimate becomes twice as far above the fine run</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Fine + (coarse − fine) = coarse. The test then compares 13.343745 with itself and passes at any number of decimals. The converged time is about 13.347674 s, which rounds to 13.35. An oracle-style unit test of richardsonCorrection (lab stage 3) catches this; checking the sign against the direction the runs move does too.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Where does a two-run Richardson estimate stop being reliable?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Whenever there is no exact answer</button>
+              <button type="button" data-choice="b">Only for steps larger than 0.1 s</button>
+              <button type="button" data-choice="c">Outside the asymptotic range, or when a discrete event such as the ICE shift interrupt moves with Δt</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The ICE's 60/120 Hz estimate is 14.162644 s, 2.5 ms below the 14.165154 s from the finest pair. A third run would have shown it: the ratio of the first two moves is 0.571, not 2.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-08">← Previous: Slice 08 · Stepping Time Forward</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 09 widgets. Hand ports, with the TypeScript as the source of truth:
+      //   step                <- src/physics/vehicleDynamics.ts integrateLongitudinal @9506a8c (explicit Euler + trapezoid)
+      //   launchAccel/coast   <- src/physics/vehicleDynamics.ts computeLongitudinalForces @9506a8c (flat road)
+      // QUARTER_MILE holds the real store's 400 m times (ev.quarterMile.timeS, ice.quarterMile.timeS)
+      // at Δt = FIXED_DT / 1, 2, 4, …, 128. scripts/__tests__/slice-09-numbers.test.mjs reads this
+      // array from the page and checks every value against src/physics, and checks the hand ports
+      // against the store from 16 Hz up. Rounding happens only for display.
+      (function () {
+        'use strict';
+
+        var QUARTER_MILE = {"hz":[60,120,240,480,960,1920,3840,7680],"ev":[13.34374514,13.34570949,13.346692688,13.347184091,13.347429955,13.347552871,13.347614325,13.347645053],"ice":[14.160275945,14.16146009,14.163532892,14.164466612,14.164895053,14.165034309,14.165094222,14.165124182]};
+
+        var M = 1650; // kg
+        var K = 0.5 * 1.225 * 0.28 * 2.3; // ½ρC_dA, kg/m
+        var ROLLING = 0.012 * M * 9.81; // C_rr·m·g, N
+        var EV_TRACTIVE = (400 * 9 * 0.95) / 0.32; // τ·G·η / r = 10,687.5 N
+        var T_LAUNCH = 1.5; // s, below base speed throughout
+        var V_COAST = 30; // m/s
+        var RATES = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024]; // Hz; 1.5 × rate is a whole number
+
+        function launchAccel(v) {
+          var aero = -K * v * Math.abs(v);
+          var rolling = v === 0 ? -Math.min(EV_TRACTIVE, ROLLING) : -Math.sign(v) * ROLLING;
+          return (EV_TRACTIVE + aero + rolling) / M;
+        }
+        function coastAccel(v) {
+          return v === 0 ? 0 : (-K * v * Math.abs(v) - Math.sign(v) * ROLLING) / M;
+        }
+        // One step: explicit Euler for v, trapezoid for x, Zero-Speed Clamp (Slice 08).
+        function step(s, a, dt) {
+          var v1 = s.v + a * dt;
+          if (s.v !== 0 && Math.sign(v1) !== Math.sign(s.v)) v1 = 0;
+          return { v: v1, x: s.x + 0.5 * (s.v + v1) * dt };
+        }
+
+        var A_NET = EV_TRACTIVE - ROLLING;
+        var EXACT = {
+          launch: Math.sqrt(A_NET / K) * Math.tanh((T_LAUNCH * Math.sqrt(A_NET * K)) / M),
+          coast: (M / (2 * K)) * Math.log(1 + (K * V_COAST * V_COAST) / ROLLING),
+        };
+
+        function run(scenario, hz) {
+          var s;
+          var i;
+          if (scenario === 'launch') {
+            s = { v: 0, x: 0 };
+            for (i = 0; i < T_LAUNCH * hz; i += 1) s = step(s, launchAccel(s.v), 1 / hz);
+            return s.v;
+          }
+          s = { v: V_COAST, x: 0 };
+          while (s.v > 0) s = step(s, coastAccel(s.v), 1 / hz);
+          return s.x;
+        }
+
+        var ERRORS = { launch: [], coast: [] };
+        RATES.forEach(function (hz) {
+          ERRORS.launch.push(run('launch', hz) - EXACT.launch);
+          ERRORS.coast.push(run('coast', hz) - EXACT.coast);
+        });
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          function sci(x, unit) { return P.formatNumber(x, 4, { sci: true }) + ' ' + unit; }
+          function setText(id, text) { document.getElementById(id).textContent = text; }
+
+          // --- Section 3: measure the order.
+          var rateEl = document.getElementById('rate');
+          var orderChart = P.plot(document.getElementById('order-plot'), { series: [] });
+          var orderAnnounce = P.announcer(document.getElementById('order-summary'));
+          var lastOrder = null;
+          function scenario() { return document.querySelector('input[name="scenario"]:checked').value; }
+          function renderOrder() {
+            var sc = scenario();
+            var unit = sc === 'launch' ? 'm/s' : 'm';
+            var j = Number(rateEl.value) - 1;
+            var e = ERRORS[sc];
+            var e1 = e[j];
+            var e2 = e[j + 1];
+            var ratio = e1 / e2;
+            var p = Math.log(ratio) / Math.LN2;
+            var fine = EXACT[sc] + e2;
+            var coarse = EXACT[sc] + e1;
+            var richErr = coarse - fine; // = −(fine − coarse)/(2¹ − 1): the estimated e(Δt/2)
+            lastOrder = { hz: RATES[j], p: p, unit: unit, e2: e2, richErr: richErr };
+            var all = RATES.map(function (hz, i) { return [Math.log2(hz), Math.log2(Math.abs(e[i]))]; });
+            orderChart.update({
+              xLabel: 'log₂ of the step rate (Hz)',
+              yLabel: 'log₂ |error|',
+              x: [1, 10],
+              series: [
+                { label: 'all runs', points: all },
+                { label: 'selected pair', points: [all[j], all[j + 1]] },
+              ],
+            });
+            setText('o-exact', P.formatNumber(EXACT[sc], 7) + ' ' + unit);
+            setText('o-e1', sci(e1, unit));
+            setText('o-e2', sci(e2, unit));
+            setText('o-ratio', P.formatNumber(ratio, 4));
+            setText('o-p', P.formatNumber(p, 4));
+            setText('o-rich', sci(richErr, unit));
+          }
+          function summariseOrder() {
+            orderAnnounce('From ' + lastOrder.hz + ' to ' + 2 * lastOrder.hz + ' Hz the measured order is ' +
+              P.formatNumber(lastOrder.p, 4) + '. Richardson estimates the fine run\'s signed error as ' + sci(lastOrder.richErr, lastOrder.unit) +
+              '; it is ' + sci(lastOrder.e2, lastOrder.unit) + '.');
+          }
+          window.CourseKit.bindRange(rateEl, {
+            format: function (v) { var hz = RATES[v - 1]; return P.formatNumber(hz, 0) + ' Hz (Δt = ' + (hz <= 8 ? P.formatNumber(1 / hz, 3) : '1/' + P.formatNumber(hz, 0)) + ' s)'; },
+            onInput: renderOrder,
+          });
+          rateEl.addEventListener('change', summariseOrder);
+          document.querySelectorAll('input[name="scenario"]').forEach(function (el) {
+            el.addEventListener('change', function () { renderOrder(); summariseOrder(); });
+          });
+          var orderReset = document.getElementById('order-reset');
+          orderReset.addEventListener('click', function () {
+            document.querySelector('input[name="scenario"][value="launch"]').checked = true;
+          });
+          P.bindReset(orderReset, [rateEl]);
+
+          // --- Section 4: the quarter mile, Richardson and the rounding-interval test.
+          var pairEl = document.getElementById('pair');
+          var qmChart = P.plot(document.getElementById('qm-plot'), { series: [] });
+          var qmAnnounce = P.announcer(document.getElementById('qm-summary'));
+          var lastQm = null;
+          function car() { return document.querySelector('input[name="car"]:checked').value; }
+          function digitTest(lo, hi, d) {
+            var a = lo.toFixed(d);
+            var b = hi.toFixed(d);
+            return a === b ? 'safe: ' + a : 'ambiguous: ' + a + ' vs ' + b;
+          }
+          function renderQm() {
+            var c = car();
+            var t = QUARTER_MILE[c];
+            var i = Number(pairEl.value);
+            var coarse = t[i];
+            var fine = t[i + 1];
+            var move = fine - coarse;
+            var est = fine + move; // p = 1, r = 2
+            var next = i + 2 < t.length ? t[i + 2] - fine : null;
+            var lo = Math.min(coarse, est);
+            var hi = Math.max(coarse, est);
+            var d2 = digitTest(lo, hi, 2);
+            var d1 = digitTest(lo, hi, 1);
+            // The test trusts the estimate, which needs p = 1 to hold: the next move must be half this one.
+            var verdict = next === null ? 'No finer run is left to check the ratio, so the estimate is unchecked.'
+              : Math.abs(move / next - 2) > 0.05 ? 'Not trustworthy: the ratio is not near 2, so this estimate (and the test) cannot be relied on.'
+              : 'The ratio is near 2, consistent with p = 1, so the estimate is usable.';
+            var rounding = '2 dp ' + d2 + '; 1 dp ' + d1 + '. ' + verdict;
+            lastQm = { car: c.toUpperCase(), hz: QUARTER_MILE.hz[i], est: est, rounding: rounding };
+            var dtMs = QUARTER_MILE.hz.map(function (hz) { return 1000 / hz; });
+            qmChart.update({
+              xLabel: 'step length Δt (ms)',
+              yLabel: 'time − 60 Hz time (ms)',
+              x: [0, 17],
+              series: [
+                { label: 'store runs', points: t.map(function (v, k) { return [dtMs[k], (v - t[0]) * 1000]; }) },
+                { label: 'pair line', points: [[0, est], [dtMs[i + 1], fine], [dtMs[i], coarse]].map(function (q) { return [q[0], (q[1] - t[0]) * 1000]; }) },
+              ],
+            });
+            setText('q-c', P.formatNumber(coarse, 6) + ' s at ' + P.formatNumber(QUARTER_MILE.hz[i], 0) + ' Hz');
+            setText('q-f', P.formatNumber(fine, 6) + ' s at ' + P.formatNumber(QUARTER_MILE.hz[i + 1], 0) + ' Hz');
+            setText('q-move', P.formatNumber(move * 1000, 4) + ' ms');
+            setText('q-corr', (move >= 0 ? '+' : '') + P.formatNumber(move * 1000, 4) + ' ms (fine run\'s error e ≈ ' + P.formatNumber(-move * 1000, 4) + ' ms)');
+            setText('q-check', next === null ? '— (no finer run)' : P.formatNumber(move / next, 3));
+            setText('q-est', P.formatNumber(est, 6) + ' s');
+            setText('q-2dp', d2);
+            setText('q-1dp', d1);
+            setText('q-verdict', verdict);
+          }
+          function summariseQm() {
+            qmAnnounce(lastQm.car + ', ' + lastQm.hz + ' and ' + 2 * lastQm.hz + ' Hz: estimate ' +
+              P.formatNumber(lastQm.est, 6) + ' s; ' + lastQm.rounding);
+          }
+          window.CourseKit.bindRange(pairEl, {
+            format: function (v) { var hz = QUARTER_MILE.hz[v]; return P.formatNumber(hz, 0) + ' Hz and ' + P.formatNumber(2 * hz, 0) + ' Hz'; },
+            onInput: renderQm,
+          });
+          pairEl.addEventListener('change', summariseQm);
+          document.querySelectorAll('input[name="car"]').forEach(function (el) {
+            el.addEventListener('change', function () { renderQm(); summariseQm(); });
+          });
+          var qmReset = document.getElementById('qm-reset');
+          qmReset.addEventListener('click', function () {
+            document.querySelector('input[name="car"][value="ev"]').checked = true;
+          });
+          P.bindReset(qmReset, [pairEl]);
+        });
+      })();
+    </script>
+  </body>
+</html>
