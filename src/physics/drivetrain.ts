@@ -248,7 +248,7 @@ function computeIceWheelTorque(
 
   // --- Auto upshift due at the step start (the store starts in-step upshifts
   // itself, at the exact crossing time, B9). The whole step is then interrupted.
-  if (inAutoDrive && !state.isShifting && state.gear < ICE_GEAR_COUNT && coupled(state.gear) >= ICE_UPSHIFT_RPM) {
+  if (canIceUpshift(state, input.gearMode, input.gearSelector) && coupled(state.gear) >= ICE_UPSHIFT_RPM) {
     beginIceUpshift(state, v);
   }
 

@@ -232,7 +232,7 @@ Inside one step the acceleration is frozen, so distance is a parabola in time, n
 - **"A smaller step gives the exact answer."** It gives a *less wrong* answer: at 1/120 s the EV time is still 1.96 ms short. Only the extrapolated limit is (nearly) exact.
 - **"First order means the error is small."** It says how the error *changes* with $\Delta t$, not how big it is. A first-order method can be very accurate (the coast-down, 0.155 m in 2.2 km) or not.
 - **"If the order comes out near 1, the method is first order."** Only if the runs are in the asymptotic range and nothing jumps with $\Delta t$. Before B9 the ICE's first ratio was 0.571, which would give a negative "order".
-- **"A smaller step fixes a misplaced event."** It only makes the misplacement smaller, by an amount that jumps about from one $\Delta t$ to the next. Before B9 the ICE ratios settled near 2 only for steps below about 0.5 ms. Locating the event inside the step (B9) fixed it at every step size.
+- **"A smaller step fixes a misplaced event."** It only makes the misplacement smaller, by an amount that jumps about from one $\Delta t$ to the next. Before B9 the ICE ratios settled near 2 only for steps of 0.52 ms (1/1,920 s) or less. Locating the event inside the step (B9) fixed it at every step size.
 - **"One decimal is always safe for the quarter mile now."** It is safe for today's parameters. A different car whose converged time sat just above an $x.x5$ boundary could still round wrong at 60 Hz.
 - **"Characterisation tests check correctness."** They check *sameness*. A wrong value pinned to 1e-9 stays wrong.
 

@@ -27,7 +27,8 @@ import { traceFingerprint } from './defaultTrace';
  *             0.3 s (the store splits the ICE step at both events). Only ICE leaves
  *             change, in the four scenarios with an upshift (including the coast's
  *             start-of-step shift chain); every EV leaf and the locked-4th scenario
- *             are bit-identical over all 6,242 recorded steps.
+ *             are bit-identical over all 6,242 recorded steps. First divergence:
+ *             launch scenario, step 134, ice.velocityMps 15.672232 → 15.619858 m/s.
  *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
 const FINGERPRINT_DEFAULT = '609f6da5d02acc08d0ec7659cb3cb10d370403be1186be0f95997de558638fae';

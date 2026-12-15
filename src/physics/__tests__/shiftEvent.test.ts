@@ -8,7 +8,9 @@ import {
   WHEEL_RADIUS_M,
   stepIceDrivetrain,
 } from '../drivetrain';
+import { createHash } from 'node:crypto';
 import { createSimulationStore, type SimulationStore } from '../simulationStore';
+import { TRACE_SCENARIOS } from './defaultTrace';
 import { computeLongitudinalForces } from '../vehicleDynamics';
 
 /**
@@ -58,6 +60,8 @@ interface ShiftRecord {
   /** That step's bounds, to check the end lies within it. */
   endStep: readonly [number, number];
   restoredTorqueNm: number;
+  /** Speed error at the end of that step against the independent split: 0 Nm to t* + 0.3 s, then the new gear. */
+  endSpeedErrorMps: number;
 }
 
 /** Full-throttle launch at `hz` for `seconds`; returns every upshift with its times. */
@@ -73,6 +77,7 @@ function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftReco
   for (let k = 0; k < Math.round(seconds * hz); k += 1) {
     const t0 = st.timeS;
     const v0 = st.ice.velocityMps;
+    const iceAtStart = { ...st.ice };
     const gear = st.ice.gear;
     let predicted = Number.NaN;
     if (!st.ice.isShifting && gear < ICE_GEAR_COUNT) {
@@ -95,6 +100,7 @@ function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftReco
         measuredEndS: Number.NaN,
         endStep: [Number.NaN, Number.NaN],
         restoredTorqueNm: Number.NaN,
+        endSpeedErrorMps: Number.NaN,
       };
       pending = Number.NaN;
       // Split physics: drive torque up to t*, then zero torque from v* to t₁.
@@ -112,6 +118,25 @@ function launch(hz: number, seconds = 20, gradePercent = 0): { shifts: ShiftReco
       current.measuredEndS = t0 + remainingAtStart;
       current.endStep = [t0, t1];
       current.restoredTorqueNm = st.ice.wheelTorqueNm;
+      // Independent of the store's timer: the end is t* + 0.3 s with t* from the
+      // prediction. Zero torque from t₀ to the end, then the new gear's torque at
+      // the speed reached there, each sub-interval explicit Euler.
+      const endS = current.predictedOnsetS + ICE_SHIFT_DURATION_S;
+      if (endS > t0 && endS <= t1 + TOL_S) {
+        const h1 = endS - t0;
+        const vEnd = v0 + computeLongitudinalForces(0, v0, gradePercent).accelerationMps2 * h1;
+        const newGear = { ...iceAtStart, gear: iceAtStart.targetGear, isShifting: false, shiftTimerS: 0 };
+        const torque = stepIceDrivetrain(newGear, {
+          velocityMps: vEnd,
+          throttle: st.controls.throttle,
+          gearMode: st.controls.iceGearMode,
+          clutchMode: st.controls.iceClutchMode,
+          gearSelector: st.controls.gearSelector,
+          dt: t1 - endS,
+        });
+        const v1 = vEnd + computeLongitudinalForces(torque, vEnd, gradePercent).accelerationMps2 * (t1 - endS);
+        current.endSpeedErrorMps = Math.abs(st.ice.velocityMps - v1);
+      }
       shifts.push(current);
       current = null;
     }
@@ -134,7 +159,10 @@ describe('B9: the upshift interrupt starts and ends at its exact times', () => {
 
   it.each(RATES)('the interrupt lasts 0.300 s from the predicted crossing, not a whole number of steps, at %i Hz', (hz) => {
     for (const s of launch(hz).shifts) {
-      // Measured where it happens (the step it finished in), against the independent onset.
+      // Physics, independent of the store's timer: the speed at the end of the step the
+      // shift finished in matches 0 Nm until t* + 0.3 s and the new gear after it.
+      expect(s.endSpeedErrorMps).toBeLessThan(TOL_V);
+      // Bookkeeping: the store's own end time agrees with t* + 0.3 s.
       expect(Math.abs(s.measuredEndS - s.predictedOnsetS - ICE_SHIFT_DURATION_S)).toBeLessThan(TOL_S);
       expect(s.measuredEndS).toBeGreaterThan(s.endStep[0]);
       expect(s.measuredEndS).toBeLessThanOrEqual(s.endStep[1] + TOL_S);
@@ -168,9 +196,10 @@ describe('B9: the upshift interrupt starts and ends at its exact times', () => {
       const d1 = (t[0] ?? 0) - (t[1] ?? 0);
       const d2 = (t[1] ?? 0) - (t[2] ?? 0);
       const d3 = (t[2] ?? 0) - (t[3] ?? 0);
-      // Measured ratios 1.96–2.00; ±0.1 band around 2 (contract R13.5 style trust band).
-      expect(Math.abs(d1 / d2 - 2)).toBeLessThan(0.1);
-      expect(Math.abs(d2 / d3 - 2)).toBeLessThan(0.1);
+      // Measured 1.956–1.998 here (shift onsets); before B9 this test fails.
+      // Band ±0.05, the lesson's verdict band.
+      expect(Math.abs(d1 / d2 - 2)).toBeLessThan(0.05);
+      expect(Math.abs(d2 / d3 - 2)).toBeLessThan(0.05);
     }
   });
 
@@ -180,6 +209,32 @@ describe('B9: the upshift interrupt starts and ends at its exact times', () => {
     for (const s of shifts) {
       expect(Math.abs(s.onsetS - s.predictedOnsetS)).toBeLessThan(TOL_S);
       expect(Math.abs(s.measuredEndS - s.predictedOnsetS - ICE_SHIFT_DURATION_S)).toBeLessThan(TOL_S);
+      expect(s.endSpeedErrorMps).toBeLessThan(TOL_V);
     }
+  });
+});
+
+describe('B9 leaves every run without an upshift bit-identical', () => {
+  // Characterisation (hashes computed with this helper on master 229b6cb, before B9, and
+  // unchanged after it). A later fix that moves EV or locked-4th ICE state (e.g. B8's
+  // angles) re-pins these with the R20.5 evidence; B9 must not.
+  const exact = (_key: string, value: unknown): unknown =>
+    typeof value === 'number' ? (Object.is(value, -0) ? '-0' : value.toString()) : value;
+
+  it('characterisation: every EV state leaf after every step of every trace scenario', () => {
+    const hash = createHash('sha256');
+    for (const scenario of TRACE_SCENARIOS) {
+      hash.update(scenario.name);
+      scenario.run(() => createSimulationStore(), (store) => hash.update(JSON.stringify(store.getMutableState().ev, exact)));
+    }
+    expect(hash.digest('hex')).toBe('f56a215eb1594b191ff83c0b3cf83b463d05ff3360bacb3f1371c8833541978f');
+  });
+
+  it('characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)', () => {
+    const scenario = TRACE_SCENARIOS.find((s) => s.name.startsWith('locked 4th'));
+    expect(scenario).toBeDefined();
+    const hash = createHash('sha256');
+    scenario?.run(() => createSimulationStore(), (store) => hash.update(JSON.stringify(store.getMutableState().ice, exact)));
+    expect(hash.digest('hex')).toBe('83fdf973b361a28093a87202ad750333101dfe70a6c64b00b57994680dfff624');
   });
 });

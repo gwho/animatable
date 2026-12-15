@@ -163,7 +163,6 @@ function controlsEqual(a: Readonly<SimulationControls>, b: Readonly<SimulationCo
   );
 }
 
-/** Records the first 400 m crossing, interpolated within the step that made it. */
 /**
  * Most shift events the ICE handles inside one step (B9). A step holds at most
  * one end and one onset at the store's step sizes; past the cap the rest of the
@@ -171,6 +170,7 @@ function controlsEqual(a: Readonly<SimulationControls>, b: Readonly<SimulationCo
  */
 const MAX_ICE_EVENTS_PER_STEP = 4;
 
+/** Records the first 400 m crossing, interpolated within the step that made it. */
 function recordQuarterMile(vehicle: VehicleKinematics, prevDistanceM: number, prevVelocityMps: number, stepStartS: number, dt: number): void {
   if (vehicle.quarterMile !== null || prevDistanceM >= QUARTER_MILE_M || vehicle.distanceM < QUARTER_MILE_M) return;
   const span = vehicle.distanceM - prevDistanceM;
@@ -381,7 +381,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
           h = ice.shiftTimerS; // the shift ends inside this step
         } else if (canIceUpshift(ice, c.iceGearMode, selector)) {
           const crossing = upshiftCrossingS(input);
-          if (crossing <= left) {
+          if (crossing !== Infinity) {
             h = crossing;
             onset = true;
           }
@@ -400,8 +400,12 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   /**
    * Time (s) from now until the ICE reaches its upshift speed if it keeps this
-   * sub-step's acceleration, or Infinity if it does not get there. Uses a copy of
-   * the drivetrain so the probe changes nothing.
+   * sub-step's acceleration, or Infinity if it does not get there within `input.dt`.
+   * The probe runs the drivetrain on `iceProbe`, a scratch copy of the whole ICE
+   * state (shallow: its `forces` and `quarterMile` alias the live objects, which
+   * stepIceDrivetrain never writes), so the live state is untouched. Exact because
+   * the coupled drive torque does not depend on dt (only the Neutral free-rev and
+   * the clutch temperature do), so probing with `input.dt` gives the sub-step's torque.
    */
   function upshiftCrossingS(input: Parameters<typeof stepIceDrivetrain>[1]): number {
     const ice = state.ice;

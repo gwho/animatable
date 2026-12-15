@@ -239,12 +239,12 @@ describe('Slice 09: B9 limitation prose (tutorial)', () => {
     quoted((14 / 45) * 1000, 311, 0.5);
   });
 
-  it('before B9 (fixture) the ratios were near 2 only for steps below about 0.5 ms (1/1,920 s and finer)', () => {
+  it('before B9 (fixture) the ratios were near 2 only for steps of 0.52 ms (1/1,920 s) or less', () => {
     const d = iceBeforeB9.slice(1).map((t, i) => t - iceBeforeB9[i]);
     const near = d.slice(1).map((x, i) => Math.abs(d[i] / x - 2) <= 0.05);
     // The only passing ratio uses the 1/1,920, 1/3,840 and 1/7,680 s runs.
     assert.deepEqual(near, [false, false, false, false, false, true]);
-    quoted(1000 / 1920, 0.5, 0.05);
+    quoted(1000 / 1920, 0.52, 0.005);
   });
 });
 
