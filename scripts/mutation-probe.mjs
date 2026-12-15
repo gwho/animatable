@@ -18,12 +18,14 @@
 //   FINGERPRINT-ONLY  only fingerprint (whole-state characterisation) tests fail
 //   SURVIVED          every test passed
 //   EQUIVALENT        survived, and listed in EQUIVALENT with a justification
-//   INVALID           the runner crashed, no tests ran, or test files failed to load and
-//                     no assertion failed anywhere; never counted as a kill. A file that
-//                     fails to load never counts towards a kill in any class.
-// --without-fingerprint excludes every test file that uses the fingerprint, to show
-// the dedicated tests kill each mutant on their own.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+//   INVALID           no assertion failed, and the runner crashed, timed out, exited
+//                     non-zero (e.g. an unhandled error), ran no tests, or a test file
+//                     failed to load; never counted as a kill. Only failing assertions
+//                     ever count: a file that fails to load counts for nothing.
+// --without-fingerprint skips the FINGERPRINT_TESTS (by exact title), to show the
+// dedicated tests kill each mutant on their own.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,9 +82,22 @@ export function applyMutant(source, [name, , find, replace]) {
   return source.replace(find, replace);
 }
 
-/** Test files that use the whole-state fingerprint (P1's characterisation test). */
-export const FINGERPRINT_FILES = ['src/physics/__tests__/params.test.ts'];
-const FINGERPRINT_TEST = /fingerprint/i;
+/**
+ * The tests that use the whole-state fingerprint (P1's characterisation tests), by
+ * file and exact title. They are classified, and excluded by --without-fingerprint,
+ * by this list alone, so a dedicated test in the same file still counts as dedicated.
+ * scripts/__tests__/mutation-probe.test.mjs checks every entry still exists.
+ */
+export const FINGERPRINT_TESTS = [
+  ['params.test.ts', 'characterisation: no params reproduces the pre-P1 fingerprint of every state leaf after every step'],
+  ['params.test.ts', 'params: {} and every default spelled out give the same fingerprint'],
+  ['params.test.ts', 'the same overrides give a bit-identical trace'],
+];
+const isFingerprintTest = (fileName, title) => FINGERPRINT_TESTS.some(([f, t]) => f === fileName && t === title);
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A Vitest -t pattern that matches every test except the fingerprint tests. */
+export const WITHOUT_FINGERPRINT_PATTERN = `^(?!.*(?:${FINGERPRINT_TESTS.map(([, t]) => escapeRegExp(t)).join('|')})$)`;
+const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * Mutants shown to be equivalent (no observable behaviour can differ), each with
@@ -94,38 +109,59 @@ export const EQUIVALENT = {};
  * Classifies one Vitest JSON report (or its absence) into the R20.7 classes.
  * `report` is the parsed `--reporter=json` output, or null when none was written.
  */
-export function classifyRun(name, report) {
+export function classifyRun(name, report, exit = { code: 0, stderr: '' }) {
+  if (exit.timedOut) return { kind: 'INVALID', reason: 'timed out', failed: [] };
   if (!report || typeof report !== 'object' || !Array.isArray(report.testResults)) {
-    return { kind: 'INVALID', reason: 'no JSON report (runner crashed?)', failed: [] };
+    return { kind: 'INVALID', reason: `no JSON report (exit ${exit.code}${exit.signal ? `, ${exit.signal}` : ''}): ${firstLines(exit.stderr)}`, failed: [] };
   }
   const brokenFiles = report.testResults
     .filter((f) => f.status === 'failed' && !(f.assertionResults ?? []).some((a) => a.status === 'failed'))
     .map((f) => `${f.name.split('/').pop()}: ${String(f.message ?? '').split('\n')[0]}`);
-  const failed = report.testResults.flatMap((f) =>
-    (f.assertionResults ?? []).filter((a) => a.status === 'failed').map((a) => `${f.name.split('/').pop()} > ${a.fullName ?? a.title}`),
-  );
-  // A file that fails to load is not a kill: only failing assertions are. With no
-  // failing assertion anywhere, a load failure or an empty run makes the run INVALID.
+  const failed = [];
+  const dedicated = [];
+  for (const f of report.testResults) {
+    const fileName = f.name.split('/').pop();
+    for (const a of f.assertionResults ?? []) {
+      if (a.status !== 'failed') continue;
+      const label = `${fileName} > ${a.fullName ?? a.title}`;
+      failed.push(label);
+      if (!isFingerprintTest(fileName, a.title)) dedicated.push(label);
+    }
+  }
+  // Only failing assertions count as kills. A file that fails to load counts for
+  // nothing; with no failing assertion anywhere, a load failure, a non-zero exit
+  // (for example an unhandled error) or an empty run makes the run INVALID.
   const loadNote = brokenFiles.length > 0 ? `files that failed to load (not counted): ${brokenFiles.join('; ')}` : '';
   if (failed.length === 0 && brokenFiles.length > 0) return { kind: 'INVALID', reason: loadNote, failed };
   if (!(report.numTotalTests > 0)) return { kind: 'INVALID', reason: 'no tests ran', failed };
+  if (failed.length === 0 && (exit.code !== 0 || report.success === false)) {
+    return { kind: 'INVALID', reason: `no assertion failed but the run did (exit ${exit.code}): ${firstLines(exit.stderr)}`, failed };
+  }
   if (failed.length === 0) {
     const id = name.split(' ')[0];
     return EQUIVALENT[id] ? { kind: 'EQUIVALENT', reason: EQUIVALENT[id], failed } : { kind: 'SURVIVED', reason: '', failed };
   }
-  const dedicated = failed.filter((t) => !FINGERPRINT_TEST.test(t));
   return { kind: dedicated.length > 0 ? 'DEDICATED' : 'FINGERPRINT-ONLY', reason: loadNote, failed, dedicated };
 }
 
+function firstLines(text, n = 3) {
+  return String(text ?? '').split('\n').filter((l) => l.trim() !== '').slice(0, n).join(' / ');
+}
+
 function runVitest(root, withoutFingerprint) {
-  const out = join(root, '.mutation-probe-report.json');
-  rmSync(out, { force: true });
+  const dir = mkdtempSync(join(tmpdir(), 'mutation-probe-'));
+  const out = join(dir, 'report.json');
   const args = ['vitest', 'run', '--reporter=json', `--outputFile=${out}`];
-  if (withoutFingerprint) for (const f of FINGERPRINT_FILES) args.push('--exclude', f);
+  if (withoutFingerprint) args.push('--testNamePattern', WITHOUT_FINGERPRINT_PATTERN);
+  const exit = { code: 0, signal: null, stderr: '', timedOut: false };
   try {
-    execFileSync('npx', args, { cwd: root, stdio: 'ignore' });
-  } catch {
-    // A failing test exits non-zero; the report says why. A crash leaves no report.
+    execFileSync('npx', args, { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: RUN_TIMEOUT_MS });
+  } catch (error) {
+    // A failing test exits non-zero and the report says why; a crash leaves no report.
+    exit.code = error.status ?? -1;
+    exit.signal = error.signal ?? null;
+    exit.stderr = String(error.stderr ?? '');
+    exit.timedOut = error.code === 'ETIMEDOUT';
   }
   let report = null;
   try {
@@ -133,18 +169,20 @@ function runVitest(root, withoutFingerprint) {
   } catch {
     report = null;
   }
-  rmSync(out, { force: true });
-  return report;
+  rmSync(dir, { recursive: true, force: true });
+  return { report, exit };
 }
 
-function main(root, ...rest) {
+function main(...argv) {
+  const [root, onlyList] = argv.filter((a) => !a.startsWith('--'));
+  const rest = argv.filter((a) => a.startsWith('--'));
   if (!root) throw new Error('usage: node scripts/mutation-probe.mjs <clean worktree> [M1,M2,...] [--without-fingerprint] [--json=out.json]');
   const withoutFingerprint = rest.includes('--without-fingerprint');
   const jsonOut = rest.find((a) => a.startsWith('--json='))?.slice('--json='.length);
-  const onlyList = rest.find((a) => !a.startsWith('--'));
   const dirty = execFileSync('git', ['status', '--porcelain', '--', PHYSICS_DIR], { cwd: root, encoding: 'utf8' });
   if (dirty.trim() !== '') throw new Error(`refusing to run: ${PHYSICS_DIR} has uncommitted changes in ${root}`);
-  const baseline = classifyRun('baseline', runVitest(root, withoutFingerprint));
+  const base = runVitest(root, withoutFingerprint);
+  const baseline = classifyRun('baseline', base.report, base.exit);
   if (baseline.kind !== 'SURVIVED') throw new Error(`the unmutated suite must pass first: ${baseline.kind} ${baseline.reason} ${baseline.failed.join('; ')}`);
   const only = onlyList ? new Set(onlyList.split(',')) : null;
   const rows = [];
@@ -156,7 +194,8 @@ function main(root, ...rest) {
     writeFileSync(path, applyMutant(original, mutant));
     let result;
     try {
-      result = classifyRun(name, runVitest(root, withoutFingerprint));
+      const run = runVitest(root, withoutFingerprint);
+      result = classifyRun(name, run.report, run.exit);
     } finally {
       writeFileSync(path, original);
     }

@@ -2,8 +2,8 @@
 // mutant's pattern must still occur exactly once in today's physics source.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { EQUIVALENT, FINGERPRINT_FILES, MUTANTS, PHYSICS_DIR, applyMutant, classifyRun } from '../mutation-probe.mjs';
+import { readFileSync } from 'node:fs';
+import { EQUIVALENT, FINGERPRINT_TESTS, MUTANTS, PHYSICS_DIR, WITHOUT_FINGERPRINT_PATTERN, applyMutant, classifyRun } from '../mutation-probe.mjs';
 
 const root = new URL('../../', import.meta.url);
 
@@ -67,7 +67,7 @@ test('classifyRun: all green is SURVIVED, or EQUIVALENT only when justified in E
 });
 
 test('classifyRun: only fingerprint tests failing is FINGERPRINT-ONLY; any other failure is DEDICATED', () => {
-  const fp = file('params.test.ts', fail('characterisation: no params reproduces the pre-P1 fingerprint'), pass('other'));
+  const fp = file('params.test.ts', fail(FINGERPRINT_TESTS[0][1]), pass('other'));
   assert.equal(classifyRun('M1 x', { numTotalTests: 2, testResults: [fp] }).kind, 'FINGERPRINT-ONLY');
   const both = { numTotalTests: 3, testResults: [fp, file('kinematicAngles.test.ts', fail('wheel angle follows travel'))] };
   const r = classifyRun('M1 x', both);
@@ -75,6 +75,30 @@ test('classifyRun: only fingerprint tests failing is FINGERPRINT-ONLY; any other
   assert.deepEqual(r.dedicated, ['kinematicAngles.test.ts > wheel angle follows travel']);
 });
 
-test('the fingerprint files the probe can exclude exist', () => {
-  for (const f of FINGERPRINT_FILES) assert.ok(existsSync(new URL(f, root)), f);
+test('classifyRun: a dedicated test in the fingerprint file still counts as dedicated', () => {
+  const r = classifyRun('M1 x', { numTotalTests: 2, testResults: [file('params.test.ts', fail('P1 analytic reference cases aero force'), fail(FINGERPRINT_TESTS[1][1]))] });
+  assert.equal(r.kind, 'DEDICATED');
+  assert.equal(r.dedicated.length, 1);
+});
+
+test('classifyRun: a non-zero exit with no failing assertion (unhandled error) is INVALID, and so is a timeout', () => {
+  const green = { numTotalTests: 1, success: false, testResults: [file('a.test.ts', pass('ok'))] };
+  const r = classifyRun('M1 x', green, { code: 1, stderr: 'Unhandled error\n at x' });
+  assert.equal(r.kind, 'INVALID');
+  assert.match(r.reason, /exit 1.*Unhandled error/);
+  assert.equal(classifyRun('M1 x', null, { code: -1, timedOut: true }).kind, 'INVALID');
+});
+
+test('every listed fingerprint test exists, verbatim, in its file', () => {
+  for (const [f, title] of FINGERPRINT_TESTS) {
+    const source = readFileSync(new URL(`${PHYSICS_DIR}__tests__/${f}`, root), 'utf8');
+    assert.ok(source.includes(`it('${title}'`), `${f}: ${title}`);
+  }
+});
+
+test('--without-fingerprint skips exactly the fingerprint tests', () => {
+  const re = new RegExp(WITHOUT_FINGERPRINT_PATTERN);
+  for (const [, title] of FINGERPRINT_TESTS) assert.equal(re.test(`P1 some describe ${title}`), false, title);
+  assert.equal(re.test('P1 analytic reference cases aero force at 30 m/s'), true);
+  assert.equal(re.test('correctness: creep from rest a = 0.03'), true);
 });
