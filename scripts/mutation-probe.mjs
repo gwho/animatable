@@ -89,9 +89,12 @@ export function applyMutant(source, [name, , find, replace]) {
  * scripts/__tests__/mutation-probe.test.mjs checks every entry still exists.
  */
 export const FINGERPRINT_TESTS = [
-  ['params.test.ts', 'characterisation: no params reproduces the pre-P1 fingerprint of every state leaf after every step'],
+  ['params.test.ts', 'characterisation: no params reproduces the pinned default fingerprint of every state leaf after every step'],
   ['params.test.ts', 'params: {} and every default spelled out give the same fingerprint'],
   ['params.test.ts', 'the same overrides give a bit-identical trace'],
+  // B9 (#83): hash pins of the EV and the locked-4th ICE trace, fingerprints by construction.
+  ['shiftEvent.test.ts', 'characterisation: every EV state leaf after every step of every trace scenario'],
+  ['shiftEvent.test.ts', 'characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)'],
 ];
 const isFingerprintTest = (fileName, title) => FINGERPRINT_TESTS.some(([f, t]) => f === fileName && t === title);
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
