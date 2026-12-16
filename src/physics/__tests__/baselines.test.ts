@@ -43,6 +43,12 @@ function zeroTo100(controls: Partial<SimulationControls> = {}): { ice: number; e
 }
 
 describe('characterisation: drag-strip baselines at 60 Hz (measured at 960fbb1)', () => {
+  // ICE values re-baselined in B9 (#82). Before (960fbb1 … 229b6cb) the upshift
+  // started at the next step after the 6,200 rpm crossing, so the car kept full
+  // torque a little longer: 14.160275944783452 s and 44.16050415720766 m/s. B9
+  // starts each interrupt at the crossing itself: +1.863275 ms (+0.0132 %) and
+  // −0.000893 m/s (−0.0020 %). The EV values are unchanged (bit-identical).
+  // Correctness lives in shiftEvent.test.ts.
   it('characterisation: quarter-mile (400 m) elapsed time and trap speed', () => {
     const store = createSimulationStore({ initialControls: { throttle: 1 } });
     const { ice, ev } = store.getMutableState();
@@ -52,15 +58,18 @@ describe('characterisation: drag-strip baselines at 60 Hz (measured at 960fbb1)'
     expect(ice.quarterMile).not.toBeNull();
     expect(ev.quarterMile).not.toBeNull();
     closeTo(ev.quarterMile!.timeS, 13.343745139888949, SAME_ENGINE_TOL);
-    closeTo(ice.quarterMile!.timeS, 14.160275944783452, SAME_ENGINE_TOL);
+    closeTo(ice.quarterMile!.timeS, 14.162139219740432, SAME_ENGINE_TOL);
     closeTo(ev.quarterMile!.trapSpeedMps, 47.47320716586463, SAME_ENGINE_TOL);
-    closeTo(ice.quarterMile!.trapSpeedMps, 44.16050415720766, SAME_ENGINE_TOL);
+    closeTo(ice.quarterMile!.trapSpeedMps, 44.15961140240405, SAME_ENGINE_TOL);
   });
 
+  // ICE re-baselined in B9 (#82): 6.010885442351664 s → 6.013012252457216 s
+  // (+2.126810 ms, +0.0354 %): the 1→2 upshift (at 2.24 s) now starts at the
+  // crossing. EV unchanged.
   it('characterisation: 0–100 km/h time, interpolated inside the crossing step', () => {
     const t = zeroTo100();
     closeTo(t.ev, 5.025221808105237, SAME_ENGINE_TOL);
-    closeTo(t.ice, 6.010885442351664, SAME_ENGINE_TOL);
+    closeTo(t.ice, 6.013012252457216, SAME_ENGINE_TOL);
   });
 
   // Re-baselined in B3 (#40). At 960fbb1/08ddbee the field-weakening-off cliff

@@ -65,7 +65,7 @@ The roadmap is 19 course slices (08–26) plus a maths primer M1, in three track
 | --- | --- | --- | --- |
 | A Trustworthy numbers | 09 | How wrong is the displayed quarter-mile time? (truncation error, order of accuracy) | B6 (done, #63). **Done** (#67) |
 | | 10 | Where does every joule go? (energy ledger) | B1 (done) |
-| | 11 | Cliffs, shifts and events (crossing interpolation) | B3 (done), **B9** shift duration ⌈0.3/dt⌉ (F17), **B8** wheel/rotor angle quadrature (F16) |
+| | 11 | Cliffs, shifts and events (crossing interpolation) | B3 (done), B9 shift onset and end at their exact times (F17, fixed with the Slice 09 update in the PR that closes #82), **B8** wheel/rotor angle quadrature (F16) |
 | | 12 | First-order lags done right (exact exponential) | **B10** exact lag α = 1 − e^(−dt/τ) (F18) |
 | B Vehicle realism | 13 | Which parameter matters most? (sensitivity) | feat P1 `SimParams` (done, #69, [ADR 0007](../adr/0007-sim-params.md)) |
 | | 14 | Equivalent mass of rotating parts | P1, **feat P2** |
