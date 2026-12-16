@@ -138,16 +138,48 @@ export function ledgerWorkMagnitudeJ(l: Readonly<VehicleEnergyLedger>): number {
   return sum;
 }
 
+/** Every ledger field, in display order. Views have no own enumerable fields: iterate this list. */
+export const ENERGY_LEDGER_FIELDS = Object.freeze([
+  'kineticEnergyJ',
+  ...VEHICLE_WORK_FIELDS,
+  'drivelineLossJ',
+  'clutchHeatJ',
+] as const satisfies readonly (keyof VehicleEnergyLedger)[]);
+
 /**
- * A read-only view of a ledger: getters only, frozen, so a write throws at run
- * time as well as failing the type check. Reads are live and allocation-free.
+ * A read-only view of one ledger. The getters live once on the class
+ * prototype and are shared by every view, so a view costs one small object
+ * however many fields it has. The ledger sits in a private field (#ledger),
+ * the instance is frozen, and there are no setters: a write fails the type
+ * check and throws at run time. Reads are live and allocation-free.
  */
-export function createEnergyLedgerView(ledger: Readonly<MutableVehicleEnergyLedger>): Readonly<VehicleEnergyLedger> {
-  const view = {} as VehicleEnergyLedger;
-  for (const key of Object.keys(ledger) as (keyof VehicleEnergyLedger)[]) {
-    Object.defineProperty(view, key, { enumerable: true, get: () => ledger[key] });
+class EnergyLedgerView implements VehicleEnergyLedger {
+  readonly #ledger: Readonly<MutableVehicleEnergyLedger>;
+
+  constructor(ledger: Readonly<MutableVehicleEnergyLedger>) {
+    this.#ledger = ledger;
+    Object.freeze(this);
   }
-  return Object.freeze(view);
+
+  get kineticEnergyJ(): number { return this.#ledger.kineticEnergyJ; }
+  get tractiveWorkJ(): number { return this.#ledger.tractiveWorkJ; }
+  get aeroWorkJ(): number { return this.#ledger.aeroWorkJ; }
+  get rollingWorkJ(): number { return this.#ledger.rollingWorkJ; }
+  get gradeWorkJ(): number { return this.#ledger.gradeWorkJ; }
+  get constraintWorkJ(): number { return this.#ledger.constraintWorkJ; }
+  get parkPawlWorkJ(): number { return this.#ledger.parkPawlWorkJ; }
+  get externalWorkJ(): number { return this.#ledger.externalWorkJ; }
+  get drivelineLossJ(): number { return this.#ledger.drivelineLossJ; }
+  get clutchHeatJ(): number { return this.#ledger.clutchHeatJ; }
+
+  /** JSON.stringify sees prototype getters only through this. */
+  toJSON(): VehicleEnergyLedger {
+    return { ...this.#ledger };
+  }
+}
+
+export function createEnergyLedgerView(ledger: Readonly<MutableVehicleEnergyLedger>): Readonly<VehicleEnergyLedger> {
+  return new EnergyLedgerView(ledger);
 }
 
 /** Discrete-conservation residual KE − ΣW (J). Near zero proves bookkeeping, not physics. */

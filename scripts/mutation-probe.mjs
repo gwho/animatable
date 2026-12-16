@@ -56,7 +56,7 @@ export const MUTANTS = [
  ['M33 wheel angle sign', 'simulationStore.ts', 'vehicle.wheelAngleRad + (vehicle.velocityMps', 'vehicle.wheelAngleRad - (vehicle.velocityMps'],
  ['M34 rotor angle drop dt', 'simulationStore.ts', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)) * dt)', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)))'],
  ['M35 sign reversal clamp removed', 'vehicleDynamics.ts', 'if (s0 !== 0 && signWithDeadband(v1) !== s0) v1 = 0;', ''],
- ['M36 v1 uses accel*step*0.5', 'vehicleDynamics.ts', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step;', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step * 0.5;'],
+ ['M36 v1 uses accel*step*0.5', 'vehicleDynamics.ts', 'let v1 = eulerVelocity(v0, accelerationMps2, step);', 'let v1 = eulerVelocity(v0, accelerationMps2, step * 0.5);'],
  ['M37 ICE peak torque 360->380', 'powertrains.ts', 'ICE_PEAK_TORQUE_NM = 360', 'ICE_PEAK_TORQUE_NM = 380'],
  ['M38 downshift threshold 2000->1500', 'drivetrain.ts', 'ICE_DOWNSHIFT_RPM = 2_000', 'ICE_DOWNSHIFT_RPM = 1_500'],
  ['M39 gear ratio 2nd 2.4->2.0', 'drivetrain.ts', '[3.8, 2.4, 1.7', '[3.8, 2.0, 1.7'],

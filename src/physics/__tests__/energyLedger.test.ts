@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EV_DRIVETRAIN_EFFICIENCY, ICE_DRIVETRAIN_EFFICIENCY } from '../drivetrain';
-import { ledgerResidualJ, ledgerWorkMagnitudeJ, type VehicleEnergyLedger } from '../energyLedger';
+import { ENERGY_LEDGER_FIELDS, ledgerResidualJ, ledgerWorkMagnitudeJ, type VehicleEnergyLedger } from '../energyLedger';
 import { PARK_PAWL_ENGAGE_MPS, createSimulationStore, type SimulationStore, type SimulationStoreOptions } from '../simulationStore';
 import {
   computeLongitudinalForces,
@@ -451,8 +451,9 @@ describe('energy ledger: lifetime and isolation', () => {
     const store = storeWith({ throttle: 1 });
     for (let i = 0; i < 120; i += 1) store.step(1 / 60);
     store.reset();
-    for (const l of Object.values(store.getEnergyLedger())) {
-      for (const value of Object.values(l)) expect(value).toBe(0);
+    const { ice, ev } = store.getEnergyLedger();
+    for (const l of [ice, ev]) {
+      for (const key of ENERGY_LEDGER_FIELDS) expect(l[key], key).toBe(0);
     }
   });
 
@@ -462,6 +463,23 @@ describe('energy ledger: lifetime and isolation', () => {
     a.step(1 / 60);
     expect(b.getEnergyLedger().ev.tractiveWorkJ).toBe(0);
     expect(a.getEnergyLedger().ev).not.toBe(b.getEnergyLedger().ev);
+  });
+
+  it('every field is readable through the view, and the field list matches the stored ledger', () => {
+    const store = storeWith({ throttle: 1 });
+    for (let i = 0; i < 90; i += 1) store.step(1 / 60);
+    const ice = store.getEnergyLedger().ice;
+    const stored = JSON.parse(JSON.stringify(ice)) as Record<string, number>;
+    expect(Object.keys(stored).sort()).toEqual([...ENERGY_LEDGER_FIELDS].sort());
+    for (const key of ENERGY_LEDGER_FIELDS) expect(ice[key], key).toBe(stored[key]);
+    expect(ice.clutchHeatJ).toBeGreaterThan(0);
+  });
+
+  it('views share their getters (no per-view copies)', () => {
+    const a = storeWith({}).getEnergyLedger();
+    const b = storeWith({}).getEnergyLedger();
+    expect(Object.getPrototypeOf(a.ice)).toBe(Object.getPrototypeOf(b.ev));
+    expect(Object.getOwnPropertyNames(a.ice)).toEqual([]);
   });
 
   it('is read-only at compile time and at run time', () => {
