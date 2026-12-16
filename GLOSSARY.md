@@ -287,3 +287,13 @@ A frozen record of results from an earlier model, kept so a course can show "bef
 Cutting a simulation step at the instant a discrete event happens inside it, so the event takes effect at its own time rather than at the next step boundary. Within an explicit Euler step the acceleration is constant, so the speed is a straight line and the crossing of a speed threshold $v^*$ is at $s^* = (v^* - v_0)/a$ (an **exact identity** of the scheme). The store splits the EV step at a Torque Cliff (ADR 0008) and the ICE step at each upshift's onset and end (B9, ADR 0010). A smaller step only shrinks a misplaced event; an event split removes it.
 
 *Code:* `integrateLongitudinalWithBoundary` in `src/physics/vehicleDynamics.ts`; `stepIce` in `src/physics/simulationStore.ts`; tested in `src/physics/__tests__/shiftEvent.test.ts`.
+
+## Energy Ledger
+
+Per-car running totals of every energy flow since reset, booked once per integration sub-interval (so event splits are included): tractive, aerodynamic, rolling and grade work, Constraint Work, park-pawl and external energy on the *vehicle* boundary, and driveline loss and clutch heat on the separate *upstream* boundary. Each `…WorkJ` is work done on the vehicle (J). The vehicle balance is KE = Σ works; its residual measures discrete energy conservation only, not accuracy or physical fidelity (ADR 0011).
+
+*Code:* `src/physics/energyLedger.ts`; `store.getEnergyLedger()`; tested in `src/physics/__tests__/energyLedger.test.ts`.
+
+## Constraint Work
+
+The energy change caused when the integrator overrides its own Euler velocity: the zero-speed stop, the deadband snap and the snap to a cliff speed. With Δx = ½(v₀ + v₁)h it equals ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly, where v₁ᵘ = v₀ + a·h is the Euler velocity before the override (an **exact identity** of the scheme). Booked from that formula, never as a balancing residual.

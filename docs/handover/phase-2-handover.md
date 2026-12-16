@@ -64,7 +64,7 @@ The roadmap is 19 course slices (08–26) plus a maths primer M1, in three track
 | Track | Slice | Central question | Production PRs that must merge first |
 | --- | --- | --- | --- |
 | A Trustworthy numbers | 09 | How wrong is the displayed quarter-mile time? (truncation error, order of accuracy) | B6 (done, #63). **Done** (#67) |
-| | 10 | Where does every joule go? (energy ledger) | B1 (done) |
+| | 10 | Where does every joule go? (energy ledger) | B1 (done), energy ledger feat (S2, ADR 0011) |
 | | 11 | Cliffs, shifts and events (crossing interpolation) | B3 (done), B9 shift onset and end at their exact times (F17, fixed with the Slice 09 update in the PR that closes #82), **B8** wheel/rotor angle quadrature (F16) |
 | | 12 | First-order lags done right (exact exponential) | **B10** exact lag α = 1 − e^(−dt/τ) (F18) |
 | B Vehicle realism | 13 | Which parameter matters most? (sensitivity) | feat P1 `SimParams` (done, #69, [ADR 0007](../adr/0007-sim-params.md)) |
