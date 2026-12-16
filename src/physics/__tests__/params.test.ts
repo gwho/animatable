@@ -23,12 +23,15 @@ import { traceFingerprint } from './defaultTrace';
  * A change to it means the default simulation is no longer bit-identical, or
  * SimulationState gained a field; the PR that moves it must say which, with the
  * evidence contract R20.5 lists. History (newest first):
- *   6c02697b… B8 (#78): wheel, rotor, electrical and phase angles now roll with
- *             distance (Δθ = Δx / r); those 7 leaves change, every other leaf is
- *             bit-identical over all 6,242 recorded steps.
+ *   609f6da5… B9 (#82): upshifts start at the 6,200 rpm crossing and last exactly
+ *             0.3 s (the store splits the ICE step at both events). Only ICE leaves
+ *             change, in the four scenarios with an upshift (including the coast's
+ *             start-of-step shift chain); every EV leaf and the locked-4th scenario
+ *             are bit-identical over all 6,242 recorded steps. First divergence:
+ *             launch scenario, step 134, ice.velocityMps 15.672232 → 15.619858 m/s.
  *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
-const FINGERPRINT_DEFAULT = '6c02697b2759b2fd9a949440ec97e600f89559e61c777ce8e988aa2170f1319d';
+const FINGERPRINT_DEFAULT = '609f6da5d02acc08d0ec7659cb3cb10d370403be1186be0f95997de558638fae';
 
 const ALL_DEFAULTS_SPELLED_OUT: SimParamOverrides = {
   vehicle: {
@@ -132,15 +135,13 @@ describe('P1 external reference: R2 elasticities of 0–100 km/h to mass', () =>
     for (const h of [0.01, 0.05, 0.1]) expect(Math.abs(elasticity(evZeroTo100, h) - 1.023)).toBeLessThanOrEqual(0.002);
   });
 
-  it('ICE: E is in [0.85, 0.97] for every step size, but not stable: gearshifts land on whole steps', () => {
-    // Measured 0.8654 (±0.5 %), 0.9545 (±1 %, R2's 0.955), 0.9100 (±2 %), 0.9189 (±5 %), 0.9207 (±10 %).
-    // The 6,200 rpm upshift is detected at step boundaries and its interrupt lasts a whole number of
-    // steps (audit F17, fix B9), so a small mass change can move a shift by one step and E by ~0.1.
-    // This checks that P1 applies the mass to the ICE, not R2's third decimal; see Slice 09's ICE limits.
+  it('ICE: E = 0.921 ± 0.002 at every perturbation size, now that shifts happen at their exact times (B9)', () => {
+    // Measured 0.9209 at ±0.5 %, ±1 %, ±2 %, ±5 % and ±10 % (B9, #82). Before B9 the upshift started at
+    // the next step boundary and E jumped with the perturbation size: 0.8654, 0.9545 (R2's 0.955),
+    // 0.9100, 0.9189, 0.9207, so this test only checked [0.85, 0.97]. R2's 0.955 was that artefact.
+    // Tolerance as for the EV: 3 decimals, curvature < 2e-4 up to ±10 %.
     for (const h of [0.005, 0.01, 0.02, 0.05, 0.1]) {
-      const e = elasticity(iceZeroTo100, h);
-      expect(e).toBeGreaterThanOrEqual(0.85);
-      expect(e).toBeLessThanOrEqual(0.97);
+      expect(Math.abs(elasticity(iceZeroTo100, h) - 0.921)).toBeLessThanOrEqual(0.002);
     }
   });
 });

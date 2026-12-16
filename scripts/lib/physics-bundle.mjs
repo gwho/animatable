@@ -20,15 +20,22 @@ let cached;
 
 /** Resolves to the module namespace of src/physics/index.ts. */
 export function loadPhysics() {
-  cached ??= (async () => {
-    const bundle = await rolldown({ input: ENTRY, logLevel: 'silent' });
-    try {
-      const { output } = await bundle.generate({ format: 'esm' });
-      const code = output[0].code;
-      return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-    } finally {
-      await bundle.close();
-    }
-  })();
+  cached ??= loadPhysicsFrom(ENTRY);
   return cached;
+}
+
+/**
+ * Bundles and imports the physics barrel at `entry` (an absolute path to an
+ * index.ts). Used by scripts/verify-historical.mjs to load the engine from a
+ * pinned commit's tree exported to a temporary directory (contract R20.6).
+ */
+export async function loadPhysicsFrom(entry) {
+  const bundle = await rolldown({ input: entry, logLevel: 'silent' });
+  try {
+    const { output } = await bundle.generate({ format: 'esm' });
+    const code = output[0].code;
+    return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  } finally {
+    await bundle.close();
+  }
 }

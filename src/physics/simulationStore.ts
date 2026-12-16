@@ -24,6 +24,9 @@ import {
   EV_DIRECTION_INHIBIT_MPS,
   stepEvDrivetrain,
   stepIceDrivetrain,
+  beginIceUpshift,
+  canIceUpshift,
+  iceUpshiftSpeedMps,
   WHEEL_RADIUS_M,
 } from './drivetrain';
 import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS } from './math';
@@ -160,6 +163,13 @@ function controlsEqual(a: Readonly<SimulationControls>, b: Readonly<SimulationCo
   );
 }
 
+/**
+ * Most shift events the ICE handles inside one step (B9). A step holds at most
+ * one end and one onset at the store's step sizes; past the cap the rest of the
+ * step runs without splitting, so a step can never loop forever.
+ */
+const MAX_ICE_EVENTS_PER_STEP = 4;
+
 /** Records the first 400 m crossing, interpolated within the step that made it. */
 function recordQuarterMile(vehicle: VehicleKinematics, prevDistanceM: number, prevVelocityMps: number, stepStartS: number, dt: number): void {
   if (vehicle.quarterMile !== null || prevDistanceM >= QUARTER_MILE_M || vehicle.distanceM < QUARTER_MILE_M) return;
@@ -269,6 +279,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   // Per-store scratch for the EV torque-cliff step (allocation-free hot path).
   const evBoundary = createEvWheelBoundary();
+  // Scratch for the ICE upshift probe (B9): a copy of the drivetrain and its forces.
+  const iceProbe = createIceVehicleState();
+  const probeForces = createForceBreakdown();
   const evBoundaryResult = createBoundaryStepResult();
 
   const listeners = new Set<Listener>();
@@ -321,18 +334,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const iceSelector = effectiveSelector(c.gearSelector, ice.isDirectionInhibited);
     const evSelector = effectiveSelector(c.gearSelector, ev.isDirectionInhibited);
 
-    const iceWheelTorque = stepIceDrivetrain(ice, {
-      velocityMps: ice.velocityMps,
-      throttle: c.throttle,
-      gearMode: c.iceGearMode,
-      clutchMode: c.iceClutchMode,
-      gearSelector: iceSelector,
-      dt,
-    });
-    const iceBefore = { d: ice.distanceM, v: ice.velocityMps };
-    integrateVehicle(ice, iceWheelTorque, c, dt, params.vehicle);
-    recordQuarterMile(ice, iceBefore.d, iceBefore.v, state.timeS, dt);
-    ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * dt);
+    stepIce(dt, iceSelector);
 
     const evInput = {
       velocityMps: ev.velocityMps,
@@ -350,6 +352,76 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     state.timeS += dt;
     state.stepCount += 1;
+  }
+
+  /**
+   * Advances the ICE by `dt`, split at its shift events so each happens at its
+   * own time, not at a step boundary (B9, #82; ADR 0010). Events, in time order:
+   * the end of a running shift (t_onset + ICE_SHIFT_DURATION_S, when the timer
+   * runs out inside the step) and the onset of an upshift (the instant v reaches
+   * v*, the gear's 6,200 rpm speed; within a sub-step the explicit Euler velocity
+   * is linear, v = v₀ + a·s, so s* = (v* − v₀)/a exactly). Each sub-step runs the
+   * drivetrain, the vehicle, the quarter-mile recorder and the crank over its own
+   * length; a step with no event is one sub-step, bit-identical to before B9.
+   */
+  function stepIce(dt: number, selector: GearSelector): void {
+    const c = state.controls;
+    const ice = state.ice;
+    let elapsed = 0;
+    let left = dt;
+    for (let events = 0; left > 0; events += 1) {
+      const input = {
+        velocityMps: ice.velocityMps,
+        throttle: c.throttle,
+        gearMode: c.iceGearMode,
+        clutchMode: c.iceClutchMode,
+        gearSelector: selector,
+        dt: left,
+      };
+      let h = left;
+      let onset = false;
+      if (events < MAX_ICE_EVENTS_PER_STEP) {
+        if (ice.isShifting && ice.shiftTimerS < left) {
+          h = ice.shiftTimerS; // the shift ends inside this step
+        } else if (canIceUpshift(ice, c.iceGearMode, selector)) {
+          const crossing = upshiftCrossingS(input);
+          if (crossing !== Infinity) {
+            h = crossing;
+            onset = true;
+          }
+        }
+      }
+      const wheelTorque = stepIceDrivetrain(ice, h === left ? input : { ...input, dt: h });
+      const before = { d: ice.distanceM, v: ice.velocityMps };
+      integrateVehicle(ice, wheelTorque, c, h, params.vehicle);
+      recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
+      ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);
+      if (onset) beginIceUpshift(ice, ice.velocityMps);
+      elapsed += h;
+      left = h === left ? 0 : left - h;
+    }
+  }
+
+  /**
+   * Time (s) from now until the ICE reaches its upshift speed if it keeps this
+   * sub-step's acceleration, or Infinity if it does not get there within `input.dt`.
+   * The probe runs the drivetrain on `iceProbe`, a scratch copy of the whole ICE
+   * state (shallow: its `forces` and `quarterMile` alias the live objects, which
+   * stepIceDrivetrain never writes), so the live state is untouched. Exact because
+   * the coupled drive torque does not depend on dt (only the Neutral free-rev and
+   * the clutch temperature do), so probing with `input.dt` gives the sub-step's torque.
+   */
+  function upshiftCrossingS(input: Parameters<typeof stepIceDrivetrain>[1]): number {
+    const ice = state.ice;
+    const vStar = iceUpshiftSpeedMps(ice.gear);
+    if (ice.velocityMps >= vStar) return Infinity; // the drivetrain starts it at the step start
+    Object.assign(iceProbe, ice);
+    const torque = stepIceDrivetrain(iceProbe, input);
+    if (iceProbe.isShifting) return Infinity;
+    const a = computeLongitudinalForces(torque, ice.velocityMps, state.controls.gradePercent, params.vehicle, probeForces).accelerationMps2;
+    if (!(a > 0)) return Infinity;
+    const s = (vStar - ice.velocityMps) / a;
+    return s <= input.dt ? s : Infinity;
   }
 
   /**

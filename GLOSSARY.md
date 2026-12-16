@@ -18,9 +18,9 @@ A module whose interface is much smaller than the behaviour behind it. `createSi
 
 ## Shift Interrupt
 
-The `300 ms` window after an ICE upshift (triggered at `6,200 RPM`) during which `ice.isShifting` is true and engine torque reaching the wheels is `0 Nm`. It is why the ICE acceleration trace has notches and the EV trace does not.
+The `300 ms` window after an ICE upshift (triggered at `6,200 RPM`) during which `ice.isShifting` is true and engine torque reaching the wheels is `0 Nm`. It is why the ICE acceleration trace has notches and the EV trace does not. Since B9 (#82) it starts at the exact instant of the 6,200 rpm crossing and lasts exactly 0.3 s, whatever the step (see Event Split).
 
-*Code:* `ICE_UPSHIFT_RPM`, `ICE_SHIFT_DURATION_S` in `src/physics/drivetrain.ts`.
+*Code:* `ICE_UPSHIFT_RPM`, `ICE_SHIFT_DURATION_S`, `beginIceUpshift` in `src/physics/drivetrain.ts`; `stepIce` in `src/physics/simulationStore.ts`.
 
 ## Stall Boundary
 
@@ -250,7 +250,7 @@ The power $p$ in $e \approx C\,\Delta t^p$: how fast the error shrinks with the 
 
 ## Asymptotic Range
 
-The range of step lengths small enough for $e \approx C\,\Delta t^p$ to hold, so that successive halvings give the same ratio $2^p$. An Order of Accuracy or Richardson Extrapolation computed outside it is meaningless. Discrete events whose timing moves with $\Delta t$, such as the ICE shift interrupt, push the range to very small steps.
+The range of step lengths small enough for $e \approx C\,\Delta t^p$ to hold, so that successive halvings give the same ratio $2^p$. An Order of Accuracy or Richardson Extrapolation computed outside it is meaningless. Discrete events whose timing moves with $\Delta t$, such as the ICE upshift before B9 (#82), push the range to very small steps.
 
 ## Richardson Extrapolation
 
@@ -281,6 +281,12 @@ Deliberately planting one small bug (a Mutant) in `src/physics` and running the 
 ## Historical Fixture
 
 A frozen record of results from an earlier model, kept so a course can show "before" next to "after" a fix. It names its source commit, parameters, step sizes, scenario, generation method and units, and is checked by CI against the record, never against the live code (contract R20.6). Distinct from a Golden Baseline, which pins the *current* model.
+
+## Event Split
+
+Cutting a simulation step at the instant a discrete event happens inside it, so the event takes effect at its own time rather than at the next step boundary. Within an explicit Euler step the acceleration is constant, so the speed is a straight line and the crossing of a speed threshold $v^*$ is at $s^* = (v^* - v_0)/a$ (an **exact identity** of the scheme). The store splits the EV step at a Torque Cliff (ADR 0008) and the ICE step at each upshift's onset and end (B9, ADR 0010). A smaller step only shrinks a misplaced event; an event split removes it.
+
+*Code:* `integrateLongitudinalWithBoundary` in `src/physics/vehicleDynamics.ts`; `stepIce` in `src/physics/simulationStore.ts`; tested in `src/physics/__tests__/shiftEvent.test.ts`.
 
 ## Rolling Without Slip
 

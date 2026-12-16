@@ -40,16 +40,16 @@ Below base speed the EV's tyre force is constant (10,687.5 N), while drag grows 
 
 **(b) The next halving (your turn).** At 60 Hz the launch error is $1.7990 \times 10^{-4}$ m/s. Write down the error you expect at 120 Hz, and the order you will measure.
 
-**(c) The ICE (your turn).** The ICE's 400 m time moves by 1.184 ms when the step goes from 1/60 to 1/120 s. Write down how far you expect it to move from 1/120 to 1/240 s.
+**(c) The ICE (your turn).** The ICE's 400 m time moves by 1.516 ms when the step goes from 1/60 to 1/120 s. Write down how far you expect it to move from 1/120 to 1/240 s. Then answer a second question: before the B9 fix ([#82](https://github.com/gwho/animatable/issues/82)) the first move was 1.184 ms and the second was 2.073 ms, *larger*. What would make the second move larger than the first?
 
 <details>
 <summary>Answers to (b) and (c)</summary>
 
 **(b)** First order: half, about $9.0 \times 10^{-5}$ m/s. The store gives $9.0117 \times 10^{-5}$ m/s, ratio 1.9963, order 0.9974.
 
-**(c)** If you said "about 0.59 ms, half as much", the model disagrees: the move is **2.073 ms**, *larger* than the first. The ICE's 300 ms shift interrupt lasts a whole number of steps, so its length changes in jumps as $\Delta t$ changes, and each jump shifts the time by a different amount. The halving rule needs the result to change smoothly with $\Delta t$; here it does not until $\Delta t$ is very small (tutorial, Model Assumptions and Limitations).
+**(c)** Half, about 0.758 ms. The store moves **0.762 ms** (ratio 1.988). Before B9 the halving rule failed: each upshift started at the first step boundary after the 6,200 rpm crossing, late by a part of a step that jumped about as $\Delta t$ changed, so each run's time moved by a different amount. The halving rule needs the result to change smoothly with $\Delta t$; then it did not until $\Delta t$ was very small. B9 starts the shift at the crossing itself, found by interpolating inside the step (tutorial, Model Assumptions and Limitations).
 
-**Confirm:** `node --test --test-name-pattern="lab stage 1" scripts/__tests__/slice-09-numbers.test.mjs` runs these numbers against the production code.
+**Confirm:** `node --test --test-name-pattern="lab stage 1" scripts/__tests__/slice-09-numbers.test.mjs` runs these numbers: today's against the production code, the before-B9 ones against the historical record pinned to `a656374`.
 
 </details>
 
