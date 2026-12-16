@@ -15,13 +15,13 @@ Owner decision (S2, 2026-12-16): add the ledger to the store in a separate `feat
 - **Two boundaries.** The *vehicle* boundary (the body as a point mass) balances: KE = Σ works since reset. The *upstream* boundary reports the driveline loss Σ ΔW_tractive·(1/η − 1) and the clutch heat (the drivetrain's own `clutchEnergyJ`, mirrored, not re-accumulated). Wheel tractive work is the hand-over, so no loss is counted twice.
 - **Sign convention.** Every `…WorkJ` is work done on the vehicle. Upstream fields are energy dissipated.
 - **Constraints are explicit.** With Δx = ½(v₀ + v₁)h and ΣF = m·a, ΔKE − ΣFΔx = ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly. The ledger books that closed form as `constraintWorkJ` (zero-speed stop, deadband snap, B3 snap to v_b). Park pawl: −½m·v₀². Teleport (`setVehicleSpeed`): ½m(v² − v₀²) as `externalWorkJ`. No balancing term exists; the residual KE − ΣW is a test output.
-- **Interface.** `store.getEnergyLedger()` returns a live, read-only view of two fixed-size ledgers (10 numbers each). No history. Lifetime: store creation or the last `reset()`, which zeroes them. Not part of `getMutableState()`, so the trace fingerprint and every pre-existing state leaf are unchanged.
+- **Interface.** `store.getEnergyLedger()` returns a live, read-only view of two fixed-size ledgers (10 numbers each): frozen getter-only objects, so a write fails the type check and throws at run time. Only the read helpers (`ledgerResidualJ`, `ledgerWorkSumJ`, `ledgerWorkMagnitudeJ`) and the types are exported from the physics barrel. No history. Lifetime: store creation or the last `reset()`, which zeroes them. Not part of `getMutableState()`, so the trace fingerprint and every pre-existing state leaf are unchanged.
 
 ## Consequences
 
-- Closure is a test of the bookkeeping (discrete conservation), not of accuracy or fidelity. Residuals stay below 4e-7 J over 30 s runs (relative ≤ 6e-13); the tests use 1e-6 J + 1e-12·Σ|W|.
-- The driveline-loss formula goes negative when the wheel drives the shaft: a fidelity limit of the constant-efficiency model, reported, not hidden.
-- Cost: about 130–160 ns per step (10–23 % of a ~0.7–1.2 µs step), under 600 bytes per store, no growth with run length.
+- Closure is a test of the bookkeeping (discrete conservation), not of accuracy or fidelity. Over 30 s runs of eight scenarios at six step sizes (including 1/45 s and the non-aligned 0.0173 s) the largest residual was 3.4e-7 J (relative ≤ 6e-13); the tests use 1e-6 J + 1e-12·Σ|W|.
+- The driveline-loss increment goes negative when the wheel drives the shaft: a fidelity limit of the constant-efficiency model, reported (and tested), not hidden.
+- Cost, measured against the pre-feature commit on a 10-minute 60 Hz run: median 741 → 888 ns per step (about +150 ns, +20 %; run-to-run spread ±150 ns), about 0.001 % of a 16.7 ms frame. About 4 kB more per store (the getter views). The ledgers are fixed-size; heap change over a further 10 minutes of simulation is GC noise of the same size as the baseline's.
 
 ## Alternatives considered
 

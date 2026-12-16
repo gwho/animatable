@@ -49,6 +49,7 @@ import {
   computeLongitudinalForces,
   createBoundaryStepResult,
   createForceBreakdown,
+  eulerVelocity,
   integrateLongitudinal,
   integrateLongitudinalWithBoundary,
   type BoundaryStepResult,
@@ -57,8 +58,10 @@ import {
   type VehicleParams,
 } from './vehicleDynamics';
 import {
+  addExternalSpeedChange,
+  addParkPawlStop,
   addSubIntervalWork,
-  addVelocityJump,
+  createEnergyLedgerView,
   createVehicleEnergyLedger,
   resetVehicleEnergyLedger,
   type EnergyLedgers,
@@ -249,7 +252,7 @@ function integrateVehicle(
     computeLongitudinalForces(0, 0, controls.gradePercent, vehicleParams, vehicle.forces);
     vehicle.forces.netN = 0;
     vehicle.forces.accelerationMps2 = 0;
-    addVelocityJump(ledger, 'parkPawl', vehicle.velocityMps, 0, vehicleParams.massKg);
+    addParkPawlStop(ledger, vehicle.velocityMps, vehicleParams.massKg);
     vehicle.velocityMps = 0;
     vehicle.accelerationMps2 = 0;
     return;
@@ -262,9 +265,8 @@ function integrateVehicle(
     const v0 = finiteOr(vehicle.velocityMps, 0);
     computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, vehicleParams, vehicle.forces);
     integrateLongitudinal(vehicle, vehicle.forces.accelerationMps2, dt);
-    // Same operations as integrateLongitudinal, so v₁ᵘ is its Euler velocity bit for bit.
     const h = Math.max(0, finiteOr(dt, 0));
-    book(vehicle.forces, v0, v0 + finiteOr(vehicle.forces.accelerationMps2, 0) * h, vehicle.velocityMps, h);
+    book(vehicle.forces, v0, eulerVelocity(v0, vehicle.forces.accelerationMps2, h), vehicle.velocityMps, h);
   }
   const forces = vehicle.forces;
   vehicle.accelerationMps2 = forces.accelerationMps2;
@@ -306,7 +308,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   // Energy ledgers (ADR 0011): fixed size, booked per integration sub-interval.
   const iceLedger = createVehicleEnergyLedger();
   const evLedger = createVehicleEnergyLedger();
-  const ledgers: EnergyLedgers = Object.freeze({ ice: iceLedger, ev: evLedger });
+  const ledgers: EnergyLedgers = Object.freeze({ ice: createEnergyLedgerView(iceLedger), ev: createEnergyLedgerView(evLedger) });
   const massKg = params.vehicle.massKg;
   const bookIce: SubIntervalSink = (f, v0, v1u, v1, h) =>
     addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY);
@@ -640,8 +642,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     setVehicleSpeed(velocityMps) {
       const v = clamp(finiteOr(velocityMps, 0), -60, 120);
-      addVelocityJump(iceLedger, 'external', state.ice.velocityMps, v, massKg);
-      addVelocityJump(evLedger, 'external', state.ev.velocityMps, v, massKg);
+      addExternalSpeedChange(iceLedger, state.ice.velocityMps, v, massKg);
+      addExternalSpeedChange(evLedger, state.ev.velocityMps, v, massKg);
       for (const vehicle of [state.ice, state.ev]) {
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;

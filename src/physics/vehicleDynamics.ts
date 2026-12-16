@@ -88,6 +88,14 @@ export function computeLongitudinalForces(
   return out;
 }
 
+/**
+ * The explicit Euler velocity v₀ + a·h before any stop or snap: the one
+ * definition shared by the integrators and the energy ledger's v₁ᵘ.
+ */
+export function eulerVelocity(v0: number, accelerationMps2: number, step: number): number {
+  return v0 + finiteOr(accelerationMps2, 0) * step;
+}
+
 export interface LongitudinalState {
   velocityMps: number;
   distanceM: number;
@@ -114,7 +122,7 @@ export function integrateLongitudinal(
 ): LongitudinalState {
   const v0 = finiteOr(state.velocityMps, 0);
   const step = Math.max(0, finiteOr(dt, 0));
-  let v1 = v0 + finiteOr(accelerationMps2, 0) * step;
+  let v1 = eulerVelocity(v0, accelerationMps2, step);
 
   const s0 = signWithDeadband(v0);
   if (s0 !== 0 && signWithDeadband(v1) !== s0) v1 = 0;
@@ -290,7 +298,7 @@ export function integrateLongitudinalWithBoundary(
   // Work fields assume the plain Euler update; in a step where integrateLongitudinal
   // clamps a sign reversal to an exact stop they no longer sum to ΔKE.
   integrateLongitudinal(state, f0.accelerationMps2, dt);
-  sink?.(f0, v0, v0 + finiteOr(f0.accelerationMps2, 0) * step, state.velocityMps, step);
+  sink?.(f0, v0, eulerVelocity(v0, f0.accelerationMps2, step), state.velocityMps, step);
   const dx = 0.5 * (v0 + state.velocityMps) * step;
   out.tractiveWorkJ = tractiveN * dx;
   out.roadWorkJ = roadN * dx;
@@ -325,7 +333,7 @@ function stepFromBoundary(
   const torque = sideTorque(boundary, rule);
   const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces);
   integrateLongitudinal(state, f.accelerationMps2, step);
-  sink?.(f, vb, vb + finiteOr(f.accelerationMps2, 0) * step, state.velocityMps, step);
+  sink?.(f, vb, eulerVelocity(vb, f.accelerationMps2, step), state.velocityMps, step);
   const dx = 0.5 * (vb + state.velocityMps) * step;
   out.outcome = 'departure';
   out.side = rule;
@@ -385,7 +393,8 @@ function splitAtCrossing(
   const dx2 = 0.5 * (vb + v2) * rem;
   state.velocityMps = finiteOr(v2, 0);
   state.distanceM = finiteOr(state.distanceM + dx1 + dx2, 0);
-  sink?.(f, vb, v2, state.velocityMps, rem);
+  // No stop or snap on this branch (see above), so v₁ᵘ = v₁; finiteOr keeps a NaN out of the ledger.
+  sink?.(f, vb, state.velocityMps, state.velocityMps, rem);
   out.outcome = 'transversal';
   out.side = rule;
   out.wheelTorqueNm = torque;

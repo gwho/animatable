@@ -7,5 +7,6 @@ export * from './curves';
 export * from './pmsm';
 export * from './simulationStore';
 export * from './params';
-export * from './energyLedger';
+export { ledgerResidualJ, ledgerWorkMagnitudeJ, ledgerWorkSumJ, VEHICLE_WORK_FIELDS } from './energyLedger';
+export type { EnergyLedgers, VehicleEnergyLedger } from './energyLedger';
 export type * from './types';

@@ -47,7 +47,7 @@ function runClosed(store: SimulationStore, dt: number, n: number): void {
   }
 }
 
-describe('energy ledger: hand-calculated first step (spec §8)', () => {
+describe('energy ledger: hand-calculated first step (ADR 0011 worked example)', () => {
   it('EV from rest, flat, full throttle, h = 1/60 s', () => {
     const store = storeWith({ throttle: 1 });
     store.step(1 / 60);
@@ -194,6 +194,7 @@ describe('energy ledger: the B3 integrator reports every sub-interval to the sin
     ['held all step', vb, wheel(400, 1), 0, cliff(1, 1), 'sliding', 1],
     ['transversal outward, reverse, 15 %', -vb + 0.01, wheel(400, -1), 15, cliff(1, -1), 'transversal', 2],
     ['transversal inward', vb + 0.002, 0, 0, cliff(0.02, 1), 'transversal', 2],
+    ['departure from v_b, inward', vb, wheel(8, 1), 0, cliff(0.02, 1), 'departure', 1],
     ['no event', 5, wheel(400, 1), 0, cliff(1, 1), 'none', 1],
   ];
   for (const [name, v0, torque, grade, b, outcome, calls] of cases) {
@@ -336,6 +337,18 @@ describe('energy ledger: coasting, stopping and standing still', () => {
     expect(stops).toBe(1);
   });
 
+  it('the deadband snap (|v| ≤ 1e-9 m/s → 0) is constraint work too', () => {
+    const store = storeWith({ throttle: 0, gearSelector: 'N' });
+    store.setVehicleSpeed(5e-10); // inside the deadband: treated as rest, no force applied on the flat
+    const l = store.getEnergyLedger().ev;
+    store.step(1 / 60);
+    expect(store.getMutableState().ev.velocityMps).toBe(0);
+    // ½m(v₀ + 0)(0 − v₁ᵘ) with v₁ᵘ = v₀: ≈ −2.06e-16 J, booked even though it is tiny
+    expect(l.constraintWorkJ).toBeCloseTo(0.5 * M * 5e-10 * (0 - 5e-10), 25);
+    expect(l.constraintWorkJ).toBeLessThan(0);
+    expectClosed(l);
+  });
+
   it('standing still: every increment is exactly zero', () => {
     const store = storeWith({ throttle: 0 });
     store.step(1 / 60);
@@ -379,22 +392,57 @@ describe('energy ledger: park pawl', () => {
 });
 
 describe('energy ledger: upstream boundary', () => {
-  it('driveline loss is W_t·(1/η − 1) for each car; clutch heat mirrors the drivetrain', () => {
+  it('driveline loss per step is (F_t·Δx)(1/η − 1) from the telemetry, for steps without a split', () => {
+    // Field weakening on and below base speed: no EV cliff event, so the end-of-step
+    // forces did act over the whole step and Δx is the distance telemetry.
     const store = storeWith({ throttle: 1 });
-    runClosed(store, 1 / 60, 10 * 60);
+    const st = store.getMutableState();
     const l = store.getEnergyLedger();
-    expect(l.ev.drivelineLossJ).toBeCloseTo(l.ev.tractiveWorkJ * (1 / EV_DRIVETRAIN_EFFICIENCY - 1), 6);
-    expect(l.ice.drivelineLossJ).toBeCloseTo(l.ice.tractiveWorkJ * (1 / ICE_DRIVETRAIN_EFFICIENCY - 1), 6);
-    expect(l.ice.clutchHeatJ).toBe(store.getMutableState().ice.clutchEnergyJ);
+    let checked = 0;
+    for (let i = 0; i < 5 * 60; i += 1) {
+      const x0 = { ev: st.ev.distanceM, ice: st.ice.distanceM };
+      const loss0 = { ev: l.ev.drivelineLossJ, ice: l.ice.drivelineLossJ };
+      const shifting = st.ice.isShifting;
+      const gear = st.ice.gear;
+      store.step(1 / 60);
+      const evExpected = st.ev.forces.tractiveN * (st.ev.distanceM - x0.ev) * (1 / EV_DRIVETRAIN_EFFICIENCY - 1);
+      expect(Math.abs(l.ev.drivelineLossJ - loss0.ev - evExpected)).toBeLessThanOrEqual(1e-9 * Math.max(1, Math.abs(evExpected)));
+      if (shifting === st.ice.isShifting && gear === st.ice.gear) {
+        const iceExpected = st.ice.forces.tractiveN * (st.ice.distanceM - x0.ice) * (1 / ICE_DRIVETRAIN_EFFICIENCY - 1);
+        expect(Math.abs(l.ice.drivelineLossJ - loss0.ice - iceExpected)).toBeLessThanOrEqual(1e-9 * Math.max(1, Math.abs(iceExpected)));
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(250);
   });
 
-  it('upstream losses are not part of the vehicle balance', () => {
+  it('clutch heat per step is the slip power × dt, and the vehicle balance closes without it', () => {
     const store = storeWith({ throttle: 1 });
-    runClosed(store, 1 / 60, 3 * 60);
+    const st = store.getMutableState();
     const l = store.getEnergyLedger().ice;
+    let slipping = 0;
+    for (let i = 0; i < 3 * 60; i += 1) {
+      const q0 = l.clutchHeatJ;
+      store.step(1 / 60);
+      expect(l.clutchHeatJ - q0).toBeCloseTo(st.ice.clutchSlipPowerW / 60, 9);
+      if (st.ice.clutchSlipPowerW > 0) slipping += 1;
+      expectClosed(l); // KE = Σ vehicle works, with clutch heat and driveline loss outside it
+    }
+    expect(slipping).toBeGreaterThan(10);
     expect(l.clutchHeatJ).toBeGreaterThan(1000);
-    // Adding them would break closure by exactly their size.
-    expect(Math.abs(ledgerResidualJ(l) + l.clutchHeatJ + l.drivelineLossJ)).toBeGreaterThan(1000);
+  });
+
+  it('a roll-back against drive makes the driveline-loss increment negative (constant-η limit)', () => {
+    const store = storeWith({ throttle: 0.05, gradePercent: 15 });
+    const st = store.getMutableState();
+    const l = store.getEnergyLedger().ev;
+    let negativeSteps = 0;
+    for (let i = 0; i < 5 * 60; i += 1) {
+      const loss0 = l.drivelineLossJ;
+      store.step(1 / 60);
+      if (st.ev.velocityMps < 0 && l.drivelineLossJ < loss0) negativeSteps += 1;
+    }
+    expect(negativeSteps).toBeGreaterThan(0);
   });
 });
 
@@ -416,12 +464,20 @@ describe('energy ledger: lifetime and isolation', () => {
     expect(a.getEnergyLedger().ev).not.toBe(b.getEnergyLedger().ev);
   });
 
-  it('is read-only at the type level and not part of the mutable state', () => {
-    const store = storeWith({});
+  it('is read-only at compile time and at run time', () => {
+    const store = storeWith({ throttle: 1 });
+    store.step(1 / 60);
     const l = store.getEnergyLedger();
-    // @ts-expect-error the ledger is a read-only view
-    l.ev.tractiveWorkJ = 1;
-    expect(Object.keys(store.getMutableState())).not.toContain('energy');
+    const before = l.ev.tractiveWorkJ;
+    expect(() => {
+      // @ts-expect-error the ledger is a read-only view
+      l.ev.tractiveWorkJ = 1;
+    }).toThrow(TypeError);
+    expect(l.ev.tractiveWorkJ).toBe(before);
+    expect(() => {
+      // @ts-expect-error the container is read-only too
+      l.ev = l.ice;
+    }).toThrow(TypeError);
   });
 });
 

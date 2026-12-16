@@ -37,7 +37,11 @@ export interface VehicleEnergyLedger {
   readonly parkPawlWorkJ: number;
   /** Energy set from outside the physics (setVehicleSpeed), ½m(v² − v₀²) (J). */
   readonly externalWorkJ: number;
-  /** Upstream: gearbox / reduction loss, Σ ΔW_tractive·(1/η − 1) (J). */
+  /**
+   * Upstream: gearbox / reduction loss, Σ ΔW_tractive·(1/η − 1) (J). Signed:
+   * it decreases when the wheel drives the shaft (W_tractive < 0, e.g. a
+   * roll-back against drive), a fidelity limit of the constant-η model.
+   */
   readonly drivelineLossJ: number;
   /** Upstream: heat dumped into the launch clutch (J); always 0 for the EV. */
   readonly clutchHeatJ: number;
@@ -97,36 +101,53 @@ export function addSubIntervalWork(
   ledger.kineticEnergyJ = 0.5 * massKg * v1 * v1;
 }
 
-/** Books an instantaneous velocity change that is not integration (pawl or teleport). */
-export function addVelocityJump(
-  ledger: MutableVehicleEnergyLedger,
-  kind: 'parkPawl' | 'external',
-  v0: number,
-  v1: number,
-  massKg: number,
-): void {
-  const work = 0.5 * massKg * (v1 * v1 - v0 * v0);
-  if (kind === 'parkPawl') ledger.parkPawlWorkJ += work;
-  else ledger.externalWorkJ += work;
+/** The park pawl stops the car without moving it (Δx = 0): −½·m·v₀² (J). */
+export function addParkPawlStop(ledger: MutableVehicleEnergyLedger, v0: number, massKg: number): void {
+  ledger.parkPawlWorkJ += 0.5 * massKg * (0 - v0 * v0);
+  ledger.kineticEnergyJ = 0;
+}
+
+/** A speed set from outside the physics (setVehicleSpeed): ½·m·(v₁² − v₀²) (J). */
+export function addExternalSpeedChange(ledger: MutableVehicleEnergyLedger, v0: number, v1: number, massKg: number): void {
+  ledger.externalWorkJ += 0.5 * massKg * (v1 * v1 - v0 * v0);
   ledger.kineticEnergyJ = 0.5 * massKg * v1 * v1;
 }
 
-/** Sum of every vehicle-boundary work (J). Upstream losses are not included. */
+/** Every field the vehicle balance sums. Upstream losses are not among them. */
+export const VEHICLE_WORK_FIELDS = Object.freeze([
+  'tractiveWorkJ',
+  'aeroWorkJ',
+  'rollingWorkJ',
+  'gradeWorkJ',
+  'constraintWorkJ',
+  'parkPawlWorkJ',
+  'externalWorkJ',
+] as const satisfies readonly (keyof VehicleEnergyLedger)[]);
+
+/** Sum of every vehicle-boundary work (J). */
 export function ledgerWorkSumJ(l: Readonly<VehicleEnergyLedger>): number {
-  return l.tractiveWorkJ + l.aeroWorkJ + l.rollingWorkJ + l.gradeWorkJ + l.constraintWorkJ + l.parkPawlWorkJ + l.externalWorkJ;
+  let sum = 0;
+  for (const key of VEHICLE_WORK_FIELDS) sum += l[key];
+  return sum;
 }
 
 /** Σ|W| over the vehicle works: the scale for a relative closure tolerance (J). */
 export function ledgerWorkMagnitudeJ(l: Readonly<VehicleEnergyLedger>): number {
-  return (
-    Math.abs(l.tractiveWorkJ) +
-    Math.abs(l.aeroWorkJ) +
-    Math.abs(l.rollingWorkJ) +
-    Math.abs(l.gradeWorkJ) +
-    Math.abs(l.constraintWorkJ) +
-    Math.abs(l.parkPawlWorkJ) +
-    Math.abs(l.externalWorkJ)
-  );
+  let sum = 0;
+  for (const key of VEHICLE_WORK_FIELDS) sum += Math.abs(l[key]);
+  return sum;
+}
+
+/**
+ * A read-only view of a ledger: getters only, frozen, so a write throws at run
+ * time as well as failing the type check. Reads are live and allocation-free.
+ */
+export function createEnergyLedgerView(ledger: Readonly<MutableVehicleEnergyLedger>): Readonly<VehicleEnergyLedger> {
+  const view = {} as VehicleEnergyLedger;
+  for (const key of Object.keys(ledger) as (keyof VehicleEnergyLedger)[]) {
+    Object.defineProperty(view, key, { enumerable: true, get: () => ledger[key] });
+  }
+  return Object.freeze(view);
 }
 
 /** Discrete-conservation residual KE − ΣW (J). Near zero proves bookkeeping, not physics. */
