@@ -23,6 +23,13 @@ import { traceFingerprint } from './defaultTrace';
  * A change to it means the default simulation is no longer bit-identical, or
  * SimulationState gained a field; the PR that moves it must say which, with the
  * evidence contract R20.5 lists. History (newest first):
+ *   d9885c91… B8 (#78), on top of B9: wheel, rotor, electrical and phase angles
+ *             roll with distance (Δθ = Δx / r). Exactly 7 leaves change
+ *             (ice/ev.wheelAngleRad, ev.rotorAngleRad, ev.electricalAngleRad,
+ *             ev.phaseAnglesRad[0..2]); every other leaf is bit-identical over all
+ *             6,242 recorded steps. First divergence: launch, step 0,
+ *             ice.wheelAngleRad 0.005926941 → 0.002963470 rad (v₁·dt → Δx).
+ *             (B8 alone, on 229b6cb, had pinned 6c02697b….)
  *   609f6da5… B9 (#82): upshifts start at the 6,200 rpm crossing and last exactly
  *             0.3 s (the store splits the ICE step at both events). Only ICE leaves
  *             change, in the four scenarios with an upshift (including the coast's
@@ -31,7 +38,7 @@ import { traceFingerprint } from './defaultTrace';
  *             launch scenario, step 134, ice.velocityMps 15.672232 → 15.619858 m/s.
  *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
-const FINGERPRINT_DEFAULT = '609f6da5d02acc08d0ec7659cb3cb10d370403be1186be0f95997de558638fae';
+const FINGERPRINT_DEFAULT = 'd9885c91020bd187474be00943507982d199489ed90fed2cde41dfdc266f9c21';
 
 const ALL_DEFAULTS_SPELLED_OUT: SimParamOverrides = {
   vehicle: {
