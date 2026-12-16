@@ -2,6 +2,8 @@
 
 > **Pinned commit:** every code link below points at [`9506a8c`](https://github.com/gwho/animatable/tree/9506a8c105c7e742744de79674675140e5be3583) on `master`, the merge of B6 (#63). The code on `master` may have moved since; the links will not. Contract revision: [`9506a8c`](https://github.com/gwho/animatable/blob/9506a8c105c7e742744de79674675140e5be3583/docs/specs/phase-2-course-contract.md).
 >
+> **B9 update ([#82](https://github.com/gwho/animatable/issues/82)):** B9 moved the ICE upshift to its exact time. The ICE numbers marked "after B9" come from today's model; those marked "before B9" are a historical record of the model at [`a656374`](https://github.com/gwho/animatable/tree/a656374517abafebfff979b9f9672c761b4eb213), frozen in `scripts/historical/before-b9-quarter-mile.json` (contract R20.6). The EV numbers did not change.
+>
 > **Course map:** [HTML](../index.html#slice-09) · Previous: [Slice 08](../index.html#slice-08) · Next: [Slice 10](../index.html#slice-10)
 
 This tutorial is for **reading and deriving**: you measure how fast the workbench's error shrinks, and you use that to estimate an error you cannot look up. The lesson lets you explore and predict; the lab has you build the two estimators test-first. The central engineering question is: **how wrong is the displayed quarter-mile time, and how can you tell when there is no exact answer to compare with?**
@@ -229,7 +231,8 @@ Inside one step the acceleration is frozen, so distance is a parabola in time, n
 
 - **"A smaller step gives the exact answer."** It gives a *less wrong* answer: at 1/120 s the EV time is still 1.96 ms short. Only the extrapolated limit is (nearly) exact.
 - **"First order means the error is small."** It says how the error *changes* with $\Delta t$, not how big it is. A first-order method can be very accurate (the coast-down, 0.155 m in 2.2 km) or not.
-- **"If the order comes out near 1, the method is first order."** Only if the runs are in the asymptotic range and nothing jumps with $\Delta t$. The ICE's first ratio is 0.571, which would give a negative "order".
+- **"If the order comes out near 1, the method is first order."** Only if the runs are in the asymptotic range and nothing jumps with $\Delta t$. Before B9 the ICE's first ratio was 0.571, which would give a negative "order".
+- **"A smaller step fixes a misplaced event."** It only makes the misplacement smaller, by an amount that jumps about from one $\Delta t$ to the next. Before B9 the ICE ratios settled near 2 only for steps of 0.52 ms (1/1,920 s) or less. Locating the event inside the step (B9) fixed it at every step size.
 - **"One decimal is always safe for the quarter mile now."** It is safe for today's parameters. A different car whose converged time sat just above an $x.x5$ boundary could still round wrong at 60 Hz.
 - **"Characterisation tests check correctness."** They check *sameness*. A wrong value pinned to 1e-9 stays wrong.
 
@@ -239,7 +242,9 @@ Inside one step the acceleration is frozen, so distance is a parabola in time, n
 - **Sign conventions:** $e = Q(\Delta t) - Q^*$, so a run that is too fast or too long has $e > 0$. The EV launch overshoots ($e > 0$); the coast-down and the 400 m time fall short ($e < 0$).
 - **Boundary conditions:** every run starts from the same state (rest, full throttle, flat road, default parameters). Runs compared for order must end at the same time or the same event.
 - **Asymptotic range:** Richardson assumes $e \approx C\,\Delta t^p$ with a known $p$. Check it with three runs: the two successive differences must have a ratio near $2^p$.
-- **Where it stops being reliable:** discrete events that are quantised by the step. The ICE's 300 ms shift interrupt lasts a whole number of steps (audit finding F17, planned fix B9), so its length changes with $\Delta t$ in jumps, not smoothly. Its quarter-mile differences show it:
+- **Where it stops being reliable:** a discrete event whose timing depends on the step. The ICE upshift was one until B9 ([#82](https://github.com/gwho/animatable/issues/82)). The store noticed the 6,200 rpm crossing only at the start of the next step, so every shift began late by up to one step, a different part of a step for each shift and each $\Delta t$. The 300 ms length was a whole number of steps, but at these eight rates 0.3 s *is* a whole number of steps, so the length was right; the late onset did all the damage. (At 45 Hz the length would have been wrong too: 14 steps, 311 ms.) The quarter-mile differences show it.
+
+  **Before B9** (historical record, model at `a656374`):
 
   | Halving | ICE difference (ms) | Ratio to the next |
   | --- | --- | --- |
@@ -247,7 +252,17 @@ Inside one step the acceleration is frozen, so distance is a parabola in time, n
   | 1/120 → 1/240 s | 2.073 | 2.22 |
   | 1/240 → 1/480 s | 0.934 | |
 
-  A two-run Richardson estimate from 1/60 and 1/120 s gives 14.162644 s; the finest pair gives 14.165154 s, **2.5 ms** away. The first ratio, 0.571, is the warning sign: not 2, so not in the asymptotic range. The 1-decimal display (14.2 s) is still correct, because the converged time is 15 ms above the 14.15 boundary. Slice 11 fixes the event timing.
+  A two-run Richardson estimate from 1/60 and 1/120 s gave 14.162644 s; the finest pair gives 14.165154 s, **2.5 ms** away. The first ratio, 0.571, was the warning sign: not 2, so not in the asymptotic range.
+
+  **After B9** (today's model): the store finds the crossing inside the step, the same way `recordQuarterMile` finds 400 m (linear interpolation: within a step the explicit Euler speed is a straight line). It splits the step there, and again exactly 0.3 s later (ADR 0010).
+
+  | Halving | ICE difference (ms) | Ratio to the next |
+  | --- | --- | --- |
+  | 1/60 → 1/120 s | 1.516 | 1.988 |
+  | 1/120 → 1/240 s | 0.762 | 1.996 |
+  | 1/240 → 1/480 s | 0.382 | |
+
+  Every ICE ratio up to 1/7,680 s is now within 0.012 of 2. The two-run estimate from 1/60 and 1/120 s is 14.165171 s, 0.011 ms from the finest pair's 14.165182 s. The 1-decimal display (14.2 s) was correct before and after, because the converged time is 15 ms above the 14.15 boundary.
 
 Reproduced by: *Slice 09, worked example B* (ICE rows) in `scripts/__tests__/slice-09-numbers.test.mjs`.
 
@@ -260,7 +275,7 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 3. **Read code** (objective 4). Which line of `recordQuarterMile` stops the recorded time from jumping in whole steps, and what assumption does it make about distance inside the step?
 4. **Predict a change** (objective 2). The EV time is 13.343745 s at 1/60 s and 13.345709 s at 1/120 s. Without running anything, predict the time at 1/240 s to 4 decimals.
 5. **Spot a wrong implementation** (objective 4). A colleague replaces L160 with `timeS: stepStartS + dt`. Of the three kinds of test (oracle, convergence, characterisation), which would fail, and what would the old 2-dp readout have shown at 60 Hz?
-6. **Where the model fails** (objective 3). Why is a two-run Richardson estimate unreliable for the ICE quarter mile, and what would you run to find out?
+6. **Where the model fails** (objective 3). Before B9, why was a two-run Richardson estimate unreliable for the ICE quarter mile, and what would you have run to find out?
 
 <details>
 <summary>Answers</summary>
@@ -270,7 +285,7 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 3. L160, `timeS: stepStartS + frac * dt`, with `frac` from L158. It assumes distance grows in a straight line within the step; in fact it is a parabola, but the resulting error is $O(\Delta t^2)$ (L3 note), far below the integration error.
 4. Each halving halves the move: the next move is about $1.9644/2 = 0.98$ ms, so about 13.3467 s. (The store gives 13.346693 s.)
 5. Characterisation fails (`baselines.test.ts`: the time moves from 13.343745 s). No oracle covers the 400 m time. A convergence check would also fail: the time no longer changes when you halve the step (13.35 s at 1/60, 1/120 and 1/240 s, then 13.347917 at 1/480 s). Two other tests fail too (lab stage 2): a unit test of the interpolation itself (`physics.test.ts` L432) and the readout test, because today's 1-dp label tips over to 13.4 s. Ironically the old 2-dp readout would have shown **13.35**, the right digits, for the wrong reason: rounding the crossing up to the step's end moved the time 6.25 ms later, overshooting the 3.9 ms the integrator lost by 2.3 ms but landing in the right hundredth.
-6. Its successive differences do not halve (ratio 0.571, then 2.22), because the shift interrupt's length is a whole number of steps and changes with $\Delta t$ in jumps. Run at three or more step sizes and check that the ratios settle near 2 before extrapolating; for the ICE they settle at 2.00 only for the 1/1,920, 1/3,840 and 1/7,680 s runs.
+6. Its successive differences did not halve (ratio 0.571, then 2.22), because each upshift started at the first step boundary after the crossing, late by a part of a step that changed with $\Delta t$ in jumps. Run at three or more step sizes and check that the ratios settle near 2 before extrapolating; before B9 they settled at 2.00 only for the 1/1,920, 1/3,840 and 1/7,680 s runs. After B9 every ratio is within 0.012 of 2.
 
 </details>
 

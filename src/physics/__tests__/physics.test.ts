@@ -147,23 +147,35 @@ describe('ICE launch stall behaviour', () => {
 
 describe('ICE shift interrupt', () => {
   it('upshifts at 6,200 RPM with a 300 ms zero-torque window', () => {
+    // B9 (#82): the interrupt starts at the 6,200 rpm crossing inside a step
+    // (exact timing: shiftEvent.test.ts). By that step's end the synchroniser has
+    // begun pulling the engine down towards 2nd gear's speed, so it reads a little
+    // under 6,200 rpm, and less than one step of the 0.3 s has gone. Every later
+    // step that ends still shifting carries 0 Nm.
     const store = createSimulationStore({ initialControls: { throttle: 1 } });
     const { ice } = store.getMutableState();
-    let interruptedSteps = 0;
-    let rpmAtShiftStart = 0;
+    let rpmAtShiftStart = Number.NaN;
+    let endS = Number.NaN;
+    let zeroTorqueSteps = 0;
     for (let i = 0; i < 60 * 20 && ice.gear < 2; i += 1) {
-      const gearBefore = ice.gear;
+      const wasShifting = ice.isShifting;
       store.step();
-      if (ice.isShifting || ice.gear !== gearBefore) {
-        if (interruptedSteps === 0) rpmAtShiftStart = ice.engineRpm;
-        interruptedSteps += 1;
+      const t = store.getMutableState().timeS;
+      if (!wasShifting && ice.isShifting) {
+        rpmAtShiftStart = ice.engineRpm;
+        endS = t + ice.shiftTimerS;
+        expect(ice.shiftTimerS).toBeGreaterThan(ICE_SHIFT_DURATION_S - FIXED_DT);
+      } else if (ice.isShifting) {
+        zeroTorqueSteps += 1;
         expect(ice.wheelTorqueNm).toBe(0);
+        expect(t + ice.shiftTimerS).toBeCloseTo(endS, 9);
       }
     }
-    expect(rpmAtShiftStart).toBeGreaterThanOrEqual(6_200);
-    expect(rpmAtShiftStart).toBeLessThan(6_300);
+    expect(rpmAtShiftStart).toBeLessThanOrEqual(6_200);
+    expect(rpmAtShiftStart).toBeGreaterThan(6_000);
     expect(ice.gear).toBe(2);
-    expect(interruptedSteps * FIXED_DT).toBeCloseTo(ICE_SHIFT_DURATION_S, 6);
+    // 0.3 s minus the part of the onset step: 17 whole steps lie inside at 60 Hz.
+    expect(zeroTorqueSteps).toBe(17);
   });
 });
 

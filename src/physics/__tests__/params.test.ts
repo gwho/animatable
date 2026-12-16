@@ -19,12 +19,19 @@ import {
 import { traceFingerprint } from './defaultTrace';
 
 /**
- * Characterisation: the fingerprint of TRACE_SCENARIOS on master 9506a8c,
- * before P1 existed (computed with the same helper on that commit). A change
- * to it means the default simulation is no longer bit-identical, or
- * SimulationState gained a field; the PR that moves it must say which.
+ * Characterisation: the fingerprint of TRACE_SCENARIOS for the default store.
+ * A change to it means the default simulation is no longer bit-identical, or
+ * SimulationState gained a field; the PR that moves it must say which, with the
+ * evidence contract R20.5 lists. History (newest first):
+ *   609f6da5… B9 (#82): upshifts start at the 6,200 rpm crossing and last exactly
+ *             0.3 s (the store splits the ICE step at both events). Only ICE leaves
+ *             change, in the four scenarios with an upshift (including the coast's
+ *             start-of-step shift chain); every EV leaf and the locked-4th scenario
+ *             are bit-identical over all 6,242 recorded steps. First divergence:
+ *             launch scenario, step 134, ice.velocityMps 15.672232 → 15.619858 m/s.
+ *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
-const FINGERPRINT_AT_9506A8C = 'ceb49128ca5924ebf2a57fc6bacd4f38b3a6503e0edf16bedd63e305a6201050';
+const FINGERPRINT_DEFAULT = '609f6da5d02acc08d0ec7659cb3cb10d370403be1186be0f95997de558638fae';
 
 const ALL_DEFAULTS_SPELLED_OUT: SimParamOverrides = {
   vehicle: {
@@ -67,14 +74,14 @@ function iceZeroTo100(params?: SimParamOverrides): number {
 }
 
 describe('P1 backward compatibility: the default is bit-identical, step by step', () => {
-  it('characterisation: no params reproduces the pre-P1 fingerprint of every state leaf after every step', () => {
-    expect(traceFingerprint(() => createSimulationStore())).toBe(FINGERPRINT_AT_9506A8C);
+  it('characterisation: no params reproduces the pinned default fingerprint of every state leaf after every step', () => {
+    expect(traceFingerprint(() => createSimulationStore())).toBe(FINGERPRINT_DEFAULT);
   });
 
   it('params: {} and every default spelled out give the same fingerprint', () => {
-    expect(traceFingerprint(() => createSimulationStore({ params: {} }))).toBe(FINGERPRINT_AT_9506A8C);
-    expect(traceFingerprint(() => createSimulationStore({ params: { vehicle: {} } }))).toBe(FINGERPRINT_AT_9506A8C);
-    expect(traceFingerprint(() => createSimulationStore({ params: ALL_DEFAULTS_SPELLED_OUT }))).toBe(FINGERPRINT_AT_9506A8C);
+    expect(traceFingerprint(() => createSimulationStore({ params: {} }))).toBe(FINGERPRINT_DEFAULT);
+    expect(traceFingerprint(() => createSimulationStore({ params: { vehicle: {} } }))).toBe(FINGERPRINT_DEFAULT);
+    expect(traceFingerprint(() => createSimulationStore({ params: ALL_DEFAULTS_SPELLED_OUT }))).toBe(FINGERPRINT_DEFAULT);
   });
 
   it('without params the store holds DEFAULT_PARAMS, whose vehicle group is VEHICLE_PARAMS itself', () => {
@@ -128,15 +135,13 @@ describe('P1 external reference: R2 elasticities of 0–100 km/h to mass', () =>
     for (const h of [0.01, 0.05, 0.1]) expect(Math.abs(elasticity(evZeroTo100, h) - 1.023)).toBeLessThanOrEqual(0.002);
   });
 
-  it('ICE: E is in [0.85, 0.97] for every step size, but not stable: gearshifts land on whole steps', () => {
-    // Measured 0.8654 (±0.5 %), 0.9545 (±1 %, R2's 0.955), 0.9100 (±2 %), 0.9189 (±5 %), 0.9207 (±10 %).
-    // The 6,200 rpm upshift is detected at step boundaries and its interrupt lasts a whole number of
-    // steps (audit F17, fix B9), so a small mass change can move a shift by one step and E by ~0.1.
-    // This checks that P1 applies the mass to the ICE, not R2's third decimal; see Slice 09's ICE limits.
+  it('ICE: E = 0.921 ± 0.002 at every perturbation size, now that shifts happen at their exact times (B9)', () => {
+    // Measured 0.9209 at ±0.5 %, ±1 %, ±2 %, ±5 % and ±10 % (B9, #82). Before B9 the upshift started at
+    // the next step boundary and E jumped with the perturbation size: 0.8654, 0.9545 (R2's 0.955),
+    // 0.9100, 0.9189, 0.9207, so this test only checked [0.85, 0.97]. R2's 0.955 was that artefact.
+    // Tolerance as for the EV: 3 decimals, curvature < 2e-4 up to ±10 %.
     for (const h of [0.005, 0.01, 0.02, 0.05, 0.1]) {
-      const e = elasticity(iceZeroTo100, h);
-      expect(e).toBeGreaterThanOrEqual(0.85);
-      expect(e).toBeLessThanOrEqual(0.97);
+      expect(Math.abs(elasticity(iceZeroTo100, h) - 0.921)).toBeLessThanOrEqual(0.002);
     }
   });
 });
@@ -237,7 +242,7 @@ describe('P1 isolation and determinism', () => {
   it('the same overrides give a bit-identical trace', () => {
     const params: SimParamOverrides = { vehicle: { massKg: 1_900, dragCoefficient: 0.31 } };
     expect(traceFingerprint(() => createSimulationStore({ params }))).toBe(traceFingerprint(() => createSimulationStore({ params })));
-    expect(traceFingerprint(() => createSimulationStore({ params }))).not.toBe(FINGERPRINT_AT_9506A8C);
+    expect(traceFingerprint(() => createSimulationStore({ params }))).not.toBe(FINGERPRINT_DEFAULT);
   });
 });
 
