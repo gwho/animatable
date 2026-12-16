@@ -1,6 +1,6 @@
 # 0011. The store keeps an energy ledger per integration sub-interval
 
-- **Status:** Proposed (accepted on the merge of the energy ledger PR)
+- **Status:** Proposed (accepted on the merge of the energy ledger PR, #84)
 - **Date:** 2026-12-16
 
 ## Context
