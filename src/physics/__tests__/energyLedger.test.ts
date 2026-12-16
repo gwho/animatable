@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { EV_DRIVETRAIN_EFFICIENCY, ICE_DRIVETRAIN_EFFICIENCY } from '../drivetrain';
 import { ledgerResidualJ, ledgerWorkMagnitudeJ, type VehicleEnergyLedger } from '../energyLedger';
-import { PARK_PAWL_ENGAGE_MPS, createSimulationStore, type SimulationStore } from '../simulationStore';
-import { computeLongitudinalForces, gradePercentToAngleRad, VEHICLE_PARAMS } from '../vehicleDynamics';
+import { PARK_PAWL_ENGAGE_MPS, createSimulationStore, type SimulationStore, type SimulationStoreOptions } from '../simulationStore';
+import {
+  computeLongitudinalForces,
+  gradePercentToAngleRad,
+  integrateLongitudinalWithBoundary,
+  VEHICLE_PARAMS,
+  type SubIntervalSink,
+  type TractiveBoundary,
+} from '../vehicleDynamics';
 import type { SimulationControls } from '../types';
 
 /**
@@ -26,8 +33,8 @@ function expectClosed(ledger: Readonly<VehicleEnergyLedger>): void {
   expect(Math.abs(ledgerResidualJ(ledger))).toBeLessThanOrEqual(closureTolJ(ledger));
 }
 
-function storeWith(controls: Partial<SimulationControls>, params?: Parameters<typeof createSimulationStore>[0]['params']): SimulationStore {
-  return createSimulationStore({ initialControls: controls, params });
+function storeWith(controls: Partial<SimulationControls>, params?: SimulationStoreOptions['params']): SimulationStore {
+  return createSimulationStore(params ? { initialControls: controls, params } : { initialControls: controls });
 }
 
 /** Steps `n` times, checking closure of both cars after every step. */
@@ -173,6 +180,45 @@ describe('energy ledger: B3 torque-cliff crossings (EV, field weakening off)', (
   });
 });
 
+describe('energy ledger: the B3 integrator reports every sub-interval to the sink', () => {
+  // Same cases as torqueCliff.test.ts; the B3 result's own work fields are the independent reference.
+  const vb = (4_500 * ((2 * Math.PI) / 60) * 0.32) / 9;
+  const wheel = (motorNm: number, d: number): number => motorNm * 9 * 0.95 * d;
+  const cliff = (throttle: number, d: 1 | -1): TractiveBoundary => ({
+    speedMps: vb,
+    insideWheelTorqueNm: wheel(400 * throttle, d),
+    outsideWheelTorqueNm: wheel(0, d),
+  });
+  const cases: [string, number, number, number, TractiveBoundary, string, number][] = [
+    ['crossing into a hold', vb - 0.05, wheel(400, 1), 0, cliff(1, 1), 'sliding', 2],
+    ['held all step', vb, wheel(400, 1), 0, cliff(1, 1), 'sliding', 1],
+    ['transversal outward, reverse, 15 %', -vb + 0.01, wheel(400, -1), 15, cliff(1, -1), 'transversal', 2],
+    ['transversal inward', vb + 0.002, 0, 0, cliff(0.02, 1), 'transversal', 2],
+    ['no event', 5, wheel(400, 1), 0, cliff(1, 1), 'none', 1],
+  ];
+  for (const [name, v0, torque, grade, b, outcome, calls] of cases) {
+    it(name, () => {
+      let n = 0;
+      let tractive = 0;
+      let road = 0;
+      let h = 0;
+      const sink: SubIntervalSink = (f, _v0, _v1u, _v1, len) => {
+        n += 1;
+        tractive += f.tractiveN * 0.5 * (_v0 + _v1) * len;
+        road += (f.aeroN + f.rollingN + f.gradeN) * 0.5 * (_v0 + _v1) * len;
+        h += len;
+      };
+      const st = { velocityMps: v0, distanceM: 0 };
+      const res = integrateLongitudinalWithBoundary(st, torque, grade, 1 / 60, b, VEHICLE_PARAMS, undefined, undefined, sink);
+      expect(res.outcome).toBe(outcome);
+      expect(n).toBe(calls);
+      expect(h).toBeCloseTo(1 / 60, 15);
+      expect(tractive).toBeCloseTo(res.tractiveWorkJ, 9);
+      expect(road).toBeCloseTo(res.roadWorkJ, 9);
+    });
+  }
+});
+
 describe('energy ledger: grade', () => {
   it('uphill: grade work is −m·g·sinθ·x (the potential energy gained, with a minus sign)', () => {
     const store = storeWith({ throttle: 1, gradePercent: 8 });
@@ -235,7 +281,14 @@ describe('energy ledger: reverse, direction changes and B2', () => {
     runClosed(store, 1 / 45, 2 * 45);
     store.setThrottle(0);
     store.setGearSelector('N');
-    runClosed(store, 1 / 45, 40 * 45);
+    const st = store.getMutableState();
+    let coastSteps = 0;
+    while ((st.ice.velocityMps !== 0 || st.ev.velocityMps !== 0) && coastSteps < 300 * 45) {
+      runClosed(store, 1 / 45, 1);
+      coastSteps += 1;
+    }
+    expect(st.ice.velocityMps).toBe(0);
+    expect(st.ev.velocityMps).toBe(0);
     store.setGearSelector('D');
     store.setThrottle(1);
     runClosed(store, 1 / 45, 5 * 45);
@@ -273,7 +326,9 @@ describe('energy ledger: coasting, stopping and standing still', () => {
         const v1u = v0 + a * dt;
         expect(v1u).toBeLessThan(0); // the Euler step would have reversed the car
         const expected = 0.5 * M * v0 * (0 - v1u);
-        expect(l.constraintWorkJ - c0).toBeCloseTo(-expected, 9);
+        // Positive: the forces' work over the recorded Δx overstates the loss, and the stop gives it back.
+        expect(expected).toBeGreaterThan(0);
+        expect(l.constraintWorkJ - c0).toBeCloseTo(expected, 12);
       } else {
         expect(l.constraintWorkJ).toBe(c0);
       }
@@ -299,8 +354,8 @@ describe('energy ledger: park pawl', () => {
     store.setGearSelector('P');
     store.step(1 / 60);
     const l = store.getEnergyLedger();
-    expect(l.ev.parkPawlWorkJ).toBe(-0.5 * M * 0.4 * 0.4);
-    expect(l.ice.parkPawlWorkJ).toBe(-0.5 * M * 0.4 * 0.4);
+    expect(l.ev.parkPawlWorkJ).toBeCloseTo(-0.5 * M * 0.4 * 0.4, 12); // −132 J
+    expect(l.ice.parkPawlWorkJ).toBeCloseTo(-0.5 * M * 0.4 * 0.4, 12);
     expectClosed(l.ev);
     expectClosed(l.ice);
   });
@@ -310,7 +365,7 @@ describe('energy ledger: park pawl', () => {
     store.setVehicleSpeed(0.4);
     store.setGearSelector('P');
     store.step(1 / 60);
-    expect(store.getEnergyLedger().ev.parkPawlWorkJ).toBe(-0.5 * 1000 * 0.4 * 0.4);
+    expect(store.getEnergyLedger().ev.parkPawlWorkJ).toBeCloseTo(-0.5 * 1000 * 0.4 * 0.4, 12); // −80 J
     expectClosed(store.getEnergyLedger().ev);
   });
 

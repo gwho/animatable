@@ -1,0 +1,135 @@
+/**
+ * Energy ledger (S2): where every joule goes, per integration sub-interval.
+ * Pure TypeScript — no React, no DOM. ADR 0011.
+ *
+ * Two boundaries, never summed together:
+ *  - Vehicle (longitudinal): the car body as a point mass on the road.
+ *    Balance: KE = Σ vehicle works since reset (KE = 0 at reset).
+ *  - Upstream (drivetrain): driveline loss and clutch heat, reported only. The
+ *    wheel tractive work is the hand-over, so neither is in the vehicle balance.
+ *
+ * Sign convention: every `…WorkJ` is work done ON the vehicle (J); positive adds
+ * kinetic energy. Upstream fields are energy dissipated (J).
+ *
+ * Within one sub-interval of length h the scheme is v₁ᵘ = v₀ + a·h (Euler),
+ * v₁ = constrain(v₁ᵘ), Δx = ½(v₀ + v₁)·h (trapezoid). Each force does Fᵢ·Δx.
+ * Since ΣFᵢ = m·a, ΔKE − ΣFᵢΔx = ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly (an identity of
+ * the scheme in real arithmetic): the work of the velocity constraints (the
+ * zero-speed stop, the deadband snap, the B3 snap to v_b), computed from that
+ * closed form and never as a residual.
+ */
+import type { ForceBreakdown } from './types';
+
+export interface VehicleEnergyLedger {
+  /** ½·m·v² now (J). */
+  readonly kineticEnergyJ: number;
+  /** ∫ F_tractive dx (J). */
+  readonly tractiveWorkJ: number;
+  /** ∫ F_aero dx (J), ≤ 0. */
+  readonly aeroWorkJ: number;
+  /** ∫ F_rolling dx (J), ≤ 0. */
+  readonly rollingWorkJ: number;
+  /** ∫ F_grade dx (J) = −ΔPE: negative while climbing. */
+  readonly gradeWorkJ: number;
+  /** Work of the integrator's velocity constraints, Σ ½m(v₀ + v₁)(v₁ − v₁ᵘ) (J). */
+  readonly constraintWorkJ: number;
+  /** Kinetic energy removed by the park pawl, −½·m·v₀² per engagement (J). */
+  readonly parkPawlWorkJ: number;
+  /** Energy set from outside the physics (setVehicleSpeed), ½m(v² − v₀²) (J). */
+  readonly externalWorkJ: number;
+  /** Upstream: gearbox / reduction loss, Σ ΔW_tractive·(1/η − 1) (J). */
+  readonly drivelineLossJ: number;
+  /** Upstream: heat dumped into the launch clutch (J); always 0 for the EV. */
+  readonly clutchHeatJ: number;
+}
+
+/** The store's own writable view of a ledger. */
+export type MutableVehicleEnergyLedger = { -readonly [K in keyof VehicleEnergyLedger]: number };
+
+export interface EnergyLedgers {
+  readonly ice: Readonly<VehicleEnergyLedger>;
+  readonly ev: Readonly<VehicleEnergyLedger>;
+}
+
+export function createVehicleEnergyLedger(): MutableVehicleEnergyLedger {
+  return {
+    kineticEnergyJ: 0,
+    tractiveWorkJ: 0,
+    aeroWorkJ: 0,
+    rollingWorkJ: 0,
+    gradeWorkJ: 0,
+    constraintWorkJ: 0,
+    parkPawlWorkJ: 0,
+    externalWorkJ: 0,
+    drivelineLossJ: 0,
+    clutchHeatJ: 0,
+  };
+}
+
+/** Zeroes a ledger in place (store reset). */
+export function resetVehicleEnergyLedger(ledger: MutableVehicleEnergyLedger): void {
+  Object.assign(ledger, createVehicleEnergyLedger());
+}
+
+/**
+ * Books one integration sub-interval. `forces` are the forces that acted over
+ * it (not the end-of-step telemetry), `v1Unconstrained` the Euler velocity
+ * before any clamp or snap, `v1` the velocity the integrator wrote.
+ */
+export function addSubIntervalWork(
+  ledger: MutableVehicleEnergyLedger,
+  forces: Readonly<ForceBreakdown>,
+  v0: number,
+  v1Unconstrained: number,
+  v1: number,
+  h: number,
+  massKg: number,
+  drivelineEfficiency: number,
+): void {
+  const dx = 0.5 * (v0 + v1) * h;
+  const tractiveJ = forces.tractiveN * dx;
+  ledger.tractiveWorkJ += tractiveJ;
+  ledger.aeroWorkJ += forces.aeroN * dx;
+  ledger.rollingWorkJ += forces.rollingN * dx;
+  ledger.gradeWorkJ += forces.gradeN * dx;
+  if (v1 !== v1Unconstrained) ledger.constraintWorkJ += 0.5 * massKg * (v0 + v1) * (v1 - v1Unconstrained);
+  ledger.drivelineLossJ += tractiveJ * (1 / drivelineEfficiency - 1);
+  ledger.kineticEnergyJ = 0.5 * massKg * v1 * v1;
+}
+
+/** Books an instantaneous velocity change that is not integration (pawl or teleport). */
+export function addVelocityJump(
+  ledger: MutableVehicleEnergyLedger,
+  kind: 'parkPawl' | 'external',
+  v0: number,
+  v1: number,
+  massKg: number,
+): void {
+  const work = 0.5 * massKg * (v1 * v1 - v0 * v0);
+  if (kind === 'parkPawl') ledger.parkPawlWorkJ += work;
+  else ledger.externalWorkJ += work;
+  ledger.kineticEnergyJ = 0.5 * massKg * v1 * v1;
+}
+
+/** Sum of every vehicle-boundary work (J). Upstream losses are not included. */
+export function ledgerWorkSumJ(l: Readonly<VehicleEnergyLedger>): number {
+  return l.tractiveWorkJ + l.aeroWorkJ + l.rollingWorkJ + l.gradeWorkJ + l.constraintWorkJ + l.parkPawlWorkJ + l.externalWorkJ;
+}
+
+/** Σ|W| over the vehicle works: the scale for a relative closure tolerance (J). */
+export function ledgerWorkMagnitudeJ(l: Readonly<VehicleEnergyLedger>): number {
+  return (
+    Math.abs(l.tractiveWorkJ) +
+    Math.abs(l.aeroWorkJ) +
+    Math.abs(l.rollingWorkJ) +
+    Math.abs(l.gradeWorkJ) +
+    Math.abs(l.constraintWorkJ) +
+    Math.abs(l.parkPawlWorkJ) +
+    Math.abs(l.externalWorkJ)
+  );
+}
+
+/** Discrete-conservation residual KE − ΣW (J). Near zero proves bookkeeping, not physics. */
+export function ledgerResidualJ(l: Readonly<VehicleEnergyLedger>): number {
+  return l.kineticEnergyJ - ledgerWorkSumJ(l);
+}

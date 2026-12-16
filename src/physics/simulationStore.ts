@@ -15,6 +15,7 @@ import {
   createIceDrivetrainState,
   EV_DRIVETRAIN_EFFICIENCY,
   EV_REDUCTION_RATIO,
+  ICE_DRIVETRAIN_EFFICIENCY,
   evMotorRpm,
   getEvWheelBoundary,
   selectorDirection,
@@ -51,9 +52,18 @@ import {
   integrateLongitudinal,
   integrateLongitudinalWithBoundary,
   type BoundaryStepResult,
+  type SubIntervalSink,
   type TractiveBoundary,
   type VehicleParams,
 } from './vehicleDynamics';
+import {
+  addSubIntervalWork,
+  addVelocityJump,
+  createVehicleEnergyLedger,
+  resetVehicleEnergyLedger,
+  type EnergyLedgers,
+  type MutableVehicleEnergyLedger,
+} from './energyLedger';
 import { resolveSimParams, type SimParamOverrides, type SimParams } from './params';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
@@ -131,6 +141,11 @@ export interface SimulationStore {
   setControls(patch: Partial<SimulationControls>): void;
 
   getMutableState(): Readonly<SimulationState>;
+  /**
+   * Live, read-only energy ledgers of both cars (ADR 0011): fixed size, no
+   * history, zeroed by reset(). Read it like getMutableState(), per frame.
+   */
+  getEnergyLedger(): EnergyLedgers;
   /** The parameters this store was created with. Fixed for its lifetime; reset keeps them. */
   getParams(): Readonly<SimParams>;
   getUiSnapshot(): UiSnapshot;
@@ -219,6 +234,8 @@ function integrateVehicle(
   controls: Readonly<SimulationControls>,
   dt: number,
   vehicleParams: Readonly<VehicleParams>,
+  ledger: MutableVehicleEnergyLedger,
+  book: SubIntervalSink,
   boundary?: Readonly<TractiveBoundary>,
   result?: BoundaryStepResult,
 ): void {
@@ -227,21 +244,27 @@ function integrateVehicle(
   if (controls.gearSelector === 'P' && Math.abs(vehicle.velocityMps) < PARK_PAWL_ENGAGE_MPS) {
     // Park pawl locks the transmission output: the car is held exactly still.
     // Idealisation: velocity is zeroed in one step, so up to ½·m·(0.5 m/s)²
-    // ≈ 206 J of kinetic energy vanishes with no impulse modelled.
+    // ≈ 206 J of kinetic energy vanishes with no impulse modelled; the ledger
+    // books it as park-pawl work −½·m·v₀² (ADR 0011).
     computeLongitudinalForces(0, 0, controls.gradePercent, vehicleParams, vehicle.forces);
     vehicle.forces.netN = 0;
     vehicle.forces.accelerationMps2 = 0;
+    addVelocityJump(ledger, 'parkPawl', vehicle.velocityMps, 0, vehicleParams.massKg);
     vehicle.velocityMps = 0;
     vehicle.accelerationMps2 = 0;
     return;
   }
   if (boundary && result) {
-    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, vehicleParams, vehicle.forces, result);
+    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, vehicleParams, vehicle.forces, result, book);
     // Final sub-interval values (identical to the whole-step values without an event).
     vehicle.wheelTorqueNm = result.wheelTorqueNm;
   } else {
+    const v0 = finiteOr(vehicle.velocityMps, 0);
     computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, vehicleParams, vehicle.forces);
     integrateLongitudinal(vehicle, vehicle.forces.accelerationMps2, dt);
+    // Same operations as integrateLongitudinal, so v₁ᵘ is its Euler velocity bit for bit.
+    const h = Math.max(0, finiteOr(dt, 0));
+    book(vehicle.forces, v0, v0 + finiteOr(vehicle.forces.accelerationMps2, 0) * h, vehicle.velocityMps, h);
   }
   const forces = vehicle.forces;
   vehicle.accelerationMps2 = forces.accelerationMps2;
@@ -279,6 +302,16 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const iceProbe = createIceVehicleState();
   const probeForces = createForceBreakdown();
   const evBoundaryResult = createBoundaryStepResult();
+
+  // Energy ledgers (ADR 0011): fixed size, booked per integration sub-interval.
+  const iceLedger = createVehicleEnergyLedger();
+  const evLedger = createVehicleEnergyLedger();
+  const ledgers: EnergyLedgers = Object.freeze({ ice: iceLedger, ev: evLedger });
+  const massKg = params.vehicle.massKg;
+  const bookIce: SubIntervalSink = (f, v0, v1u, v1, h) =>
+    addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY);
+  const bookEv: SubIntervalSink = (f, v0, v1u, v1, h) =>
+    addSubIntervalWork(evLedger, f, v0, v1u, v1, h, massKg, EV_DRIVETRAIN_EFFICIENCY);
 
   const listeners = new Set<Listener>();
   const stepListeners = new Set<StepListener>();
@@ -341,7 +374,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const evWheelTorque = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
-    integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evBoundary, evBoundaryResult);
+    integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, dt);
@@ -389,7 +422,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       }
       const wheelTorque = stepIceDrivetrain(ice, h === left ? input : { ...input, dt: h });
       const before = { d: ice.distanceM, v: ice.velocityMps };
-      integrateVehicle(ice, wheelTorque, c, h, params.vehicle);
+      integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce);
+      iceLedger.clutchHeatJ = ice.clutchEnergyJ; // the drivetrain owns the accumulation
       recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
       ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);
       if (onset) beginIceUpshift(ice, ice.velocityMps);
@@ -560,6 +594,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     reset() {
       Object.assign(state.ice, createIceVehicleState());
       Object.assign(state.ev, createEvVehicleState());
+      resetVehicleEnergyLedger(iceLedger);
+      resetVehicleEnergyLedger(evLedger);
       state.timeS = 0;
       state.stepCount = 0;
       accumulatorS = 0;
@@ -604,6 +640,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     setVehicleSpeed(velocityMps) {
       const v = clamp(finiteOr(velocityMps, 0), -60, 120);
+      addVelocityJump(iceLedger, 'external', state.ice.velocityMps, v, massKg);
+      addVelocityJump(evLedger, 'external', state.ev.velocityMps, v, massKg);
       for (const vehicle of [state.ice, state.ev]) {
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;
@@ -624,6 +662,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     },
 
     getMutableState: () => state,
+    getEnergyLedger: () => ledgers,
     getParams: () => params,
     getUiSnapshot: () => snapshot,
 

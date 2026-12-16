@@ -173,6 +173,14 @@ export function createBoundaryStepResult(): BoundaryStepResult {
   return { outcome: 'none', side: 'start', wheelTorqueNm: 0, crossingTimeS: 0, tractiveWorkJ: 0, roadWorkJ: 0 };
 }
 
+/**
+ * Receives every integration sub-interval the boundary-aware step takes, with
+ * the forces that acted over it, the start speed, the Euler end speed before
+ * any snap or clamp, the speed actually written, and the length (energy
+ * ledger, ADR 0011). Called synchronously; `forces` is only valid during the call.
+ */
+export type SubIntervalSink = (forces: Readonly<ForceBreakdown>, v0: number, v1Unconstrained: number, v1: number, h: number) => void;
+
 type BoundaryRule = 'slide' | 'inside' | 'outside';
 
 /**
@@ -244,6 +252,7 @@ export function integrateLongitudinalWithBoundary(
   params: Readonly<VehicleParams> = VEHICLE_PARAMS,
   forces: ForceBreakdown = createForceBreakdown(),
   out: BoundaryStepResult = createBoundaryStepResult(),
+  sink?: SubIntervalSink,
 ): BoundaryStepResult {
   const v0 = finiteOr(state.velocityMps, 0);
   const step = Math.max(0, finiteOr(dt, 0));
@@ -265,14 +274,14 @@ export function integrateLongitudinalWithBoundary(
   if (hasJump) {
     // Both boundaries, +v_b and −v_b, checked without allocating (hot path).
     if (v0 === vbAbs || v0 === -vbAbs) {
-      return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out);
+      return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out, sink);
     }
     const a0 = f0.accelerationMps2;
     if (a0 !== 0 && Number.isFinite(a0)) {
       const v1 = v0 + a0 * step;
       // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
       const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
-      if (vb !== 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out);
+      if (vb !== 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink);
     }
   }
 
@@ -281,6 +290,7 @@ export function integrateLongitudinalWithBoundary(
   // Work fields assume the plain Euler update; in a step where integrateLongitudinal
   // clamps a sign reversal to an exact stop they no longer sum to ΔKE.
   integrateLongitudinal(state, f0.accelerationMps2, dt);
+  sink?.(f0, v0, v0 + finiteOr(f0.accelerationMps2, 0) * step, state.velocityMps, step);
   const dx = 0.5 * (v0 + state.velocityMps) * step;
   out.tractiveWorkJ = tractiveN * dx;
   out.roadWorkJ = roadN * dx;
@@ -296,10 +306,12 @@ function stepFromBoundary(
   params: Readonly<VehicleParams>,
   forces: ForceBreakdown,
   out: BoundaryStepResult,
+  sink: SubIntervalSink | undefined,
 ): BoundaryStepResult {
   const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params);
   if (rule === 'slide') {
     const eqN = writeHeldForces(vb, gradePercent, params, forces);
+    sink?.(forces, vb, vb, vb, step);
     const dx = vb * step;
     state.velocityMps = vb;
     state.distanceM = finiteOr(state.distanceM + dx, 0);
@@ -313,6 +325,7 @@ function stepFromBoundary(
   const torque = sideTorque(boundary, rule);
   const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces);
   integrateLongitudinal(state, f.accelerationMps2, step);
+  sink?.(f, vb, vb + finiteOr(f.accelerationMps2, 0) * step, state.velocityMps, step);
   const dx = 0.5 * (vb + state.velocityMps) * step;
   out.outcome = 'departure';
   out.side = rule;
@@ -333,11 +346,14 @@ function splitAtCrossing(
   params: Readonly<VehicleParams>,
   forces: ForceBreakdown,
   out: BoundaryStepResult,
+  sink: SubIntervalSink | undefined,
 ): BoundaryStepResult {
   // First sub-interval: the start-of-step force carries the car to v_b.
   const tractive0N = forces.tractiveN;
   const road0N = forces.netN - forces.tractiveN;
   const tc = clamp((vb - v0) / a0, 0, step);
+  // Booked before `forces` is reused: the snap to v_b is a (rounding-sized) constraint.
+  sink?.(forces, v0, v0 + a0 * tc, vb, tc);
   const dx1 = 0.5 * (v0 + vb) * tc;
   const rem = step - tc;
   out.crossingTimeS = tc;
@@ -345,6 +361,7 @@ function splitAtCrossing(
   const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params);
   if (rule === 'slide') {
     const eqN = writeHeldForces(vb, gradePercent, params, forces);
+    sink?.(forces, vb, vb, vb, rem);
     const dx2 = vb * rem;
     state.velocityMps = vb;
     state.distanceM = finiteOr(state.distanceM + dx1 + dx2, 0);
@@ -368,6 +385,7 @@ function splitAtCrossing(
   const dx2 = 0.5 * (vb + v2) * rem;
   state.velocityMps = finiteOr(v2, 0);
   state.distanceM = finiteOr(state.distanceM + dx1 + dx2, 0);
+  sink?.(f, vb, v2, state.velocityMps, rem);
   out.outcome = 'transversal';
   out.side = rule;
   out.wheelTorqueNm = torque;
