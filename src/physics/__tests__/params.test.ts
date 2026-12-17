@@ -30,6 +30,13 @@ import { traceFingerprint } from './defaultTrace';
  *             over all 6,242 recorded steps. First divergence: B2 scenario, step
  *             300, ice.engineRpm 4561.209 → 4552.299 rpm. The B9 EV and
  *             locked-4th pins are unchanged. (B10 alone, on 229b6cb, had pinned 282a42c7….)
+ *   d9885c91… B8 (#78), on top of B9: wheel, rotor, electrical and phase angles
+ *             roll with distance (Δθ = Δx / r). Exactly 7 leaves change
+ *             (ice/ev.wheelAngleRad, ev.rotorAngleRad, ev.electricalAngleRad,
+ *             ev.phaseAnglesRad[0..2]); every other leaf is bit-identical over all
+ *             6,242 recorded steps. First divergence: launch, step 0,
+ *             ice.wheelAngleRad 0.005926941 → 0.002963470 rad (v₁·dt → Δx).
+ *             (B8 alone, on 229b6cb, had pinned 6c02697b….)
  *   609f6da5… B9 (#82): upshifts start at the 6,200 rpm crossing and last exactly
  *             0.3 s (the store splits the ICE step at both events). Only ICE leaves
  *             change, in the four scenarios with an upshift (including the coast's
@@ -38,7 +45,7 @@ import { traceFingerprint } from './defaultTrace';
  *             launch scenario, step 134, ice.velocityMps 15.672232 → 15.619858 m/s.
  *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
-const FINGERPRINT_DEFAULT = 'd6b30e995f3ee08c0a92cc98ba02c051c3d182e4b71d8e45301a3484071800af';
+const FINGERPRINT_DEFAULT = 'd9885c91020bd187474be00943507982d199489ed90fed2cde41dfdc266f9c21';
 
 const ALL_DEFAULTS_SPELLED_OUT: SimParamOverrides = {
   vehicle: {

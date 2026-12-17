@@ -7,18 +7,30 @@
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
 // the end with new numbers.
 //
-// Usage (on demand, not in CI; about 2 minutes):
+// Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
 //   ln -s "$PWD/node_modules" /tmp/probe/node_modules
-//   node scripts/mutation-probe.mjs /tmp/probe [M1,M2,...]
+//   node scripts/mutation-probe.mjs /tmp/probe [M1,M2,...] [--without-fingerprint] [--json=out.json]
 // The worktree must be clean. Every file is restored after its mutant runs.
-import { readFileSync, writeFileSync } from 'node:fs';
+//
+// Each run is classified (contract R20.7, Wave 2 retro W2-3):
+//   DEDICATED         at least one failing test is not a fingerprint test
+//   FINGERPRINT-ONLY  only fingerprint (whole-state characterisation) tests fail
+//   SURVIVED          every test passed
+//   EQUIVALENT        survived, and listed in EQUIVALENT with a justification
+//   INVALID           no assertion failed, and the runner crashed, timed out, exited
+//                     non-zero (e.g. an unhandled error), ran no tests, or a test file
+//                     failed to load; never counted as a kill. Only failing assertions
+//                     ever count: a file that fails to load counts for nothing.
+// --without-fingerprint skips the FINGERPRINT_TESTS (by exact title), to show the
+// dedicated tests kill each mutant on their own.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PHYSICS_DIR = 'src/physics/';
-const ANSI_COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 export const MUTANTS = [
  ['M1 trapezoid->forward Euler pos', 'vehicleDynamics.ts', '0.5 * (v0 + v1) * step', 'v0 * step'],
@@ -53,8 +65,11 @@ export const MUTANTS = [
  ['M30 shift 0.3->0.25', 'drivetrain.ts', 'ICE_SHIFT_DURATION_S = 0.3', 'ICE_SHIFT_DURATION_S = 0.25'],
  ['M31 static friction uses full limit', 'vehicleDynamics.ts', '-Math.sign(appliedN) * Math.min(Math.abs(appliedN), rollingLimitN)', '-Math.sign(appliedN) * rollingLimitN'],
  ['M32 grade ignored at rest', 'vehicleDynamics.ts', 'const appliedN = tractiveN + gradeN;', 'const appliedN = tractiveN;'],
- ['M33 wheel angle sign', 'simulationStore.ts', 'vehicle.wheelAngleRad + (vehicle.velocityMps', 'vehicle.wheelAngleRad - (vehicle.velocityMps'],
- ['M34 rotor angle drop dt', 'simulationStore.ts', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)) * dt)', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)))'],
+ ['M33 wheel angle sign', 'simulationStore.ts', 'vehicle.wheelAngleRad + (vehicle.distanceM', 'vehicle.wheelAngleRad - (vehicle.distanceM'],
+ // M34 was redefined by B8 (#78): the rotor no longer integrates ω·dt, so the closest
+ // mutant uses the speed in place of the step's distance increment (still "no dt").
+ // Its kill status before and after B8 is not the same mutant; retros say so.
+ ['M34 rotor angle drop dt (B8: speed for distance)', 'simulationStore.ts', '(stepDistanceM / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO)', '(ev.velocityMps / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO)'],
  ['M35 sign reversal clamp removed', 'vehicleDynamics.ts', 'if (s0 !== 0 && signWithDeadband(v1) !== s0) v1 = 0;', ''],
  ['M36 v1 uses accel*step*0.5', 'vehicleDynamics.ts', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step;', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step * 0.5;'],
  ['M37 ICE peak torque 360->380', 'powertrains.ts', 'ICE_PEAK_TORQUE_NM = 360', 'ICE_PEAK_TORQUE_NM = 380'],
@@ -70,37 +85,133 @@ export function applyMutant(source, [name, , find, replace]) {
   return source.replace(find, replace);
 }
 
-function main(root, onlyList) {
-  if (!root) throw new Error('usage: node scripts/mutation-probe.mjs <clean worktree> [M1,M2,...]');
+/**
+ * The tests that use the whole-state fingerprint (P1's characterisation tests), by
+ * file and exact title. They are classified, and excluded by --without-fingerprint,
+ * by this list alone, so a dedicated test in the same file still counts as dedicated.
+ * scripts/__tests__/mutation-probe.test.mjs checks every entry still exists.
+ */
+export const FINGERPRINT_TESTS = [
+  ['params.test.ts', 'characterisation: no params reproduces the pinned default fingerprint of every state leaf after every step'],
+  ['params.test.ts', 'params: {} and every default spelled out give the same fingerprint'],
+  ['params.test.ts', 'the same overrides give a bit-identical trace'],
+  // B9 (#83): hash pins of the EV and the locked-4th ICE trace, fingerprints by construction.
+  ['shiftEvent.test.ts', 'characterisation: every EV state leaf after every step of every trace scenario'],
+  ['shiftEvent.test.ts', 'characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)'],
+];
+const isFingerprintTest = (fileName, title) => FINGERPRINT_TESTS.some(([f, t]) => f === fileName && t === title);
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A Vitest -t pattern that matches every test except the fingerprint tests. */
+export const WITHOUT_FINGERPRINT_PATTERN = `^(?!.*(?:${FINGERPRINT_TESTS.map(([, t]) => escapeRegExp(t)).join('|')})$)`;
+const RUN_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Mutants shown to be equivalent (no observable behaviour can differ), each with
+ * its justification. Empty: M8 was re-assessed as not equivalent (Wave 2 retro W2-2).
+ */
+export const EQUIVALENT = {};
+
+/**
+ * Classifies one Vitest JSON report (or its absence) into the R20.7 classes.
+ * `report` is the parsed `--reporter=json` output, or null when none was written.
+ */
+export function classifyRun(name, report, exit = { code: 0, stderr: '' }) {
+  if (exit.timedOut) return { kind: 'INVALID', reason: 'timed out', failed: [] };
+  if (!report || typeof report !== 'object' || !Array.isArray(report.testResults)) {
+    return { kind: 'INVALID', reason: `no JSON report (exit ${exit.code}${exit.signal ? `, ${exit.signal}` : ''}): ${firstLines(exit.stderr)}`, failed: [] };
+  }
+  const brokenFiles = report.testResults
+    .filter((f) => f.status === 'failed' && !(f.assertionResults ?? []).some((a) => a.status === 'failed'))
+    .map((f) => `${f.name.split('/').pop()}: ${String(f.message ?? '').split('\n')[0]}`);
+  const failed = [];
+  const dedicated = [];
+  for (const f of report.testResults) {
+    const fileName = f.name.split('/').pop();
+    for (const a of f.assertionResults ?? []) {
+      if (a.status !== 'failed') continue;
+      const label = `${fileName} > ${a.fullName ?? a.title}`;
+      failed.push(label);
+      if (!isFingerprintTest(fileName, a.title)) dedicated.push(label);
+    }
+  }
+  // Only failing assertions count as kills. A file that fails to load counts for
+  // nothing; with no failing assertion anywhere, a load failure, a non-zero exit
+  // (for example an unhandled error) or an empty run makes the run INVALID.
+  const loadNote = brokenFiles.length > 0 ? `files that failed to load (not counted): ${brokenFiles.join('; ')}` : '';
+  if (failed.length === 0 && brokenFiles.length > 0) return { kind: 'INVALID', reason: loadNote, failed };
+  if (!(report.numTotalTests > 0)) return { kind: 'INVALID', reason: 'no tests ran', failed };
+  if (failed.length === 0 && (exit.code !== 0 || report.success === false)) {
+    return { kind: 'INVALID', reason: `no assertion failed but the run did (exit ${exit.code}): ${firstLines(exit.stderr)}`, failed };
+  }
+  if (failed.length === 0) {
+    const id = name.split(' ')[0];
+    return EQUIVALENT[id] ? { kind: 'EQUIVALENT', reason: EQUIVALENT[id], failed } : { kind: 'SURVIVED', reason: '', failed };
+  }
+  return { kind: dedicated.length > 0 ? 'DEDICATED' : 'FINGERPRINT-ONLY', reason: loadNote, failed, dedicated };
+}
+
+function firstLines(text, n = 3) {
+  return String(text ?? '').split('\n').filter((l) => l.trim() !== '').slice(0, n).join(' / ');
+}
+
+function runVitest(root, withoutFingerprint) {
+  const dir = mkdtempSync(join(tmpdir(), 'mutation-probe-'));
+  const out = join(dir, 'report.json');
+  const args = ['vitest', 'run', '--reporter=json', `--outputFile=${out}`];
+  if (withoutFingerprint) args.push('--testNamePattern', WITHOUT_FINGERPRINT_PATTERN);
+  const exit = { code: 0, signal: null, stderr: '', timedOut: false };
+  try {
+    execFileSync('npx', args, { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: RUN_TIMEOUT_MS });
+  } catch (error) {
+    // A failing test exits non-zero and the report says why; a crash leaves no report.
+    exit.code = error.status ?? -1;
+    exit.signal = error.signal ?? null;
+    exit.stderr = String(error.stderr ?? '');
+    exit.timedOut = error.code === 'ETIMEDOUT';
+  }
+  let report = null;
+  try {
+    report = JSON.parse(readFileSync(out, 'utf8'));
+  } catch {
+    report = null;
+  }
+  rmSync(dir, { recursive: true, force: true });
+  return { report, exit };
+}
+
+function main(...argv) {
+  const [root, onlyList] = argv.filter((a) => !a.startsWith('--'));
+  const rest = argv.filter((a) => a.startsWith('--'));
+  if (!root) throw new Error('usage: node scripts/mutation-probe.mjs <clean worktree> [M1,M2,...] [--without-fingerprint] [--json=out.json]');
+  const withoutFingerprint = rest.includes('--without-fingerprint');
+  const jsonOut = rest.find((a) => a.startsWith('--json='))?.slice('--json='.length);
   const dirty = execFileSync('git', ['status', '--porcelain', '--', PHYSICS_DIR], { cwd: root, encoding: 'utf8' });
   if (dirty.trim() !== '') throw new Error(`refusing to run: ${PHYSICS_DIR} has uncommitted changes in ${root}`);
+  const base = runVitest(root, withoutFingerprint);
+  const baseline = classifyRun('baseline', base.report, base.exit);
+  if (baseline.kind !== 'SURVIVED') throw new Error(`the unmutated suite must pass first: ${baseline.kind} ${baseline.reason} ${baseline.failed.join('; ')}`);
   const only = onlyList ? new Set(onlyList.split(',')) : null;
-  let killed = 0;
-  let survived = 0;
+  const rows = [];
   for (const mutant of MUTANTS) {
     const [name, file] = mutant;
     if (only && !only.has(name.split(' ')[0])) continue;
     const path = join(root, PHYSICS_DIR, file);
     const original = readFileSync(path, 'utf8');
     writeFileSync(path, applyMutant(original, mutant));
-    let output = '';
-    let passed = true;
+    let result;
     try {
-      output = execFileSync('npx', ['vitest', 'run'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (error) {
-      passed = false;
-      output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+      const run = runVitest(root, withoutFingerprint);
+      result = classifyRun(name, run.report, run.exit);
     } finally {
       writeFileSync(path, original);
     }
-    const plain = output.replace(ANSI_COLOUR, '');
-    const tests = (plain.match(/Tests\s+([^\n]+)/) ?? [undefined, '?'])[1].trim();
-    const files = [...new Set([...plain.matchAll(/FAIL\s+(\S+\.test\.ts)/g)].map((m) => m[1].split('/').pop()))];
-    if (passed) survived += 1;
-    else killed += 1;
-    console.log(`${name.padEnd(45)} | ${tests.padEnd(30)} | ${passed ? 'SURVIVED' : `KILLED  ${files.join(', ')}`}`);
+    rows.push({ name, ...result });
+    const detail = result.kind === 'DEDICATED' ? `${result.dedicated.length} dedicated, e.g. ${result.dedicated[0]}${result.reason ? ` [${result.reason}]` : ''}` : result.reason || `${result.failed.length} failed`;
+    console.log(`${name.padEnd(45)} | ${result.kind.padEnd(16)} | ${detail}`);
   }
-  console.log(`\nkilled ${killed}, survived ${survived}`);
+  const count = (k) => rows.filter((r) => r.kind === k).length;
+  console.log(`\n${withoutFingerprint ? 'fingerprint tests skipped; ' : ''}DEDICATED ${count('DEDICATED')}, FINGERPRINT-ONLY ${count('FINGERPRINT-ONLY')}, SURVIVED ${count('SURVIVED')}, EQUIVALENT ${count('EQUIVALENT')}, INVALID ${count('INVALID')}`);
+  if (jsonOut) writeFileSync(jsonOut, `${JSON.stringify(rows, null, 1)}\n`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv[2], process.argv[3]);
+if (process.argv[1] === fileURLToPath(import.meta.url)) main(...process.argv.slice(2));

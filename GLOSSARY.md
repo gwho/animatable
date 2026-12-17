@@ -276,7 +276,7 @@ A Characterisation Test that hashes every state value after every step of severa
 
 Deliberately planting one small bug (a Mutant) in `src/physics` and running the tests to see whether any test fails. A Mutant is *killed* by a dedicated test, killed only by a Characterisation Test such as the State Fingerprint, *survives*, is *equivalent* (no observable behaviour can differ), or the run is *invalid* (the runner crashed or no tests ran). An invalid run never counts as a kill (contract R20.7).
 
-*Code:* `scripts/mutation-probe.mjs` holds the exact patches. At `a656374` it still counts any failing run as killed; the five classes are added in Wave 3 (W3-4).
+*Code:* `scripts/mutation-probe.mjs`: the exact patches, the classifier (`classifyRun`) and the list of fingerprint tests (`FINGERPRINT_TESTS`); `--without-fingerprint` reruns without them (W3-4).
 
 ## Historical Fixture
 
@@ -287,6 +287,12 @@ A frozen record of results from an earlier model, kept so a course can show "bef
 Cutting a simulation step at the instant a discrete event happens inside it, so the event takes effect at its own time rather than at the next step boundary. Within an explicit Euler step the acceleration is constant, so the speed is a straight line and the crossing of a speed threshold $v^*$ is at $s^* = (v^* - v_0)/a$ (an **exact identity** of the scheme). The store splits the EV step at a Torque Cliff (ADR 0008) and the ICE step at each upshift's onset and end (B9, ADR 0010). A smaller step only shrinks a misplaced event; an event split removes it.
 
 *Code:* `integrateLongitudinalWithBoundary` in `src/physics/vehicleDynamics.ts`; `stepIce` in `src/physics/simulationStore.ts`; tested in `src/physics/__tests__/shiftEvent.test.ts`.
+
+## Rolling Without Slip
+
+The rule that drives every display angle from the distance the car actually travelled: each step the road wheel turns through $\Delta\theta_{\text{wheel}} = \Delta x / r$ and the EV rotor through $\Delta\theta_{\text{rotor}} = G\,\Delta x / r$, where $\Delta x$ is the integrator's own distance increment (the trapezoid, piecewise across a torque-cliff split), $r = 0.32$ m and $G = 9$. Positive angle means forward travel ($\Delta x > 0$). It is an **exact identity** of the model (no tyre slip is modelled), so arc and distance never drift apart (B8, #78). The ICE crank angle is not covered: it follows engine speed, which differs from road speed while the clutch slips.
+
+*Code:* `integrateVehicle` and `updateEvField` in `src/physics/simulationStore.ts`; tested in `src/physics/__tests__/wheelArc.test.ts`.
 
 ## First-Order Lag
 
