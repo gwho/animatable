@@ -276,7 +276,7 @@ A Characterisation Test that hashes every state value after every step of severa
 
 Deliberately planting one small bug (a Mutant) in `src/physics` and running the tests to see whether any test fails. A Mutant is *killed* by a dedicated test, killed only by a Characterisation Test such as the State Fingerprint, *survives*, is *equivalent* (no observable behaviour can differ), or the run is *invalid* (the runner crashed or no tests ran). An invalid run never counts as a kill (contract R20.7).
 
-*Code:* `scripts/mutation-probe.mjs` holds the exact patches. At `a656374` it still counts any failing run as killed; the five classes are added in Wave 3 (W3-4).
+*Code:* `scripts/mutation-probe.mjs`: the exact patches, the classifier (`classifyRun`) and the list of fingerprint tests (`FINGERPRINT_TESTS`); `--without-fingerprint` reruns without them (W3-4).
 
 ## Historical Fixture
 
