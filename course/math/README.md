@@ -95,9 +95,9 @@ No entries yet.
 ### Discrete work–energy identity and the ledger residual (Slice 10)
 
 - **Used for:** proving that an energy ledger balances at every step size, and knowing what a balanced ledger does and does not prove.
-- **Statement:** for explicit Euler with trapezoid distance, $\Delta KE = \sum_i F_i\,\Delta x + W_c$ with $W_c = \tfrac12 m(v_0 + v_1)(v_1 - v_1^u)$, non-zero only when a stop or snap overrides the Euler speed $v_1^u$ (**exact identity** in real arithmetic). So the residual $r = KE - \sum W$ is round-off only (**numerical approximation** of zero: below $10^{-7}$ J in a 20 s launch at 30–240 Hz), while each heading still carries a first-order error: the EV's 10 s drag work moves 5.270, 2.726, 1.420 J per halving from 1/30 s (ratios 1.93, 1.92, an **empirical relation**). Closure checks bookkeeping, not accuracy.
+- **Statement:** for explicit Euler with trapezoid distance, $\Delta KE = \sum_i F_i\,\Delta x + W_c$ with $W_c = \tfrac12 m(v_0 + v_1)(v_1 - v_1^u)$, non-zero only when a stop or snap overrides the Euler speed $v_1^u$ (**exact identity** in real arithmetic). So the residual $r = KE - \sum W$ is round-off only (**numerical approximation** of zero: below $10^{-7}$ J in a 10 s launch at 30–240 Hz), while each heading still carries a first-order error: the EV's 10 s drag work moves 5.270, 2.726, 1.420 J per halving from 1/30 s (ratios 1.93, 1.92, an **empirical relation**). Closure checks bookkeeping, not accuracy.
 - **Units:** kg × m/s × m/s = J for $\Delta KE$, $W_c$ and $r$.
-- **In code:** `ledgerResidualJ` in `energyLedger.ts` [L185–188](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L185-L188); reproduced by *Slice 10: closure is not accuracy* and *the zero-speed stop* in `scripts/__tests__/slice-10-numbers.test.mjs`.
+- **In code:** `ledgerResidualJ` in `energyLedger.ts` [L185–188](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L185-L188); reproduced by *Slice 10: closure is not accuracy* and *Slice 10, worked example B* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 - **Taught in:** [Slice 10](../index.html#slice-10). **Builds on:** Work as force times displacement; First-order global error; Order of accuracy from two errors.
 
 ## Feedback control

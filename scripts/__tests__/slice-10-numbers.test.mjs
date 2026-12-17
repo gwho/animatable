@@ -116,7 +116,7 @@ describe('Slice 10, worked example A: the EV first step at 1/60 s (fully worked)
   });
 });
 
-describe('Slice 10, worked example B: an ICE step split by the 1→2 upshift at 60 Hz (partially worked)', () => {
+describe('Slice 10, worked example C: an ICE step split by the 1→2 upshift at 60 Hz (implement and debug)', () => {
   const h = 1 / 60;
   const s = P.createSimulationStore({ initialControls: { throttle: 1 } });
   const st = s.getMutableState();
@@ -186,7 +186,7 @@ describe('Slice 10, worked example B: an ICE step split by the 1→2 upshift at 
   });
 });
 
-describe('Slice 10: the zero-speed stop (constraint work)', () => {
+describe('Slice 10, worked example B: the zero-speed stop (constraint work, partially worked)', () => {
   const v0 = 0.0012030082195869391; // the coast's last moving speed at 1/30 s (Lesson 7)
   const h = 1 / 30;
   const s = P.createSimulationStore({ initialControls: { throttle: 0, gearSelector: 'N' } });
@@ -209,6 +209,9 @@ describe('Slice 10: the zero-speed stop (constraint work)', () => {
     assert.ok(l.constraintWorkJ > 0);
     quoted(-0.5 * m * v0 * v0, -0.001194, 5e-8);
     quoted(l.rollingWorkJ + l.aeroWorkJ + l.constraintWorkJ, -0.5 * m * v0 * v0, 1e-15);
+  });
+  it('drag adds only about −1 × 10⁻¹¹ J, below the 7 significant figures quoted', () => {
+    assert.ok(l.aeroWorkJ < 0 && Math.abs(l.aeroWorkJ) > 5e-12 && Math.abs(l.aeroWorkJ) < 2e-11, `${l.aeroWorkJ}`);
   });
 });
 
@@ -233,6 +236,18 @@ describe('Slice 10: closure is not accuracy (10 s full-throttle launch)', () => 
     quoted(d[2], 1.42, 5e-4);
     quoted(d[0] / d[1], 1.93, 0.005);
     quoted(d[1] / d[2], 1.92, 0.005);
+    // Slice 09's order p = log₂(ratio): 0.94 to 0.95.
+    quoted(Math.log2(d[0] / d[1]), 0.95, 0.005);
+    quoted(Math.log2(d[1] / d[2]), 0.94, 0.005);
+  });
+  it('§1 intuition at 60 Hz: about 41 m/s and 1.4 MJ of KE from 1.56 MJ of tractive work; 0.10 MJ to drag, 0.05 MJ to rolling', () => {
+    const ev = runs.get(60).ev;
+    quoted(Math.sqrt((2 * ev.kineticEnergyJ) / m), 41, 0.5);
+    quoted(ev.kineticEnergyJ / 1e6, 1.4, 0.05);
+    quoted(ev.tractiveWorkJ / 1e6, 1.56, 0.005);
+    quoted(-ev.aeroWorkJ / 1e6, 0.1, 0.005);
+    quoted(-ev.rollingWorkJ / 1e6, 0.05, 0.005);
+    quoted((ev.tractiveWorkJ - ev.kineticEnergyJ) / 1e6, 0.15, 0.005);
   });
   it('ICE end-of-step estimate residual 856.8, 2,398.5, 436.2, 72.8, 114.9 J at 30, 45, 60, 120, 240 Hz: not converging', () => {
     const q = [856.8, 2398.5, 436.2, 72.8, 114.9];
@@ -249,8 +264,15 @@ describe('Slice 10: closure is not accuracy (10 s full-throttle launch)', () => 
       const s = P.createSimulationStore({ initialControls: { throttle: 1 } });
       const st = s.getMutableState();
       let onsets = 0;
-      for (let i = 0; i < 10 * hz; i += 1) { const was = st.ice.isShifting; s.step(1 / hz); if (!was && st.ice.isShifting) onsets += 1; }
-      assert.equal(onsets, 3, `${hz} Hz`);
+      let ends = 0;
+      for (let i = 0; i < 10 * hz; i += 1) {
+        const was = st.ice.isShifting;
+        s.step(1 / hz);
+        if (!was && st.ice.isShifting) onsets += 1;
+        if (was && !st.ice.isShifting) ends += 1;
+      }
+      assert.equal(onsets, 3, `${hz} Hz onsets`);
+      assert.equal(ends, 3, `${hz} Hz ends`);
     }
   });
   it('relative closure (R15.2): EV max |r| / Σ|W| below 1e-14 at 60 Hz', () => {

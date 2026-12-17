@@ -1,6 +1,6 @@
 # Slice 10: Where Does Every Joule Go? The Energy Ledger
 
-> **Pinned commit:** every code link below points at [`ff3f11f`](https://github.com/gwho/animatable/tree/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8) on `master`, the merge of the energy ledger ([#85](https://github.com/gwho/animatable/pull/85), issue #84). It includes B9's exact shift times ([#83](https://github.com/gwho/animatable/pull/83), merged at `b958530`), which every ICE number here depends on. The code on `master` may have moved since; the links will not.
+> **Pinned commit:** every code link below points at [`ff3f11f`](https://github.com/gwho/animatable/tree/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8) on `master`, the merge of the energy ledger ([#85](https://github.com/gwho/animatable/pull/85), issue #84). It includes B9's exact shift times ([#83](https://github.com/gwho/animatable/pull/83), merged at `b958530`), which every ICE number here depends on. The code on `master` may have moved since; the links will not. Contract revision: [`ff3f11f`](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/docs/specs/phase-2-course-contract.md).
 >
 > **Course map:** [HTML](../index.html#slice-10) · Previous: [Slice 09](../index.html#slice-09) · Next: [Slice 11](../index.html#slice-11)
 
@@ -19,7 +19,7 @@ After this slice you can:
 3. **Measure** how the energy *allocation* converges with $\Delta t$ (about first order) while the *residual* stays near zero, and say which of the two a test of closure can and cannot detect.
 4. **Diagnose** a ledger booked from end-of-step telemetry (wrong in steps an event splits) and a planted booking bug, and **write test-first** the function that books one sub-interval.
 
-**Fading** (contract R8.2), the starting stage of each objective: 1 fully worked (Example A, lab stage 1); 2 partially worked (Example C, §3); 3 independent prediction (lesson §2–§4); 4 implement and debug (Example B, lab stages 2 and 3). Lab stage 4 is the transfer.
+**Fading** (contract R8.2), the starting stage of each objective: 1 fully worked (Example A, lab stage 1); 2 partially worked (Example B, §3); 3 independent prediction (lesson §2–§4); 4 implement and debug (Example C, lab stages 2 and 3). Lab stage 4 is the transfer.
 
 ## Plan and time
 
@@ -81,7 +81,22 @@ From rest, full throttle, $h = 1/60$ s.
 
 Reproduced by: *Slice 10, worked example A* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 
-### Example B: an ICE step split by the 1→2 upshift (implement and debug)
+### Example B: the zero-speed stop (partially worked)
+
+An EV coasting in N reaches $v_0$ = 0.0012030 m/s at the start of a 1/30 s step. Rolling and drag give $a$ = −0.117720 m/s², so the Euler velocity is $v_1^u = v_0 + a h$ = **−0.0027210 m/s**: backwards. A rolling tyre cannot push a car backwards, so the integrator stops the car: $v_1 = 0$ (the Zero-Speed Clamp of Slice 02). Then $\Delta x = \tfrac12 v_0 h$ = 2.005 × 10⁻⁵ m and $W_{roll}$ = **−0.0038945 J**.
+
+The car only had $\tfrac12 m v_0^2$ = 0.0011940 J to lose. Complete the books: what constraint work $W_c$ makes them balance, and what is its sign?
+
+<details>
+<summary>Answer</summary>
+
+$W_c = \tfrac12 m (v_0 + v_1)(v_1 - v_1^u) = \tfrac12 \times 1{,}650 \times 0.0012030 \times 0.0027210$ = **+0.0027005 J**, **positive**. Check: $-0.0038945 + 0.0027005 = -0.0011940$ J $= \Delta KE$ (drag adds only about −1 × 10⁻¹¹ J, far below the 7 significant figures shown). The rolling force was charged over the whole step's $\Delta x$, but a real car would stop partway through and the friction would then do no more work. The constraint gives the over-charge back. Positive constraint work does not create energy: it corrects the force-times-distance product. §3 shows where the formula comes from.
+
+</details>
+
+Reproduced by: *Slice 10, worked example B* in `scripts/__tests__/slice-10-numbers.test.mjs`.
+
+### Example C: an ICE step split by the 1→2 upshift (implement and debug)
 
 At 60 Hz the ICE's 135th step starts at $t_0$ = 2.233333 s with $v_0$ = 15.572349 m/s in gear 1. Gear 1 reaches 6,200 rpm at $v^*$ = 15.621353 m/s, inside this step, so B9 splits it ([ADR 0010](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/docs/adr/0010-ice-shift-events-split-the-step.md)).
 
@@ -96,26 +111,11 @@ At 60 Hz the ICE's 135th step starts at $t_0$ = 2.233333 s with $v_0$ = 15.57234
 <details>
 <summary>Answer</summary>
 
-$(0 - 96.256 - 194.238) \times 0.260149$ = **−75.57 J**. The store's $\Delta KE$ is +1,222.59 J, so the estimate is **1,298.16 J short**, about the tractive work of sub-interval 1, which the end-of-step forces cannot see. This is not a physics error: it is a booking error. The ledger books each sub-interval inside the integrator instead (§4).
+$(0 - 96.256 - 194.238) \times 0.260149$ = **−75.57 J**. The store's $\Delta KE$ is +1,222.59 J, so the estimate is **1,298.16 J short** (106 % of $\Delta KE$), about the tractive work of sub-interval 1, which the end-of-step forces cannot see. This is not a physics error: it is a booking error. The ledger books each sub-interval inside the integrator instead (§4).
 
 </details>
 
-Reproduced by: *Slice 10, worked example B* in `scripts/__tests__/slice-10-numbers.test.mjs`.
-
-### Example C: the zero-speed stop (partially worked)
-
-An EV coasting in N reaches $v_0$ = 0.0012030 m/s at the start of a 1/30 s step. Rolling and drag give $a$ = −0.117720 m/s², so the Euler velocity is $v_1^u = v_0 + a h$ = **−0.0027210 m/s**: backwards. A rolling tyre cannot push a car backwards, so the integrator stops the car: $v_1 = 0$ (the Zero-Speed Clamp of Slice 02). Then $\Delta x = \tfrac12 v_0 h$ = 2.005 × 10⁻⁵ m and $W_{roll}$ = **−0.0038945 J**.
-
-The car only had $\tfrac12 m v_0^2$ = 0.0011940 J to lose. Complete the books: what constraint work $W_c$ makes them balance, and what is its sign?
-
-<details>
-<summary>Answer</summary>
-
-$W_c = \tfrac12 m (v_0 + v_1)(v_1 - v_1^u) = \tfrac12 \times 1{,}650 \times 0.0012030 \times 0.0027210$ = **+0.0027005 J**, **positive**. Check: $-0.0038945 + 0.0027005 = -0.0011940$ J $= \Delta KE$ (drag adds only −1 × 10⁻¹¹ J). The rolling force was charged over the whole step's $\Delta x$, but a real car would stop partway through and the friction would then do no more work. The constraint gives the over-charge back. Positive constraint work does not create energy: it corrects the force-times-distance product. §3 shows where the formula comes from.
-
-</details>
-
-Reproduced by: *Slice 10: the zero-speed stop* in `scripts/__tests__/slice-10-numbers.test.mjs`.
+Reproduced by: *Slice 10, worked example C* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 
 ## 3. The maths
 
@@ -136,7 +136,7 @@ The same table appears in the lesson and the lab (contract R6.2).
 | $KE$ | Kinetic energy, $\tfrac12 m v^2$ | J | `kineticEnergyJ` |
 | $r$ | Ledger residual, $KE - \sum W$ | J | `ledgerResidualJ(l)` |
 
-**Sign convention** (one rule for the whole slice): every $W$ is work done *on* the car. Positive adds kinetic energy; negative removes it. A force pointing the way the car moves does positive work. So in a forward run tractive work is positive and aero and rolling work are negative; in a reverse launch the tractive force and $\Delta x$ are both negative, and the tractive work is still positive. Uphill, grade work is negative (the car gains potential energy). The residual $r > 0$ means the books are short of work.
+**Sign convention** (one rule for the whole slice): every $W$ is work done *on* the car. Positive adds kinetic energy; negative removes it. A force pointing the way the car moves does positive work. So in a forward run tractive work is positive and aero and rolling work are negative; in a reverse launch the tractive force and $\Delta x$ are both negative, and the tractive work is still positive. Climbing a grade, grade work is negative (the car gains potential energy); rolling back down it, grade work is positive. The model clamps the grade to 0–12 %, so there is no forward downhill. The residual $r > 0$ means the books are short of work.
 
 ### Equation 1: work of a constant force
 
@@ -167,7 +167,7 @@ $$\Delta KE = \sum_i F_i\,\Delta x + W_c, \qquad W_c = \tfrac12 m (v_0 + v_1)(v_
 - **Dimensional check:** kg × m/s × m/s = kg·m²/s² = J, for both $\Delta KE$ and $W_c$.
 - **Label:** an **exact identity** in real arithmetic. In floating point each product rounds, so the residual is a **numerical approximation** of zero: about $10^{-9}$ J after 10 s, growing slowly with the number of additions.
 - **What it says:** when nothing is constrained, $v_1 = v_1^u$ and $W_c = 0$, so booking each force over the step's own $\Delta x$ balances the books exactly. That is why the ledger closes at *every* step size: the balance is a property of the scheme, not of its accuracy.
-- **Hand calculation:** Example C ($W_c$ = +0.0027005 J); Example A ($W_c = 0$).
+- **Hand calculation:** Example B ($W_c$ = +0.0027005 J); Example A ($W_c = 0$).
 
 ### Equation 3: allocation converges, closure does not tell you
 
@@ -182,8 +182,8 @@ Each force is frozen at its start-of-step value, so each $W_i$ carries a first-o
 | 1/120 s | −100,936.760 | 2.726 | 1.93 |
 | 1/240 s | −100,935.341 | 1.420 | 1.92 |
 
-- **Label:** the ratios are an **empirical relation** measured on this model: near 2, so about first order (Slice 09's $p = \log_2$ ratio gives 0.95). They are not exactly 2 because the higher-order terms are not yet negligible at these steps.
-- **Meanwhile** every row's ledger closes: the largest |residual| at any of the five rates (30, 45, 60, 120, 240 Hz) is below $10^{-7}$ J. Closure and accuracy are different properties. The residual can never show you the drag work is 9 J off; only a convergence test (or an oracle) can.
+- **Label:** the ratios are an **empirical relation** measured on this model: near 2, so about first order (Slice 09's $p = \log_2$ ratio gives 0.94 to 0.95). They are not exactly 2 because the higher-order terms are not yet negligible at these steps.
+- **Meanwhile** every row's ledger closes: the largest |residual| at any of the five rates (30, 45, 60, 120, 240 Hz) is below $10^{-7}$ J. Closure and accuracy are different properties. The residual can never show you that the drag work moves by 9.4 J between 1/30 s and 1/240 s; only a convergence test (or an oracle) can.
 
 Reproduced by: *Slice 10: closure is not accuracy* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 
@@ -229,9 +229,9 @@ export function addSubIntervalWork(
 
 The residual is [`ledgerResidualJ`, L185–188](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L185-L188): `KE − ledgerWorkSumJ(l)`, where the sum runs over the seven vehicle works listed once in `VEHICLE_WORK_FIELDS` (L116–125).
 
-**Who calls it, and when.** The ICE's step is an event loop ([`simulationStore.ts` L405–438](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/simulationStore.ts#L405-L438), B9). Each pass picks a sub-interval length `h`: the rest of the step, or the time to the upshift crossing (L421–426), or the time to the shift's end (L419–420). Then L431 integrates that sub-interval and passes `bookIce`, which calls `addSubIntervalWork` with the forces of *that* sub-interval. So Example B is booked as two sub-intervals, with full torque and then zero. L432 mirrors the clutch heat from the drivetrain, which keeps its own total.
+**Who calls it, and when.** The ICE's step is an event loop ([`simulationStore.ts` L405–438](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/simulationStore.ts#L405-L438), B9). Each pass picks a sub-interval length `h`: the rest of the step, or the time to the upshift crossing (L421–426), or the time to the shift's end (L419–420). Then L431 integrates that sub-interval and passes `bookIce`, which calls `addSubIntervalWork` with the forces of *that* sub-interval. So Example C is booked as two sub-intervals, with full torque and then zero. L432 mirrors the clutch heat from the drivetrain, which keeps its own total.
 
-The EV's torque-cliff split (B3) does the same inside the integrator: [`vehicleDynamics.ts` L361–373](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/vehicleDynamics.ts#L361-L373) calls the sink for the run-up to the cliff speed *before* `forces` is overwritten by the held forces (L364), then for the hold (L372).
+The EV's torque-cliff split (B3) does the same inside the integrator: [`vehicleDynamics.ts` L361–373](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/vehicleDynamics.ts#L361-L373) calls the sink for the run-up to the cliff speed (L364) *before* `writeHeldForces` overwrites `forces` with the held forces (L371), then for the hold (L372). The other branch, where the car crosses the cliff speed, books its second sub-interval at [L397](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/vehicleDynamics.ts#L397).
 
 This slice's software idea is the **conservation invariant as a test**: a property that must hold after every step, whatever the inputs. [`energyLedger.test.ts`](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/__tests__/energyLedger.test.ts) checks $|r| \le 10^{-6}\text{ J} + 10^{-12}\sum|W|$ after every step of every scenario. It pairs it with independent oracles (the hand-calculated first step, grade work against $-mg\sin\theta\,x$), because an invariant alone cannot catch a joule booked under the wrong heading.
 
@@ -239,7 +239,7 @@ This slice's software idea is the **conservation invariant as a test**: a proper
 
 | Obvious approach | What goes wrong here | What the codebase does instead | Where (file:lines) |
 | --- | --- | --- | --- |
-| Book each step from the telemetry at its end | After an event split, `ice.forces` describes only the last sub-interval. In Example B the estimate is 1,298 J short in one step; over 10 s it is off by 72.8 to 2,398.5 J depending on the rate, with no trend | Book each sub-interval inside the integrator, through a callback | `simulationStore.ts` L429–432 |
+| Book each step from the telemetry at its end | After an event split, `ice.forces` describes only the last sub-interval. In Example C the estimate is 1,298 J short in one step; over 10 s it is off by 72.8 to 2,398.5 J depending on the rate, with no trend | Book each sub-interval inside the integrator, through a callback | `simulationStore.ts` L429–432 |
 | Use $F \cdot v_1 \cdot h$ as the work | It is not the distance the integrator moved the car. From rest $v_1 h = 2\Delta x$, so the first step books twice $\Delta KE$ (lab stage 2) | Use the trapezoid $\Delta x$ the integrator used | `energyLedger.ts` L93 |
 | Add a "losses" line equal to whatever does not balance | The books always balance, so no bug can ever show up | Compute every entry from its own formula; check the residual | `energyLedger.ts` L99 |
 | Accumulate KE from the works | KE then equals ΣW by construction, and the residual is always zero | Assign KE from the speed, $\tfrac12 m v_1^2$ | `energyLedger.ts` L101 |
@@ -247,16 +247,16 @@ This slice's software idea is the **conservation invariant as a test**: a proper
 
 ## Common Misconceptions
 
-- **"The ledger closes, so the numbers are right."** Closure proves the bookkeeping matches the scheme. The drag work still moves by 9 J between 1/30 s and 1/240 s (Equation 3).
-- **"Positive constraint work means the integrator created energy."** It corrects the force-times-distance product in a step that stops the car; the car still lost exactly $\tfrac12 m v_0^2$ (Example C).
+- **"The ledger closes, so the numbers are right."** Closure proves the bookkeeping matches the scheme. The drag work still moves by 9.4 J between 1/30 s and 1/240 s (Equation 3).
+- **"Positive constraint work means the integrator created energy."** It corrects the force-times-distance product in a step that stops the car; the car still lost exactly $\tfrac12 m v_0^2$ (Example B).
 - **"A smaller step fixes the end-of-step estimate."** Its error goes 856.8, 2,398.5, 436.2, 72.8, 114.9 J at 30, 45, 60, 120, 240 Hz: it does not shrink steadily, because the onset's position inside the step changes with $\Delta t$.
-- **"Negative work is a loss."** Negative work removes kinetic energy, but on a downhill the grade work is positive and on an uphill it is negative: potential energy is stored, not lost.
+- **"Negative work is a loss."** Negative work removes kinetic energy, but grade work is negative while the car climbs and positive when it rolls back down: potential energy is stored, not lost.
 - **"The state fingerprint would catch a ledger bug."** The ledger is not part of the simulation state, so the fingerprint cannot see it. Lab stage 2's bug fails 21 ledger tests and leaves the fingerprint green.
 - **"The tractive work is the energy the battery or tank supplied."** It is what reached the road. Upstream of it are the driveline loss and, for the ICE, the clutch heat.
 
 ## Model Assumptions and Limitations
 
-- **Valid range:** any step from 1/240 s to 1/30 s, aligned or not (0.0173 s is tested); both cars, forward and reverse, on grades; through B9 shift splits, B3 cliff splits, B2's latched neutral, the zero-speed stop, the park pawl and `setVehicleSpeed`. The closure tolerance $10^{-6}$ J + $10^{-12}\sum|W|$ is justified by round-off: about $10^5$ additions of values up to $10^6$ J leave residuals near $10^{-8}$ J (**engineering assumption**, measured: largest 3.4 × 10⁻⁷ J).
+- **Valid range:** any step from 1/240 s to 1/30 s, aligned or not (0.0173 s is tested); both cars, forward and reverse, on grades; through B9 shift splits, B3 cliff splits, B2's latched neutral, the zero-speed stop, the park pawl and `setVehicleSpeed`. The closure tolerance $10^{-6}$ J + $10^{-12}\sum|W|$ is justified by round-off: about $10^5$ additions of values up to $10^6$ J leave residuals near $10^{-8}$ J (**engineering assumption**; [ADR 0011](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/docs/adr/0011-energy-ledger-per-sub-interval.md) measured the largest as 3.4 × 10⁻⁷ J over 30 s runs of eight scenarios at six step sizes, reproduced by `energyLedger.test.ts`'s tolerance checks rather than by this slice's tests).
 - **Sign conventions:** as in §3. The driveline loss is signed: it goes **negative** when the wheel drives the shaft (a car rolling back against the drive). That is a limit of the constant-efficiency model, not a bug: a real gearbox loses energy in both directions.
 - **Boundary conditions:** every total is zero at reset (`store.reset()`), and each store has its own ledger.
 - **Two boundaries:** the vehicle balance covers the car body as a point mass. Driveline loss ($W_t(1/\eta - 1)$, η = 0.88 ICE, 0.95 EV) and clutch heat are upstream and reported only.
@@ -282,9 +282,9 @@ Six skills: explain, hand-calculate, read code, predict a change, spot a wrong i
 2. $v_1$ = 0.2119851 m/s, $\Delta x$ = 0.0035331 m, $W_t$ = 37.7598 J, $W_{roll}$ = −0.6863 J, $KE$ = 37.0736 J. Doubling $h$ quadruples them: $\Delta x \propto h^2$ from rest.
 3. So that KE comes from the speed, independently of the works. If KE were accumulated from the same increments, the residual would be zero by construction and could not catch a missing or wrong booking.
 4. About half the last change, 1.42 / 2 ≈ 0.7 J (first order). The residual stays at round-off level, near $10^{-9}$ J.
-5. The steps an upshift splits (the onset and the end of each shift: six in a 10 s launch). In Example B's onset step it books −75.57 J instead of +1,222.59 J, 1,298 J short; over 10 s at 60 Hz the residual is 436.2 J.
+5. The steps an upshift splits (the onset and the end of each shift: six in a 10 s launch). In Example C's onset step it books −75.57 J instead of +1,222.59 J, 1,298 J short; over 10 s at 60 Hz the end-of-step estimate's KE − ΣW is +436.2 J (the ledger's own residual stays near $10^{-9}$ J).
 6. A joule booked under the wrong heading (for example drag work too high and rolling work equally too low), or a first-order allocation error. An independent oracle (grade work against $-mg\sin\theta\,x$) or a convergence test (ratio near 2) can.
 
 </details>
 
-Reproduced by: *Slice 10, worked example A*, *worked example B*, *closure is not accuracy* and *lab 10 quoted numbers* in `scripts/__tests__/slice-10-numbers.test.mjs`.
+Reproduced by: *Slice 10, worked example A*, *worked example C*, *closure is not accuracy* and *lab 10 quoted numbers* in `scripts/__tests__/slice-10-numbers.test.mjs`.

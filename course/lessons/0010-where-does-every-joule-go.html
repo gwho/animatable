@@ -97,7 +97,7 @@
             <li>The battery (EV) or fuel (ICE) drives the driveline. Part of that energy is lost in the gears (the driveline loss) and, for the ICE, in a slipping clutch (clutch heat). These are upstream of the wheel: the ledger reports them but keeps them out of the vehicle balance.</li>
             <li>What reaches the road is the tractive work W<sub>t</sub>. It is the only flow that pushes the car forward.</li>
             <li>Drag (W<sub>aero</sub>) and tyre rolling resistance (W<sub>roll</sub>) take energy away, as heat. They never give it back.</li>
-            <li>The grade (W<sub>grade</sub>) and constraint work (W<sub>c</sub>) can go either way: uphill stores energy as height, downhill releases it; a stop or a snap to a speed limit corrects the step's force-times-distance product.</li>
+            <li>The grade (W<sub>grade</sub>) and constraint work (W<sub>c</sub>) can go either way: climbing a grade stores energy as height, rolling back down it releases it; a stop or a snap to a speed limit corrects the step's force-times-distance product.</li>
             <li>The vehicle balance says the car's kinetic energy equals the sum of these works since reset.</li>
           </ul>
 
@@ -263,7 +263,7 @@
           <p class="muted">
             The page's data are rounded to 0.1 mJ, so KE − ΣW computed here can show up to a few tenths of a millijoule; the
             store's own residual is below 10⁻⁷ J. The ICE is the same in the first two scenarios: field weakening is an EV
-            setting. Constraint work stays zero in all three, because neither car stops or snaps to a limit; Example C in
+            setting. Constraint work stays zero in all three, because neither car stops or snaps to a limit; Example B in
             the tutorial shows one that does.
           </p>
         </section>
@@ -309,7 +309,7 @@
         <section aria-labelledby="split-title">
           <h2 id="split-title">5. One step, booked twice</h2>
           <p>
-            Tutorial Example B: at 60 Hz the ICE's 135th step starts at 2.233333 s at 15.572349 m/s in first gear. The
+            Tutorial Example C: at 60 Hz the ICE's 135th step starts at 2.233333 s at 15.572349 m/s in first gear. The
             engine reaches 6,200 rpm 8.1769 ms into the step, so the step is split (B9) and the shift cuts the engine's push
             for the rest of it. The ledger books each sub-interval with its own forces:
           </p>
@@ -338,7 +338,7 @@
           </div>
           <details>
             <summary>Show the working</summary>
-            <p>(0 − 96.256 − 194.238) × 0.260149 = −75.57 J. The store's ΔKE is +1,222.59 J, so the estimate is 1,298.16 J short: about the tractive work of sub-interval 1 (1,298.086 J), which the end-of-step forces cannot see.</p>
+            <p>(0 − 96.256 − 194.238) × 0.260149 = −75.57 J. The store's ΔKE is +1,222.59 J, so the estimate is 1,298.16 J short (106 % of ΔKE): about the tractive work of sub-interval 1 (1,298.086 J), which the end-of-step forces cannot see.</p>
           </details>
         </section>
 
@@ -392,7 +392,7 @@
               <button type="button" data-choice="c">18.5368 J of work against a KE of 9.2684 J: twice ΔKE, a residual of −9.2684 J</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>From rest v₁h = 2Δx, so every work doubles. The ledger tests catch it (21 of 330 fail); the state fingerprint stays green, because the ledger is not part of the simulation state.</p>
+            <p class="explain" hidden>From rest v₁h = 2Δx, so every work doubles. The ledger tests catch it (21 of 330 fail at ff3f11f, counted by hand in lab stage 2); the state fingerprint stays green, because the ledger is not part of the simulation state.</p>
           </div>
           <div class="question" data-answer="b">
             <p>Where the model stops being reliable: what can a residual near zero <em>not</em> tell you?</p>
@@ -440,6 +440,8 @@
         var CARS = [{ name: 'EV', offset: 0, cls: 'bar-ev' }, { name: 'ICE', offset: 6, cls: 'bar-ice' }];
         var SVGNS = 'http://www.w3.org/2000/svg';
 
+        // ΣW over the five works LEDGER_DATA carries: a port of ledgerWorkSumJ (src/physics/energyLedger.ts L128–132@ff3f11f)
+        // without parkPawlWorkJ and externalWorkJ, which slice-10-ledger-data.mjs checks are zero in these runs.
         function sumWorks(s, o) { return s[o + 1] + s[o + 2] + s[o + 3] + s[o + 4] + s[o + 5]; }
         function value(s, o, key) { return key === 'sum' ? sumWorks(s, o) : s[o + key]; }
 
@@ -589,6 +591,7 @@
             var x = Number(est.value);
             if (est.value === '' || !isFinite(x)) {
               estFeedback.textContent = 'Type a number of joules first.';
+            // ±0.5 J accepts any reasonable rounding of the inputs (they are quoted to 5–7 significant figures).
             } else if (Math.abs(x - -75.57) <= 0.5) {
               estFeedback.textContent = 'Right: about −75.57 J, against a ΔKE of +1,222.59 J. The estimate misses 1,298 J of tractive work.';
             } else if (Math.abs(x - 75.57) <= 0.5) {

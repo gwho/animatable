@@ -28,6 +28,8 @@ export const SAMPLE_S = 1;
 const round4 = (x) => Math.round(x * 1e4) / 1e4;
 
 function carSample(l) {
+  // The lesson's ΣW sums these five works only; the other two vehicle works must stay zero here.
+  if (l.parkPawlWorkJ !== 0 || l.externalWorkJ !== 0) throw new Error('park-pawl or external work in a lesson run');
   return [l.kineticEnergyJ, l.tractiveWorkJ, l.aeroWorkJ, l.rollingWorkJ, l.gradeWorkJ, l.constraintWorkJ].map(round4);
 }
 

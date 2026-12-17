@@ -133,7 +133,7 @@ describe('lab 10: bookSubInterval', () => {
     expect(l.rollingWorkJ).toBeLessThan(0);
   });
 
-  it('Example C: the zero-speed stop books positive constraint work from its own formula', () => {
+  it('Example B: the zero-speed stop books positive constraint work from its own formula', () => {
     const h = 1 / 30;
     const v0 = 0.001203;
     const aero = -0.39445 * v0 * v0;
@@ -174,7 +174,7 @@ describe('lab 10: bookSubInterval', () => {
   | --- | --- | --- |
   | Example A, $h$ = 1/60 s | $W_t$ = 9.439961 J, $W_{roll}$ = −0.171565 J, $KE$ = 9.268396 J, driveline loss 0.496840 J | Tutorial Example A |
   | Reverse: $F_t$ = −5,000 N, $v$ from −1 to −1.1 m/s | $W_t > 0$, $W_{roll} < 0$ | Negative force over negative distance |
-  | Example C, the stop at $v_0$ = 0.0012030 m/s, $h$ = 1/30 s | $W_c = \tfrac12 m v_0(-v_1^u) > 0$, $KE = 0$, $\sum W = -\tfrac12 m v_0^2$ | Tutorial Example C |
+  | Example B, the stop at $v_0$ = 0.0012030 m/s, $h$ = 1/30 s | $W_c = \tfrac12 m v_0(-v_1^u) > 0$, $KE = 0$, $\sum W = -\tfrac12 m v_0^2$ | Tutorial Example B |
   | 1,000 random sub-intervals, a third of them stops | Same ledger as `addSubIntervalWork` | Differential test against production |
 
 - **First failing test:** run `npx vitest run src/physics/__tests__/lab10-ledger.test.ts`. All 4 tests fail (reproduced): the stub books nothing, so the first reads 0 where 9.439961 is expected.
@@ -230,9 +230,11 @@ With it, all 4 tests pass, and `npm run typecheck` and `npm run lint` stay clean
 
 </details>
 
-**Compare with the merged implementation:** [`addSubIntervalWork`, `energyLedger.ts` L83–102](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L83-L102). Two differences to think about. Production takes the whole `ForceBreakdown` (six fields, including the net force and acceleration it does not use) because that is what the integrator already has; your version asks only for the four forces it books. And production is called from inside the integrator, once per sub-interval, through a sink ([`vehicleDynamics.ts` L361–373](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/vehicleDynamics.ts#L361-L373)): the booking function itself cannot know about splits, so *where* it is called decides whether Example B is booked right.
+**Compare with the merged implementation:** [`addSubIntervalWork`, `energyLedger.ts` L83–102](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L83-L102). Two differences to think about. Production takes the whole `ForceBreakdown` (six fields, including the net force and acceleration it does not use) because that is what the integrator already has; your version asks only for the four forces it books. And production is called from inside the integrator, once per sub-interval, through a sink ([`vehicleDynamics.ts` L361–373](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/vehicleDynamics.ts#L361-L373)): the booking function itself cannot know about splits, so *where* it is called decides whether Example C is booked right.
 
-**One more test, for a case the four do not cover.** Book two sub-intervals in a row into the same ledger (Example B's two halves, using the tutorial's numbers) and check the sum of works against the store's $\Delta KE$ = 1,222.591 J. Your inputs are rounded, so choose and justify a tolerance.
+The lesson also sums the works itself: its `sumWorks` is a port of [`ledgerWorkSumJ`, L128–132](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L128-L132) that leaves out the park-pawl and external work. Read both: why is that safe for the lesson's three scenarios, and what would the lesson show if a scenario used the park pawl?
+
+**One more test, for a case the four do not cover.** Book two sub-intervals in a row into the same ledger (Example C's two halves, using the tutorial's numbers) and check the sum of works against the store's $\Delta KE$ = 1,222.591 J. Your inputs are rounded, so choose and justify a tolerance.
 
 Keep the scratch file until the Clean up section.
 
@@ -249,7 +251,7 @@ A depot's diesel tank holds **2,000 L** at 08:00. A delivery pump fills it at **
 <summary>Answer</summary>
 
 1. In: 600 × 6.4 h = 3,840 L. Out: 450 × 10 h = 4,500 L. Level: 2,000 + 3,840 − 4,500 = **1,340 L**.
-2. Every hour books 600 − 450 = +150 L while the pump runs at the end of the hour, and −450 L afterwards. The 14:00–15:00 hour ends with the pump off, so it books −450 L and misses the 0.4 h × 600 = 240 L delivered before 14:24. The book says **1,100 L, 240 L short**. This is Example B: the flow changed inside the booking interval, and the end-of-interval rate cannot see what happened before the change.
+2. Every hour books 600 − 450 = +150 L while the pump runs at the end of the hour, and −450 L afterwards. The 14:00–15:00 hour ends with the pump off, so it books −450 L and misses the 0.4 h × 600 = 240 L delivered before 14:24. The book says **1,100 L, 240 L short**. This is Example C: the flow changed inside the booking interval, and the end-of-interval rate cannot see what happened before the change.
 3. **Split the hour at the event:** book 14:00–14:24 at +600 − 450 L/h and 14:24–15:00 at −450 L/h. Every hour then books exactly what flowed, and the book closes at 1,340 L. Shorter booking intervals do not cure the clerk's method: with 30-minute bookings the 14:00–14:30 interval still misses the same 240 L, and with 20-minute bookings the 14:20–14:40 interval misses 40 L. The error depends on where the event falls inside its interval, not on the interval's length, like the ICE's end-of-step estimate in the lesson's step-size explorer.
 4. 1,340 / 450 = 2.978 h after 18:00: the tank runs dry at **20:58:40**. At 20:00 it holds 440 L, so the 20:00–21:00 hour can draw only **440 L**, not 450 L: **10 L of demand goes unmet**. Book it as its own line ("unmet demand, 10 L"), computed from the clamp, like the constraint work of a stopping car, and not as a balancing figure that makes the book close whatever happened.
 
