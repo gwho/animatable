@@ -291,6 +291,10 @@ describe('Slice 10: sign convention (R13.5a)', () => {
     assert.ok(s.getMutableState().ev.velocityMps < 0);
     assert.ok(rev.tractiveWorkJ > 0 && rev.aeroWorkJ < 0 && rev.rollingWorkJ < 0, 'negative force × negative Δx');
   });
+  it('the grade is clamped to 0–15 % (MAX_GRADE_PERCENT): the model has no forward downhill', () => {
+    assert.equal(P.MAX_GRADE_PERCENT, 15);
+    assert.equal(P.clampGradePercent(-8), 0);
+  });
   it('uphill grade work is negative (PE gained); zero-value case: standing still books nothing', () => {
     const s = P.createSimulationStore({ initialControls: { throttle: 1, gradePercent: 8 } });
     for (let i = 0; i < 120; i += 1) s.step(1 / 60);

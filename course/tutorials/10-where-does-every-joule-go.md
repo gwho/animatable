@@ -136,7 +136,7 @@ The same table appears in the lesson and the lab (contract R6.2).
 | $KE$ | Kinetic energy, $\tfrac12 m v^2$ | J | `kineticEnergyJ` |
 | $r$ | Ledger residual, $KE - \sum W$ | J | `ledgerResidualJ(l)` |
 
-**Sign convention** (one rule for the whole slice): every $W$ is work done *on* the car. Positive adds kinetic energy; negative removes it. A force pointing the way the car moves does positive work. So in a forward run tractive work is positive and aero and rolling work are negative; in a reverse launch the tractive force and $\Delta x$ are both negative, and the tractive work is still positive. Climbing a grade, grade work is negative (the car gains potential energy); rolling back down it, grade work is positive. The model clamps the grade to 0–12 %, so there is no forward downhill. The residual $r > 0$ means the books are short of work.
+**Sign convention** (one rule for the whole slice): every $W$ is work done *on* the car. Positive adds kinetic energy; negative removes it. A force pointing the way the car moves does positive work. So in a forward run tractive work is positive and aero and rolling work are negative; in a reverse launch the tractive force and $\Delta x$ are both negative, and the tractive work is still positive. Climbing a grade, grade work is negative (the car gains potential energy); rolling back down it, grade work is positive. The model clamps the grade to 0–15 % (`MAX_GRADE_PERCENT`), so there is no forward downhill. The residual $r > 0$ means the books are short of work.
 
 ### Equation 1: work of a constant force
 
