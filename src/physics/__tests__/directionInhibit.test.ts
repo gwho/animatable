@@ -243,9 +243,12 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     expect(back.getMutableState().ev.wheelTorqueNm).toBeLessThan(0);
   });
 
-  it('characterisation: a run that never selects against travel is bit-identical to master 1018038', () => {
+  it('characterisation: a run that never selects against travel matches master 1018038 (before B2), apart from one B10 re-baseline', () => {
     // D launch, N coast, D again, reset, R from rest, FW off + 15 % grade + P.
     // Final state recorded by running the same script on 1018038 (before B2).
+    // B10 (#80) re-baselined one value: ice.engineRpm 3920.000000000002 →
+    // 3920.000000000006 (+4.09e-12 rpm, 9 ulps, rounding of the exact free-rev lag
+    // converged on its 3,920 rpm target in P). Every other value is unchanged.
     const s = createSimulationStore();
     s.setThrottle(1);
     for (let i = 0; i < 600; i += 1) s.step();
@@ -264,7 +267,7 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     for (let i = 0; i < 300; i += 1) s.step();
     const st = s.getMutableState();
     expect([st.ice.velocityMps, st.ice.distanceM, st.ice.engineRpm, st.ice.clutchEnergyJ]).toEqual([
-      -22.70354148590983, -136.34217434043475, 3920.000000000002, 31265.957409151168,
+      -22.70354148590983, -136.34217434043475, 3920.000000000006, 31265.957409151168,
     ]);
     expect([st.ev.velocityMps, st.ev.distanceM, st.ev.motorRpm]).toEqual([
       -24.728321855423978, -155.36781198819372, -6636.043992317589,

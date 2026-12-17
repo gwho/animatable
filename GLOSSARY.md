@@ -293,3 +293,9 @@ Cutting a simulation step at the instant a discrete event happens inside it, so 
 The rule that drives every display angle from the distance the car actually travelled: each step the road wheel turns through $\Delta\theta_{\text{wheel}} = \Delta x / r$ and the EV rotor through $\Delta\theta_{\text{rotor}} = G\,\Delta x / r$, where $\Delta x$ is the integrator's own distance increment (the trapezoid, piecewise across a torque-cliff split), $r = 0.32$ m and $G = 9$. Positive angle means forward travel ($\Delta x > 0$). It is an **exact identity** of the model (no tyre slip is modelled), so arc and distance never drift apart (B8, #78). The ICE crank angle is not covered: it follows engine speed, which differs from road speed while the clutch slips.
 
 *Code:* `integrateVehicle` and `updateEvField` in `src/physics/simulationStore.ts`; tested in `src/physics/__tests__/wheelArc.test.ts`.
+
+## First-Order Lag
+
+A quantity $n$ that moves towards a target $u$ at a rate proportional to the gap, $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$, with time constant $\tau$ (s). After one $\tau$ it has covered $1 - e^{-1} \approx 63.2\,\%$ of the gap. For a target held constant over a step the **exact** update is $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$, which gives the same curve at every frame rate and never overshoots. The shortcut $\alpha = \Delta t/\tau$ is only the first term of that factor's series: it runs ahead by an amount proportional to $\Delta t$, and with $\Delta t \ge \tau$ (clamped to 1) it jumps to the target in one step. The ICE free-rev in Neutral is one, with $\tau = 0.15$ s (B10, #80).
+
+*Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`.
