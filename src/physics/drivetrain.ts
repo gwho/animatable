@@ -206,7 +206,10 @@ function computeIceWheelTorque(
       state.engineRpm = 0;
     } else {
       const target = ICE_IDLE_RPM + throttle * (ICE_FREE_REV_MAX_RPM - ICE_IDLE_RPM);
-      const alpha = Math.min(1, dt / ICE_FREE_REV_TAU_S);
+      // Exact first-order lag for a target held over the step (B10, #80):
+      // τ·dn/dt = u − n gives n₁ = n₀ + (1 − e^(−dt/τ))·(u − n₀) for any dt.
+      // For dt > 0, 0 < α < 1: the engine moves towards u and never passes it.
+      const alpha = 1 - Math.exp(-dt / ICE_FREE_REV_TAU_S);
       state.engineRpm = lerp(state.engineRpm, target, alpha);
     }
     state.inputShaftRpm = state.engineRpm;
@@ -329,6 +332,9 @@ function computeIceWheelTorque(
 function updateClutchTemperature(state: IceDrivetrainState, dt: number): void {
   state.clutchEnergyJ = finiteOr(state.clutchEnergyJ + state.clutchSlipPowerW * dt, 0);
   const heating = state.clutchSlipPowerW / CLUTCH_HEAT_CAPACITY_J_PER_K;
+  // Known limitation (B10 scope note): explicit Euler, not the exact lag factor.
+  // Its time constant (CLUTCH_COOLING_TAU_S) is far longer than any frame step, so
+  // the step-size error is small; heating and cooling act together here.
   const cooling = (state.clutchTempC - CLUTCH_AMBIENT_C) / CLUTCH_COOLING_TAU_S;
   state.clutchTempC = finiteOr(state.clutchTempC + (heating - cooling) * dt, CLUTCH_AMBIENT_C);
 }

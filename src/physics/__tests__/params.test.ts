@@ -23,6 +23,28 @@ import { traceFingerprint } from './defaultTrace';
  * A change to it means the default simulation is no longer bit-identical, or
  * SimulationState gained a field; the PR that moves it must say which, with the
  * evidence contract R20.5 lists. History (newest first):
+ *   4dec5206… B10 (#80) merged after B8 (#78), both on top of B9. Against
+ *             d9885c91… (master with B8) only B10's three leaves move:
+ *             ice.engineRpm and ice.inputShaftRpm (810 steps each, max 111.5 rpm)
+ *             and ice.crankAngleRad (1,680 steps), in the B2 scenario only; every
+ *             other leaf is bit-identical over all 6,242 recorded steps. First
+ *             divergence: B2 scenario, step 300, ice.engineRpm 4561.209 → 4552.299
+ *             rpm, the same as B10 alone. The B9 EV and locked-4th pins stay at
+ *             B8's values. B8 and B10 touch disjoint leaves, so they commute.
+ *   d6b30e99… B10 (#80), on top of B9: the Neutral free-rev uses the exact lag
+ *             factor 1 − e^(−dt/τ). Only the B2 scenario moves, and in it only
+ *             ice.engineRpm, ice.inputShaftRpm (810 steps each, max 111.5 rpm) and
+ *             ice.crankAngleRad (1,680 steps); every other leaf is bit-identical
+ *             over all 6,242 recorded steps. First divergence: B2 scenario, step
+ *             300, ice.engineRpm 4561.209 → 4552.299 rpm. The B9 EV and
+ *             locked-4th pins are unchanged. (B10 alone, on 229b6cb, had pinned 282a42c7….)
+ *   d9885c91… B8 (#78), on top of B9: wheel, rotor, electrical and phase angles
+ *             roll with distance (Δθ = Δx / r). Exactly 7 leaves change
+ *             (ice/ev.wheelAngleRad, ev.rotorAngleRad, ev.electricalAngleRad,
+ *             ev.phaseAnglesRad[0..2]); every other leaf is bit-identical over all
+ *             6,242 recorded steps. First divergence: launch, step 0,
+ *             ice.wheelAngleRad 0.005926941 → 0.002963470 rad (v₁·dt → Δx).
+ *             (B8 alone, on 229b6cb, had pinned 6c02697b….)
  *   609f6da5… B9 (#82): upshifts start at the 6,200 rpm crossing and last exactly
  *             0.3 s (the store splits the ICE step at both events). Only ICE leaves
  *             change, in the four scenarios with an upshift (including the coast's
@@ -31,7 +53,7 @@ import { traceFingerprint } from './defaultTrace';
  *             launch scenario, step 134, ice.velocityMps 15.672232 → 15.619858 m/s.
  *   ceb49128… pinned at 9506a8c, before P1 (P1 #69 proved it unchanged).
  */
-const FINGERPRINT_DEFAULT = '609f6da5d02acc08d0ec7659cb3cb10d370403be1186be0f95997de558638fae';
+const FINGERPRINT_DEFAULT = '4dec5206cac01b8c3c839fb6da8da408e4406941ab0a164a0a310b41c7a36390';
 
 const ALL_DEFAULTS_SPELLED_OUT: SimParamOverrides = {
   vehicle: {

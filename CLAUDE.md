@@ -65,15 +65,16 @@ An interactive engineering learning application comparing the torque curves, dri
 - `npm run verify` — typecheck + tests + build in one go; must exit 0 before pushing
 - `npm test` — Run Vitest physics unit tests (must pass 100% before UI integration); `npm run test:coverage` adds v8 coverage
 - `npm run typecheck` — Run `tsc --noEmit` with zero errors
-- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`, then `validate-mathml.mjs` for the MathML inside them (html-validate stops at `<math>`); `npm run test:scripts` — `node --test` for `scripts/__tests__/`
+- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`, then `validate-mathml.mjs` for the MathML inside them (html-validate stops at `<math>`); `npm run test:scripts` — `node --test` for `scripts/__tests__/`; `npm run test:a11y` — axe-core over every `course/` page at 320 and 1280 px (Playwright Chromium)
 - `npm run build` — Verify production bundle builds cleanly
 - `npm run dev` — Dev server (opens `/workbench.html`)
 
 ## Continuous Integration
-`.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as three gated jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`):
+`.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as four jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`):
 - `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`, `test:scripts`
 - `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`
 - `production-build` — `needs: [static-checks, physics-unit-tests]`; builds with the Pages base
+- `course-accessibility` — `test:a11y` (axe at 320/1280 px under `/animatable/course/`); parallel, does not gate the build
 
 Keep all of them green before pushing.
 

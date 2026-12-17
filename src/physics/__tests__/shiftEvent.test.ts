@@ -184,7 +184,10 @@ describe('B9: the upshift interrupt starts and ends at its exact times', () => {
       expect(shifts.map((s) => s.fromGear)).toEqual([1, 2, 3, 4]);
       expect(store.getMutableState().ice.gear).toBe(5);
     }
-  });
+    // About 245,000 store steps (16 s at ten rates). Under v8 coverage on a shared
+    // CI runner this takes 2.5–5.4 s, so Vitest's 5 s default is not a meaningful
+    // limit here. 30 s still catches a hang or a many-fold slowdown.
+  }, 30_000);
 
   it('onset times converge smoothly, first order, as dt halves (no step-sized jitter left)', () => {
     // Before B9 the onset was late by a random part of a step, so successive
@@ -216,8 +219,10 @@ describe('B9: the upshift interrupt starts and ends at its exact times', () => {
 
 describe('B9 leaves every run without an upshift bit-identical', () => {
   // Characterisation (hashes computed with this helper on master 229b6cb, before B9, and
-  // unchanged after it). A later fix that moves EV or locked-4th ICE state (e.g. B8's
-  // angles) re-pins these with the R20.5 evidence; B9 must not.
+  // unchanged by it). A later fix that moves EV or locked-4th ICE state re-pins these with
+  // the R20.5 evidence; B9 must not. Re-pinned by B8 (#78): only the angle leaves
+  // (ice/ev.wheelAngleRad, ev.rotorAngleRad, ev.electricalAngleRad, ev.phaseAnglesRad)
+  // moved; was f56a215e… (EV) and 83fdf973… (locked-4th ICE).
   const exact = (_key: string, value: unknown): unknown =>
     typeof value === 'number' ? (Object.is(value, -0) ? '-0' : value.toString()) : value;
 
@@ -227,7 +232,7 @@ describe('B9 leaves every run without an upshift bit-identical', () => {
       hash.update(scenario.name);
       scenario.run(() => createSimulationStore(), (store) => hash.update(JSON.stringify(store.getMutableState().ev, exact)));
     }
-    expect(hash.digest('hex')).toBe('f56a215eb1594b191ff83c0b3cf83b463d05ff3360bacb3f1371c8833541978f');
+    expect(hash.digest('hex')).toBe('60628d4f0791016f502a405131c151d0dceed756408f0edc92ab5cccce1002f7');
   });
 
   it('characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)', () => {
@@ -235,6 +240,6 @@ describe('B9 leaves every run without an upshift bit-identical', () => {
     expect(scenario).toBeDefined();
     const hash = createHash('sha256');
     scenario?.run(() => createSimulationStore(), (store) => hash.update(JSON.stringify(store.getMutableState().ice, exact)));
-    expect(hash.digest('hex')).toBe('83fdf973b361a28093a87202ad750333101dfe70a6c64b00b57994680dfff624');
+    expect(hash.digest('hex')).toBe('9acd96b51a2862d23301262c2830d006b9e06df5dc2cbea99055f97df40888fd');
   });
 });
