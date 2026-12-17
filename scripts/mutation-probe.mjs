@@ -65,8 +65,11 @@ export const MUTANTS = [
  ['M30 shift 0.3->0.25', 'drivetrain.ts', 'ICE_SHIFT_DURATION_S = 0.3', 'ICE_SHIFT_DURATION_S = 0.25'],
  ['M31 static friction uses full limit', 'vehicleDynamics.ts', '-Math.sign(appliedN) * Math.min(Math.abs(appliedN), rollingLimitN)', '-Math.sign(appliedN) * rollingLimitN'],
  ['M32 grade ignored at rest', 'vehicleDynamics.ts', 'const appliedN = tractiveN + gradeN;', 'const appliedN = tractiveN;'],
- ['M33 wheel angle sign', 'simulationStore.ts', 'vehicle.wheelAngleRad + (vehicle.velocityMps', 'vehicle.wheelAngleRad - (vehicle.velocityMps'],
- ['M34 rotor angle drop dt', 'simulationStore.ts', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)) * dt)', 'rpmToRadPerS(evMotorRpm(ev.velocityMps)))'],
+ ['M33 wheel angle sign', 'simulationStore.ts', 'vehicle.wheelAngleRad + (vehicle.distanceM', 'vehicle.wheelAngleRad - (vehicle.distanceM'],
+ // M34 was redefined by B8 (#78): the rotor no longer integrates ω·dt, so the closest
+ // mutant uses the speed in place of the step's distance increment (still "no dt").
+ // Its kill status before and after B8 is not the same mutant; retros say so.
+ ['M34 rotor angle drop dt (B8: speed for distance)', 'simulationStore.ts', '(stepDistanceM / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO)', '(ev.velocityMps / WHEEL_RADIUS_M) * EV_REDUCTION_RATIO)'],
  ['M35 sign reversal clamp removed', 'vehicleDynamics.ts', 'if (s0 !== 0 && signWithDeadband(v1) !== s0) v1 = 0;', ''],
  ['M36 v1 uses accel*step*0.5', 'vehicleDynamics.ts', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step;', 'let v1 = v0 + finiteOr(accelerationMps2, 0) * step * 0.5;'],
  ['M37 ICE peak torque 360->380', 'powertrains.ts', 'ICE_PEAK_TORQUE_NM = 360', 'ICE_PEAK_TORQUE_NM = 380'],
