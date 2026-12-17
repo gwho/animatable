@@ -459,3 +459,15 @@ mtable.align mtd:nth-child(even) {
   stroke: var(--text);
   stroke-dasharray: 2 4;
 }
+
+/* --- Narrow screens (#49) -------------------------------------------------
+   Long inline code (file paths, identifiers) wraps instead of widening the page,
+   and form controls never exceed their panel. Code blocks keep their own
+   sideways scrolling (pre, .table-scroll), which is keyboard-focusable. */
+:not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+select {
+  max-width: 100%;
+}
