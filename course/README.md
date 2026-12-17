@@ -75,9 +75,9 @@ How wrong is the displayed quarter-mile time? Truncation error and order of accu
 
 ## Slice 10: Where Does Every Joule Go? The Energy Ledger
 
-Work, power and a conservation invariant as a test.
+Work, the discrete work–energy identity, and a conservation invariant as a test: why balanced books are not right answers.
 
-Coming soon
+[Tutorial](tutorials/10-where-does-every-joule-go.md) · [Lesson](lessons/0010-where-does-every-joule-go.html) · [Lab](labs/10-where-does-every-joule-go-lab.md) · Issue #88
 
 ## Slice 11: Cliffs, Shifts and Events
 
