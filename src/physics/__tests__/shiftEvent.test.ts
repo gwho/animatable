@@ -184,7 +184,10 @@ describe('B9: the upshift interrupt starts and ends at its exact times', () => {
       expect(shifts.map((s) => s.fromGear)).toEqual([1, 2, 3, 4]);
       expect(store.getMutableState().ice.gear).toBe(5);
     }
-  });
+    // About 245,000 store steps (16 s at ten rates). Under v8 coverage on a shared
+    // CI runner this takes 2.5–5.4 s, so Vitest's 5 s default is not a meaningful
+    // limit here. 30 s still catches a hang or a many-fold slowdown.
+  }, 30_000);
 
   it('onset times converge smoothly, first order, as dt halves (no step-sized jitter left)', () => {
     // Before B9 the onset was late by a random part of a step, so successive
