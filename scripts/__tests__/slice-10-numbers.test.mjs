@@ -325,6 +325,20 @@ describe('Slice 10: lab 10 quoted numbers', () => {
     quoted(split, 1340, 1e-9);
     quoted(split - endOfHour, 240, 1e-9);
   });
+  it('stage 4 transfer: end-of-interval booking misses 240 L with 60 and 30 min intervals, 40 L with 20 min: no steady trend', () => {
+    const shortfall = (minutes) => {
+      const n = (10 * 60) / minutes;
+      let book = 2000;
+      for (let i = 0; i < n; i += 1) {
+        const end = 8 + ((i + 1) * minutes) / 60;
+        book += ((end <= 14.4 ? 600 : 0) - 450) * (minutes / 60);
+      }
+      return 1340 - book;
+    };
+    quoted(shortfall(60), 240, 1e-9);
+    quoted(shortfall(30), 240, 1e-9);
+    quoted(shortfall(20), 40, 1e-9);
+  });
   it('stage 4 transfer: overnight the tank empties at 20:58:40; the 20:00–21:00 hour books 440 L drawn and 10 L unmet', () => {
     const emptyAt = 18 + 1340 / 450;
     quoted(emptyAt, 20 + 58 / 60 + 40 / 3600, 1e-9);
