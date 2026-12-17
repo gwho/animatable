@@ -299,3 +299,15 @@ The rule that drives every display angle from the distance the car actually trav
 A quantity $n$ that moves towards a target $u$ at a rate proportional to the gap, $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$, with time constant $\tau$ (s). After one $\tau$ it has covered $1 - e^{-1} \approx 63.2\,\%$ of the gap. For a target held constant over a step the **exact** update is $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$, which gives the same curve at every frame rate and never overshoots. The shortcut $\alpha = \Delta t/\tau$ is only the first term of that factor's series: it runs ahead by an amount proportional to $\Delta t$, and with $\Delta t \ge \tau$ (clamped to 1) it jumps to the target in one step. The ICE free-rev in Neutral is one, with $\tau = 0.15$ s (B10, #80).
 
 *Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`.
+
+## Energy Ledger
+
+Per-car running totals of every energy flow since reset, booked once per integration sub-interval (so event splits are included): tractive, aerodynamic, rolling and grade work, Constraint Work, park-pawl and external energy on the *vehicle* boundary, and driveline loss and clutch heat on the separate *upstream* boundary. Each `…WorkJ` is work done on the vehicle (J). The vehicle balance is KE = Σ works; its residual measures discrete energy conservation only, not accuracy or physical fidelity (ADR 0011).
+
+*Code:* `src/physics/energyLedger.ts`; `store.getEnergyLedger()`; tested in `src/physics/__tests__/energyLedger.test.ts`.
+
+## Constraint Work
+
+The energy change caused when the integrator overrides its own Euler velocity: the zero-speed stop, the deadband snap and the snap to a cliff speed. With Δx = ½(v₀ + v₁)h it equals ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly, where v₁ᵘ = v₀ + a·h is the Euler velocity before the override (an **exact identity** of the scheme). Booked from that formula, never as a balancing residual.
+
+*Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; `eulerVelocity` in `src/physics/vehicleDynamics.ts`.
