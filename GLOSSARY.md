@@ -311,3 +311,27 @@ Per-car running totals of every energy flow since reset, booked once per integra
 The energy change caused when the integrator overrides its own Euler velocity: the zero-speed stop, the deadband snap and the snap to a cliff speed. With Δx = ½(v₀ + v₁)h it equals ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly, where v₁ᵘ = v₀ + a·h is the Euler velocity before the override (an **exact identity** of the scheme). Booked from that formula, never as a balancing residual.
 
 *Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; `eulerVelocity` in `src/physics/vehicleDynamics.ts`.
+
+## Work
+
+The energy a force puts into a body as it moves: for a force $F$ held constant over a displacement $\Delta x$ along its line, $W = F\,\Delta x$ (J). In this project every work is work done **on** the car: positive when it adds kinetic energy (a force pointing the way the car moves), negative when it removes it. So drag and rolling work are negative in forward and in reverse travel, and grade work is negative while the car climbs a grade (positive when it rolls back down; the model has no negative grades). The scheme holds each force constant over a sub-interval, so its $F\,\Delta x$ is an **exact identity** of the scheme and a first-order **numerical approximation** of the continuous $\int F\,v\,dt$.
+
+*Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; taught in Slice 10.
+
+## Discrete Work–Energy Identity
+
+For explicit Euler with trapezoid distance, the change of kinetic energy over a sub-interval equals the sum of the works plus the Constraint Work: $\Delta KE = \sum_i F_i\,\Delta x + W_c$. It follows from $v_1^u = v_0 + a h$, $\sum F = m a$ and $\Delta x = \tfrac12(v_0 + v_1)h$, and is an **exact identity** in real arithmetic at any step size. It is why the Energy Ledger closes to round-off at every step size, and why closing proves the bookkeeping, not the accuracy of each heading.
+
+*Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; tested in `src/physics/__tests__/energyLedger.test.ts`; taught in Slice 10.
+
+## Ledger Residual
+
+$r = KE - \sum W$ for one car's Energy Ledger (J): the kinetic energy, assigned from the speed, minus every vehicle-boundary work booked since reset. Near zero (within $10^{-6}$ J + $10^{-12}\sum|W|$) shows that nothing was lost or double-booked; it cannot show that a joule is under the right heading or that a heading is accurate. Positive means the books are short of work.
+
+*Code:* `ledgerResidualJ` in `src/physics/energyLedger.ts`; taught in Slice 10.
+
+## End-of-Step Estimate
+
+A wrong way to keep an Energy Ledger, kept in Slice 10 as a worked diagnostic: book each whole step once, as the step's distance times the forces the telemetry shows at its *end*. It is right in steps nothing splits and wrong in steps an Event Split cuts (an upshift's onset and end), where the end-of-step forces describe only the last sub-interval. Its error does not shrink steadily with the step, because it depends on where the event falls inside the step. In code it appears only in course scripts, as `naiveWork` / `iceNaiveResidual`.
+
+*Code:* `scripts/lib/slice-10-ledger-data.mjs`; taught in Slice 10.

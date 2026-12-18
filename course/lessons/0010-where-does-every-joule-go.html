@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0010 · Where Does Every Joule Go? The Energy Ledger</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <style>
+      /* Slice 10 widget layout only; shared styles live in ../assets/course.css. */
+      fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0.75rem 0; padding: 0.5rem 1rem 0.75rem; }
+      legend { font-weight: 600; padding: 0 0.25rem; }
+      fieldset label { display: inline-block; font-weight: 400; margin: 0.4rem 1.25rem 0 0; }
+      .flow, .bars { display: block; width: 100%; max-width: 40rem; height: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+      .flow-box { fill: var(--bg); stroke: var(--border-strong); stroke-width: 1.5; }
+      .flow-car { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
+      .flow-boundary { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .flow-arrow { fill: none; stroke: var(--muted); stroke-width: 2; }
+      .flow-head { fill: var(--muted); }
+      .flow-text { fill: var(--text); font: 13px var(--mono); }
+      .flow-note { fill: var(--muted); font: 12px var(--mono); }
+      .bar-ev { fill: var(--ev); }
+      .bar-ice { fill: var(--ice); }
+      .bar-total { fill: var(--muted); }
+      .bar-zero { stroke: var(--border-strong); stroke-width: 1; }
+      .bar-sep { stroke: var(--border); stroke-width: 1; }
+      .bar-label, .bar-value { fill: var(--muted); font: 12px var(--mono); }
+      .bar-head { fill: var(--text); font: 600 13px var(--mono); }
+      .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+      .split td, .split th { padding: 0.2rem 0.6rem; }
+      .checker input { width: 9rem; }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+      .controls-row > div { min-width: 14rem; }
+    </style>
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/10-where-does-every-joule-go.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 10 · Lesson 0010</p>
+        <h1>Where Does Every Joule Go? The Energy Ledger</h1>
+        <p>
+          Purpose: explore and predict. Both cars keep an energy ledger: a running total of the work every force has done on
+          them. Here you watch both ledgers fill up, change the step size to see which numbers move and which do not, and
+          book one ICE gear-shift step twice, the right way and the wrong way.
+        </p>
+      </header>
+
+      <main>
+        <section aria-labelledby="map-title">
+          <h2 id="map-title">1. Where the energy goes</h2>
+          <svg class="flow" viewBox="0 0 640 300" role="img" aria-labelledby="flow-title flow-desc">
+            <title id="flow-title">Energy flow of one car, with the vehicle balance boundary drawn dashed</title>
+            <desc id="flow-desc">The list below the diagram says the same thing in words.</desc>
+            <defs>
+              <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path class="flow-head" d="M0,0 L10,5 L0,10 z"/>
+              </marker>
+            </defs>
+            <g aria-hidden="true">
+              <rect class="flow-box" x="8" y="105" width="112" height="56" rx="6"/>
+              <text class="flow-text" x="64" y="129" text-anchor="middle">Battery</text>
+              <text class="flow-text" x="64" y="147" text-anchor="middle">or fuel</text>
+              <line class="flow-arrow" x1="120" y1="133" x2="152" y2="133" marker-end="url(#head)"/>
+              <rect class="flow-box" x="154" y="105" width="104" height="56" rx="6"/>
+              <text class="flow-text" x="206" y="129" text-anchor="middle">Driveline</text>
+              <text class="flow-text" x="206" y="147" text-anchor="middle">and clutch</text>
+              <line class="flow-arrow" x1="206" y1="161" x2="206" y2="214" marker-end="url(#head)"/>
+              <text class="flow-note" x="206" y="232" text-anchor="middle">driveline loss,</text>
+              <text class="flow-note" x="206" y="248" text-anchor="middle">clutch heat:</text>
+              <text class="flow-note" x="206" y="264" text-anchor="middle">upstream,</text>
+              <text class="flow-note" x="206" y="280" text-anchor="middle">reported only</text>
+              <rect class="flow-boundary" x="272" y="22" width="360" height="270" rx="10"/>
+              <text class="flow-note" x="282" y="40">vehicle balance: KE = ΣW</text>
+              <line class="flow-arrow" x1="258" y1="133" x2="318" y2="133" marker-end="url(#head)"/>
+              <text class="flow-text" x="288" y="124" text-anchor="middle">W_t</text>
+              <rect class="flow-car" x="320" y="98" width="130" height="70" rx="8"/>
+              <text class="flow-text" x="385" y="128" text-anchor="middle">Car body</text>
+              <text class="flow-text" x="385" y="148" text-anchor="middle">KE = ½mv²</text>
+              <line class="flow-arrow" x1="450" y1="110" x2="508" y2="70" marker-end="url(#head)"/>
+              <text class="flow-text" x="514" y="66">W_aero: air</text>
+              <line class="flow-arrow" x1="450" y1="125" x2="508" y2="118" marker-end="url(#head)"/>
+              <text class="flow-text" x="514" y="122">W_roll: tyres</text>
+              <line class="flow-arrow" x1="450" y1="142" x2="508" y2="170" marker-start="url(#head)" marker-end="url(#head)"/>
+              <text class="flow-text" x="514" y="174">W_grade:</text>
+              <text class="flow-note" x="514" y="190">height (PE)</text>
+              <line class="flow-arrow" x1="450" y1="158" x2="508" y2="226" marker-start="url(#head)" marker-end="url(#head)"/>
+              <text class="flow-text" x="514" y="230">W_c: stop</text>
+              <text class="flow-note" x="514" y="246">or snap</text>
+            </g>
+          </svg>
+          <ul>
+            <li>The battery (EV) or fuel (ICE) drives the driveline. Part of that energy is lost in the gears (the driveline loss) and, for the ICE, in a slipping clutch (clutch heat). These are upstream of the wheel: the ledger reports them but keeps them out of the vehicle balance.</li>
+            <li>What reaches the road is the tractive work W<sub>t</sub>. It is the only flow that pushes the car forward.</li>
+            <li>Drag (W<sub>aero</sub>) and tyre rolling resistance (W<sub>roll</sub>) take energy away, as heat. They never give it back.</li>
+            <li>The grade (W<sub>grade</sub>) and constraint work (W<sub>c</sub>) can go either way: climbing a grade stores energy as height, rolling back down it releases it; a stop or a snap to a speed limit corrects the step's force-times-distance product.</li>
+            <li>The vehicle balance says the car's kinetic energy equals the sum of these works since reset.</li>
+          </ul>
+
+          <p>Three equations carry the slice. The work of one force over one sub-interval, the identity that makes the books balance, and the residual that checks them:</p>
+          <div class="eq">
+            <math display="block">
+              <msub><mi>W</mi><mi>i</mi></msub>
+              <mo>=</mo>
+              <msub><mi>F</mi><mi>i</mi></msub>
+              <mspace width="0.2em"/>
+              <mi mathvariant="normal">Δ</mi><mi>x</mi>
+              <mo>,</mo>
+              <mspace width="1em"/>
+              <mi mathvariant="normal">Δ</mi><mi>x</mi>
+              <mo>=</mo>
+              <mfrac><mn>1</mn><mn>2</mn></mfrac>
+              <mo stretchy="false">(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>+</mo><msub><mi>v</mi><mn>1</mn></msub><mo stretchy="false">)</mo>
+              <mi>h</mi>
+            </math>
+          </div>
+          <div class="eq" tabindex="0" role="group" aria-label="Discrete work–energy identity, scrolls sideways on narrow screens">
+            <math display="block">
+              <mi mathvariant="normal">Δ</mi><mi>K</mi><mi>E</mi>
+              <mo>=</mo>
+              <munder><mo>∑</mo><mi>i</mi></munder>
+              <msub><mi>F</mi><mi>i</mi></msub>
+              <mspace width="0.2em"/>
+              <mi mathvariant="normal">Δ</mi><mi>x</mi>
+              <mo>+</mo>
+              <msub><mi>W</mi><mi>c</mi></msub>
+              <mo>,</mo>
+              <mspace width="1em"/>
+              <msub><mi>W</mi><mi>c</mi></msub>
+              <mo>=</mo>
+              <mfrac><mn>1</mn><mn>2</mn></mfrac>
+              <mi>m</mi>
+              <mo stretchy="false">(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>+</mo><msub><mi>v</mi><mn>1</mn></msub><mo stretchy="false">)</mo>
+              <mo stretchy="false">(</mo><msub><mi>v</mi><mn>1</mn></msub><mo>−</mo><msubsup><mi>v</mi><mn>1</mn><mi>u</mi></msubsup><mo stretchy="false">)</mo>
+            </math>
+          </div>
+          <div class="eq">
+            <math display="block">
+              <mi>r</mi>
+              <mo>=</mo>
+              <mi>K</mi><mi>E</mi>
+              <mo>−</mo>
+              <mo>∑</mo>
+              <mi>W</mi>
+            </math>
+          </div>
+          <p class="muted">
+            Units: N × m = J, and kg × m/s × m/s = J, so every term is an energy. The first equation is exact for the scheme,
+            which holds each force constant over a sub-interval; the true work ∫F v dt differs from it by a first-order
+            numerical error. The identity is exact in real arithmetic, which is why the residual r is only round-off (below
+            10⁻⁷ J here) at every step size. Sign convention: every W is work done <em>on</em> the car, positive when it adds
+            kinetic energy.
+          </p>
+          <details>
+            <summary>Read the equations as text</summary>
+            <p>W i equals F i times delta x, where delta x equals one half of v 0 plus v 1, times h.</p>
+            <p>Delta KE equals the sum over i of F i times delta x, plus W c, where W c equals one half m times v 0 plus v 1, times v 1 minus v 1 u.</p>
+            <p>r equals KE minus the sum of the works.</p>
+          </details>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variables (same table in the tutorial and lab)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>m</td><td>Vehicle mass</td><td>kg</td><td><code>params.vehicle.massKg</code></td></tr>
+                <tr><td>h</td><td>Length of one integration sub-interval (a whole step Δt when nothing splits it)</td><td>s</td><td><code>h</code> in <code>addSubIntervalWork</code></td></tr>
+                <tr><td>v<sub>0</sub>, v<sub>1</sub></td><td>Speed at the start and end of the sub-interval (forward positive)</td><td>m/s</td><td><code>v0</code>, <code>v1</code></td></tr>
+                <tr><td>v<sub>1</sub><sup>u</sup></td><td>Euler speed before any stop or snap: v<sub>0</sub> + a h</td><td>m/s</td><td><code>v1Unconstrained</code>, <code>eulerVelocity</code></td></tr>
+                <tr><td>Δx</td><td>Distance travelled in the sub-interval, ½(v<sub>0</sub> + v<sub>1</sub>)h</td><td>m</td><td><code>dx</code></td></tr>
+                <tr><td>F<sub>i</sub></td><td>One force on the car: tractive, aero, rolling or grade (forward positive)</td><td>N</td><td><code>forces.tractiveN</code>, <code>aeroN</code>, <code>rollingN</code>, <code>gradeN</code></td></tr>
+                <tr><td>W<sub>i</sub></td><td>Work done <strong>on</strong> the car by force i since reset</td><td>J</td><td><code>tractiveWorkJ</code>, <code>aeroWorkJ</code>, <code>rollingWorkJ</code>, <code>gradeWorkJ</code></td></tr>
+                <tr><td>W<sub>c</sub></td><td>Constraint work: the energy change of a stop or snap</td><td>J</td><td><code>constraintWorkJ</code></td></tr>
+                <tr><td>KE</td><td>Kinetic energy, ½mv²</td><td>J</td><td><code>kineticEnergyJ</code></td></tr>
+                <tr><td>r</td><td>Ledger residual, KE − ΣW</td><td>J</td><td><code>ledgerResidualJ(l)</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">2. Predict before you explore</h2>
+          <p>Answer all three before you touch the controls in sections 3 and 4. Each is about a 10 s full-throttle launch.</p>
+          <div class="question" data-answer="b">
+            <p>You halve the step from 1/60 s to 1/120 s. What happens to the EV's ledger residual r = KE − ΣW after 10 s?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">It halves, like any first-order error</button>
+              <button type="button" data-choice="b">Nothing you can see: it is round-off (below 10⁻⁷ J) at both steps</button>
+              <button type="button" data-choice="c">It grows, because there are twice as many steps to add up</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The discrete work–energy identity makes ΣF·Δx equal ΔKE in every step, whatever h is. Only round-off is left, and it stays below 10⁻⁷ J at every rate from 30 to 240 Hz.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>The EV's 10 s drag work is −100,944.756 J at 1/30 s and −100,939.486 J at 1/60 s, a change of 5.270 J. From 1/60 s to 1/120 s it changes by about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">0 J: the books balance, so the drag work is exact</button>
+              <button type="button" data-choice="b">2.7 J: about half, because each heading has a first-order error</button>
+              <button type="button" data-choice="c">5.3 J again</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The store gives 2.726 J, a ratio of 1.93. Each force is frozen for a step, so how the energy is split between the headings converges at first order, even though the total always balances.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Someone books the ICE once per step with the forces it shows at the end of the step. After 10 s at 60 Hz their books are 436.2 J out. At 120 Hz they will be…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">About 218 J out: halving the step halves the error</button>
+              <button type="button" data-choice="b">Exactly right: smaller steps remove the problem</button>
+              <button type="button" data-choice="c">Out by an amount with no steady trend as the step shrinks</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>It is 72.8 J at 120 Hz, but 114.9 J at 240 Hz and 2,398.5 J at 45 Hz. The error comes from the few steps a gear shift splits, and where the shift falls inside its step changes with Δt. It is a booking error, not a truncation error, so it does not converge.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="ledger-title">
+          <h2 id="ledger-title">3. Both ledgers, side by side</h2>
+          <p>
+            These ledgers come from the real store (<code>store.getEnergyLedger()</code>), recorded every second for 20 s at five
+            step rates, and are checked against <code>src/physics</code> by the slice's number tests. Bars to the right add
+            kinetic energy; bars to the left remove it.
+          </p>
+          <fieldset>
+            <legend>Scenario</legend>
+            <label><input type="radio" name="scenario" value="launch" checked> Full-throttle launch, flat road</label>
+            <label><input type="radio" name="scenario" value="cliff"> Field weakening off (EV torque cliff)</label>
+            <label><input type="radio" name="scenario" value="hill"> Launch up an 8 % grade</label>
+          </fieldset>
+          <div class="controls-row">
+            <div>
+              <label for="time">Time since launch</label>
+              <input id="time" type="range" min="0" max="20" step="1" value="10">
+              <p class="muted"><output for="time">10 s</output></p>
+            </div>
+            <div>
+              <label for="rate">Step rate</label>
+              <input id="rate" type="range" min="0" max="4" step="1" value="2">
+              <p class="muted"><output for="rate">60 Hz (Δt = 1/60 s)</output></p>
+            </div>
+          </div>
+          <p><button type="button" id="ledger-reset">Reset</button></p>
+          <svg id="bars" class="bars" viewBox="0 0 560 372" role="img" aria-labelledby="bars-title bars-desc">
+            <title id="bars-title">Signed bars of each car's works and kinetic energy, in joules, at the selected time and step rate</title>
+            <desc id="bars-desc">The bar scale is fixed for the whole run, so the bars grow with time. The numbers are in the table below.</desc>
+          </svg>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Ledger table, scrolls sideways">
+            <table>
+              <caption id="ledger-caption">Ledger at the selected time and step rate (J)</caption>
+              <thead>
+                <tr><th scope="col">Heading</th><th scope="col" class="num">EV</th><th scope="col" class="num">ICE</th></tr>
+              </thead>
+              <tbody id="ledger-body"></tbody>
+            </table>
+          </div>
+          <p id="ledger-summary" class="muted" aria-live="polite"></p>
+          <p class="muted">
+            The page's data are rounded to 0.1 mJ, so KE − ΣW computed here can show up to a few tenths of a millijoule; the
+            store's own residual is below 10⁻⁷ J. The ICE is the same in the first two scenarios: field weakening is an EV
+            setting. Constraint work stays zero in all three, because neither car stops or snaps to a limit; Example B in
+            the tutorial shows one that does.
+          </p>
+        </section>
+
+        <section aria-labelledby="step-title">
+          <h2 id="step-title">4. Change the step: what moves, what does not</h2>
+          <p>
+            Same scenario and time as section 3. The first plot shows how much each car's drag work changes as the step
+            shrinks, measured from the finest run (1/240 s). The second shows the ICE's books kept two ways at the step rate
+            you chose: the real ledger, and the end-of-step estimate that multiplies each step's distance by the forces seen
+            at its end. Both are sampled once a second, so a jump at a gear shift is drawn as a one-second ramp.
+          </p>
+          <svg id="conv-plot" width="560" height="280" role="img" aria-labelledby="conv-title conv-desc">
+            <title id="conv-title">Drag work minus the 1/240 s value, in joules, against step length in milliseconds, for both cars</title>
+            <desc id="conv-desc">A first-order heading lies close to a straight line through zero. The numbers are in the table below.</desc>
+          </svg>
+          <svg id="naive-plot" width="560" height="280" role="img" aria-labelledby="naive-title naive-desc">
+            <title id="naive-title">ICE books against time at the selected step rate: the ledger's KE − ΣW and the end-of-step estimate's</title>
+            <desc id="naive-desc">The ledger stays on zero; the end-of-step estimate jumps at each gear shift. The data are sampled once a second, so each jump is drawn as a one-second ramp. The numbers are in the table below.</desc>
+          </svg>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Step-size table, scrolls sideways">
+            <table>
+              <caption id="step-caption">At the selected time, for every step rate</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Step</th>
+                  <th scope="col" class="num">EV drag work (J)</th>
+                  <th scope="col" class="num">ICE drag work (J)</th>
+                  <th scope="col" class="num">ICE end-of-step estimate: KE − ΣW (J)</th>
+                </tr>
+              </thead>
+              <tbody id="step-body"></tbody>
+            </table>
+          </div>
+          <p id="step-summary" class="muted" aria-live="polite"></p>
+          <p class="muted">
+            On the hill the ICE's estimate even changes sign: at 45 Hz after 20 s it is −1,173.5 J, while the flat launch at
+            30 Hz gives +917.1 J. An error whose size and sign depend on where an event falls inside a step is a booking
+            error. Shrinking the step does not cure it; booking each sub-interval does.
+          </p>
+        </section>
+
+        <section aria-labelledby="split-title">
+          <h2 id="split-title">5. One step, booked twice</h2>
+          <p>
+            Tutorial Example C: at 60 Hz the ICE's 135th step starts at 2.233333 s at 15.572349 m/s in first gear. The
+            engine reaches 6,200 rpm 8.1769 ms into the step, so the step is split (B9) and the shift cuts the engine's push
+            for the rest of it. The ledger books each sub-interval with its own forces:
+          </p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Split step table, scrolls sideways">
+            <table class="split">
+              <caption>The split step, booked per sub-interval</caption>
+              <thead>
+                <tr><th scope="col">Sub-interval</th><th scope="col" class="num">Length</th><th scope="col" class="num">F<sub>t</sub> (N)</th><th scope="col" class="num">F<sub>aero</sub> (N)</th><th scope="col" class="num">F<sub>roll</sub> (N)</th><th scope="col" class="num">Δx (m)</th><th scope="col" class="num">Work (J)</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">1, gear 1, full torque</th><td class="num">8.1769 ms</td><td class="num">10,178.38</td><td class="num">−95.653</td><td class="num">−194.238</td><td class="num">0.127534</td><td class="num">1,261.115</td></tr>
+                <tr><th scope="row">2, shifting, no torque</th><td class="num">8.4898 ms</td><td class="num">0</td><td class="num">−96.256</td><td class="num">−194.238</td><td class="num">0.132616</td><td class="num">−38.524</td></tr>
+                <tr><th scope="row">Whole step</th><td class="num">16.6667 ms</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">0.260149</td><td class="num">1,222.591 = ΔKE</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            After the step, the telemetry <code>ice.forces</code> holds only sub-interval 2's forces. Book the whole step the
+            obvious way: multiply their sum by the whole step's Δx. What do you get?
+          </p>
+          <div class="checker">
+            <label for="est">End-of-step estimate (J)</label>
+            <input id="est" type="number" step="0.01" inputmode="decimal">
+            <button type="button" id="est-check">Check</button>
+            <p id="est-feedback" aria-live="polite"></p>
+          </div>
+          <details>
+            <summary>Show the working</summary>
+            <p>(0 − 96.256 − 194.238) × 0.260149 = −75.57 J. The store's ΔKE is +1,222.59 J, so the estimate is 1,298.16 J short (106 % of ΔKE): about the tractive work of sub-interval 1 (1,298.086 J), which the end-of-step forces cannot see.</p>
+          </details>
+        </section>
+
+        <section data-quiz aria-labelledby="check-title">
+          <h2 id="check-title">6. Check yourself</h2>
+          <div class="question" data-answer="c">
+            <p>Explain: why does the ledger close at 1/30 s just as well as at 1/240 s?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Because the step is small enough at both rates</button>
+              <button type="button" data-choice="b">Because a balancing entry absorbs whatever is left over</button>
+              <button type="button" data-choice="c">Because with Δx = ½(v₀ + v₁)h and ΣF = ma, ΣF·Δx equals ΔKE exactly in every step</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>That is the discrete work–energy identity. It holds for any h, so only round-off remains. There is no balancing entry: the constraint work has its own formula.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: the EV's first step from rest at h = 1/60 s books W<sub>t</sub> = 9.439961 J. At h = 1/30 s it books…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">37.7598 J: four times as much, because Δx grows with h² from rest</button>
+              <button type="button" data-choice="b">18.8799 J: twice as much, because the step is twice as long</button>
+              <button type="button" data-choice="c">9.439961 J: the force has not changed</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>From rest v₁ = a h, so Δx = ½ a h²: doubling h quadruples Δx and the work. The store gives v₁ = 0.2119851 m/s, Δx = 0.0035331 m and W<sub>t</sub> = 37.7598 J.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Read code: in <code>addSubIntervalWork</code> (<code>energyLedger.ts</code> L101 at ff3f11f), why is the kinetic energy assigned with <code>=</code> instead of added with <code>+=</code>?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">To save one addition per step</button>
+              <button type="button" data-choice="b">So KE comes from the speed alone; added up from the same works, the residual would be zero by construction and could catch nothing</button>
+              <button type="button" data-choice="c">Because kinetic energy cannot be negative</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>An independent KE is what makes the residual a real check. Lab stage 2's planted bug is caught only because KE does not come from the works.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Predict a change: at 1/480 s, about how much would the EV's 10 s drag work move from the 1/240 s value (it moved 1.420 J from 1/120 s to 1/240 s)?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">About 0.7 J, and the residual stays at round-off</button>
+              <button type="button" data-choice="b">About 0.7 J, and the residual halves too</button>
+              <button type="button" data-choice="c">About 1.4 J, and the residual stays at round-off</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>First order: each halving moves the heading about half as much as the last one. The residual is not a truncation error, so it does not follow the step at all.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Spot the bug: a colleague writes <code>const dx = v1 * h;</code> in the booking function. What does the EV's first 1/60 s step book?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The right answer: v₁h is the distance</button>
+              <button type="button" data-choice="b">Half of ΔKE, so the residual is +4.6342 J</button>
+              <button type="button" data-choice="c">18.5368 J of work against a KE of 9.2684 J: twice ΔKE, a residual of −9.2684 J</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>From rest v₁h = 2Δx, so every work doubles. The ledger tests catch it (21 of 330 fail at ff3f11f, counted by hand in lab stage 2); the state fingerprint stays green, because the ledger is not part of the simulation state.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Where the model stops being reliable: what can a residual near zero <em>not</em> tell you?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Whether a velocity change went unbooked</button>
+              <button type="button" data-choice="b">Whether each joule is under the right heading, or how accurate each heading is</button>
+              <button type="button" data-choice="c">Whether the distance used for booking matches the integrator's</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Moving a joule from drag to rolling leaves ΣW unchanged, and every heading carries a first-order error that the residual never sees. An independent oracle (grade work against −mg sin θ · x) or a convergence test is needed for those. The other two do show up as a residual.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-09">← Previous: Slice 09 · How Wrong Is the Answer?</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 10 widgets. No physics is re-implemented here: every ledger value comes from the store.
+      // LEDGER_DATA is printed by `node scripts/lib/slice-10-ledger-data.mjs` (src/physics, ADR 0011):
+      // scenarios × rates [30, 45, 60, 120, 240 Hz] × 21 samples (t = 0, 1, …, 20 s), each sample
+      //   [EV k, t, a, r, g, c, ICE k, t, a, r, g, c, ICE end-of-step estimate residual]
+      // with k = kinetic energy and t/a/r/g/c = tractive/aero/rolling/grade/constraint work (J, on the car).
+      // scripts/__tests__/slice-10-numbers.test.mjs rebuilds it from src/physics and compares every value.
+      // Rounding happens only for display.
+      (function () {
+        'use strict';
+
+        var LEDGER_DATA = {"rates":[30,45,60,120,240],"sampleS":1,"fields":["k","t","a","r","g","c"],"scenarios":{"launch":{"label":"Full-throttle launch, flat road","runs":[[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33334.1058,33975.807,-24.2141,-617.487,0,0,38421.205,39114.1134,-29.9646,-662.9439,0,0,0],[132939.0057,135802.3837,-395.2625,-2468.1154,0,0,164729.5645,167972.7113,-536.3817,-2706.7651,0,0,0],[293716.1484,301260.5651,-2000.9108,-5543.5059,0,0,260496.2347,268426.4681,-2131.0095,-5799.2239,0,0,209.8879],[465424.1428,481020.9786,-5894.199,-9702.6368,0,0,402879.8232,417860.9292,-5298.202,-9682.904,0,0,209.8879],[633178.5034,660552.2724,-12662.4886,-14711.2804,0,0,501853.9326,526792.536,-10629.5517,-14309.0517,0,0,745.5085],[796827.0157,839966.763,-22711.9818,-20427.7654,0,0,635378.4159,672526.3661,-17744.1789,-19403.7713,0,0,745.5085],[956198.8543,1019310.0401,-36353.0938,-26758.092,0,0,770913.3543,823524.3382,-27538.8029,-25072.181,0,0,745.5085],[1111147.0753,1198605.2133,-53825.0048,-33633.1332,0,0,905813.9945,977370.9434,-40294.3021,-31262.6467,0,0,745.5085],[1261556.5877,1377865.6427,-75310.2744,-40998.7806,0,0,999863.7879,1093906.2967,-56127.5924,-37914.9164,0,0,2206.6661],[1407344.1347,1557099.7632,-100944.7561,-48810.8724,0,0,1116886.6479,1235899.1625,-74151.1675,-44861.3471,0,0,856.8121],[1548456.0468,1736313.2492,-130824.9292,-57032.2732,0,0,1238909.9629,1386516.0486,-95405.6833,-52200.4024,0,0,856.8121],[1684865.3984,1915510.1065,-165013.6514,-65631.0568,0,0,1358796.1765,1538724.0966,-120020.5797,-59907.3404,0,0,856.8121],[1816569.1011,2094693.2714,-203544.8638,-74579.3065,0,0,1476224.7613,1692270.5421,-148087.0542,-67958.7267,0,0,856.8121],[1943585.1227,2273864.9632,-246427.5549,-83852.2856,0,0,1591328.8997,1847340.7005,-179678.0132,-76333.7876,0,0,856.8121],[2065949.8902,2453026.9019,-293649.1687,-93427.8429,0,0,1704594.674,2004471.7786,-214862.1955,-85014.9092,0,0,856.8121],[2183715.8983,2632180.4489,-345178.5776,-103285.973,0,0,1762807.6998,2109264.2826,-252559.6509,-93896.932,0,0,917.1173],[2296949.5177,2811326.7014,-400968.7019,-113408.4819,0,0,1861746.3229,2257891.374,-293144.1967,-103000.8544,0,0,917.1173],[2405728.997,2990466.5576,-460958.8322,-123778.7284,0,0,1958279.704,2407685.3407,-337058.5234,-112347.1132,0,0,917.1173],[2510142.6468,3169600.7622,-525076.6969,-134381.4185,0,0,2052180.1218,2558403.4571,-384299.787,-121923.5484,0,0,917.1173],[2610287.193,3348729.9406,-593240.3071,-145202.4405,0,0,2143305.1777,2709873.6532,-434850.0477,-131718.4278,0,0,917.1173]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33333.5538,33975.6262,-24.5886,-617.4838,0,0,38420.5219,39113.89,-30.428,-662.9401,0,0,0],[132934.5778,135800.901,-398.2348,-2468.0885,0,0,164689.7742,167938.0767,-540.9,-2707.4025,0,0,0],[293591.4142,301145.089,-2010.3778,-5543.297,0,0,260378.1295,268316.3538,-2138.8022,-5799.422,0,0,1992.5754],[465064.0461,480674.6761,-5909.5568,-9701.0731,0,0,402622.6173,417615.5367,-5310.8951,-9682.0243,0,0,1992.5754],[632663.2716,660052.1607,-12681.1793,-14707.7097,0,0,501557.4797,526509.6275,-10644.9895,-14307.1582,0,0,608.6379],[796198.6867,839351.9595,-22731.3698,-20421.903,0,0,635008.8353,672171.9092,-17762.684,-19400.39,0,0,608.6379],[955483.9808,1018604.3532,-36370.5714,-26749.801,0,0,770471.2009,823097.6912,-27559.3269,-25067.1634,0,0,608.6379],[1110364.3173,1197824.7095,-53838.0425,-33622.3498,0,0,905309.8717,976881.182,-40315.43,-31255.8803,0,0,608.6379],[1260719.9883,1377021.9193,-75316.4487,-40985.4823,0,0,999958.0787,1094013.0604,-56148.098,-37906.8837,0,0,2705.8229],[1406464.7694,1556201.5984,-100941.7672,-48795.0619,0,0,1116354.6777,1235376.7047,-74170.3078,-44851.7193,0,0,2398.5139],[1547542.945,1735367.526,-130810.6117,-57013.9693,0,0,1238340.9741,1385952.1981,-95422.1644,-52189.0595,0,0,2398.5139],[1683926.0993,1914522.3703,-164985.9816,-65610.2894,0,0,1358194.8183,1538122.134,-120033.0544,-59894.2614,0,0,2398.5139],[1815610.011,2093668.0877,-203501.9636,-74556.1131,0,0,1475595.5833,1691633.6615,-148094.178,-67943.9001,0,0,2398.5139],[1942611.7541,2272806.157,-246367.6936,-83826.7093,0,0,1590675.7418,1846671.4569,-179678.5047,-76317.2105,0,0,2398.5139],[2064967.0309,2451937.7245,-293570.763,-93399.9307,0,0,1703920.3372,2003771.7922,-214854.8711,-84996.5839,0,0,2398.5139],[2182727.7327,2631063.6976,-345080.1902,-103255.7747,0,0,1762192.0254,2108617.413,-252547.6882,-93877.6994,0,0,4163.4182],[2295959.719,2810184.8075,-400849.0391,-113376.0494,0,0,1861117.2944,2257220.9944,-293123.6413,-102980.0587,0,0,4163.4182],[2404740.7975,2989301.6528,-460816.7402,-123744.1151,0,0,1957639.6921,2406992.876,-337028.4187,-112324.7652,0,0,4163.4182],[2509158.894,3168414.7301,-524911.1573,-134344.6789,0,0,2051531.4358,2557690.3025,-384259.2049,-121899.6618,0,0,4163.4182],[2609310.3945,3347524.4562,-593050.4323,-145163.6294,0,0,2142649.9974,2709141.1196,-434798.1029,-131693.0193,0,0,4163.4182]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33333.2763,33975.5343,-24.776,-617.4821,0,0,38420.1785,39113.7764,-30.6598,-662.9382,0,0,0],[132932.3577,135800.1534,-399.7208,-2468.0749,0,0,164660.079,167910.8074,-543.0946,-2707.6339,0,0,0],[293523.8146,301082.0751,-2015.0814,-5543.1791,0,0,260309.4731,268251.4492,-2142.5912,-5799.385,0,0,240.5188],[464879.2499,480496.6113,-5917.113,-9700.2484,0,0,402483.9836,417482.3548,-5316.9826,-9681.3886,0,0,240.5188],[632401.1468,659797.3081,-12690.3023,-14705.859,0,0,501488.4499,526446.6611,-10652.2311,-14305.9801,0,0,339.0533],[795880.1846,839039.808,-22740.7358,-20418.8876,0,0,634815.263,671984.9968,-17771.3053,-19398.4284,0,0,251.4368],[955122.3532,1018246.78,-36378.8719,-26745.5549,0,0,770241.368,822874.4822,-27568.7665,-25064.3478,0,0,251.4368],[1109968.8836,1197429.7358,-53844.0091,-33616.8431,0,0,905049.1175,976626.24,-40324.9651,-31252.1574,0,0,251.4368],[1260297.7652,1376595.3376,-75318.8673,-40978.7052,0,0,1000006.7206,1094066.3671,-56157.1436,-37902.503,0,0,2676.8841],[1406021.2919,1555747.7945,-100939.4859,-48787.0167,0,0,1116080.6661,1235105.6954,-74178.5108,-44846.5186,0,0,436.2008],[1547082.726,1734889.9394,-130802.5469,-57004.6665,0,0,1238048.5794,1385660.3723,-95428.8167,-52182.9762,0,0,436.2008],[1683452.9069,1914023.7727,-164971.1211,-65599.7448,0,0,1357886.4002,1537811.1626,-120037.476,-59887.2863,0,0,436.2008],[1815127.0467,2093150.7614,-203479.3686,-74544.3462,0,0,1475273.4186,1691305.1401,-148095.6922,-67936.0293,0,0,436.2008],[1942121.7726,2272272.0143,-246336.4994,-83813.7422,0,0,1590341.7262,1846326.6364,-179676.4666,-76308.4436,0,0,436.2008],[2064472.4241,2451388.3908,-293530.1792,-93385.7875,0,0,1703575.8276,2003411.4358,-214848.685,-84986.9232,0,0,436.2008],[2182230.5908,2630500.5715,-345029.4998,-103240.4809,0,0,1761877.5891,2108284.2259,-252539.0622,-93867.5746,0,0,603.7152],[2295461.8763,2809609.1048,-400787.5971,-113359.6315,0,0,1860796.3321,2256875.9647,-293110.4969,-102969.1358,0,0,603.7152],[2404243.8677,2988714.4395,-460743.9717,-123726.6001,0,0,1957313.4067,2406636.7344,-337010.2775,-112313.0503,0,0,603.7152],[2508664.298,3167816.948,-524826.5555,-134326.0944,0,0,2051200.9933,2557323.7599,-384235.604,-121887.1627,0,0,603.7152],[2608819.3836,3346916.9429,-592953.556,-145144.0034,0,0,2142316.4942,2708764.8405,-434768.6013,-131679.745,0,0,603.7152]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33332.858,33975.3945,-25.057,-617.4795,0,0,38419.6609,39113.6036,-31.0074,-662.9352,0,0,0],[132929.0202,135799.0243,-401.9498,-2468.0544,0,0,164623.1103,167877.5943,-546.4324,-2708.0516,0,0,0],[293427.1434,300992.3024,-2022.1479,-5543.0111,0,0,260214.4728,268162.2437,-2148.3328,-5799.438,0,0,11.0749],[464607.1395,480234.6975,-5928.5131,-9699.0448,0,0,402284.5801,417291.451,-5326.2796,-9680.5913,0,0,11.0749],[632013.0843,659420.3515,-12704.1291,-14703.1382,0,0,501507.3371,526475.2389,-10663.5055,-14304.3964,0,0,387.5169],[795407.5,838576.9582,-22755.0192,-20414.4389,0,0,634532.015,671712.4825,-17784.7655,-19395.702,0,0,52.782],[954584.8822,1017715.8205,-36391.661,-26739.2773,0,0,769903.7696,822547.7314,-27583.5937,-25060.3682,0,0,52.782],[1109380.5833,1196842.6836,-53853.4105,-33608.6899,0,0,904665.1165,976252.0488,-40340.0896,-31246.8427,0,0,52.782],[1259669.1476,1375960.8742,-75323.0663,-40968.6603,0,0,1000078.5745,1094146.5938,-56171.8049,-37896.2144,0,0,316.0432],[1405360.6518,1555072.4948,-100936.7604,-48775.0826,0,0,1115675.7131,1234706.778,-74192.0423,-44839.0225,0,0,72.8353],[1546396.8275,1734178.9606,-130791.2753,-56990.8579,0,0,1237615.9746,1385230.3279,-95440.1789,-52174.1744,0,0,72.8353],[1682747.3993,1913281.2714,-164949.7877,-65584.0844,0,0,1357429.6505,1537352.4696,-120045.6548,-59877.1642,0,0,72.8353],[1814406.7309,2092380.1603,-203446.5668,-74526.8626,0,0,1474795.9311,1690820.1877,-148099.6769,-67924.5797,0,0,72.8353],[1941390.7803,2271476.1814,-246290.9332,-83794.4679,0,0,1589846.3572,1845817.3165,-179675.2942,-76295.6651,0,0,72.8353],[2063734.3436,2450569.7645,-293470.6629,-93364.758,0,0,1703064.6408,2002878.925,-214841.4657,-84972.8185,0,0,72.8353],[2181488.5587,2629661.2496,-344954.9572,-103217.7337,0,0,1761410.862,2107791.9575,-252528.315,-93852.7806,0,0,97.792],[2294718.6456,2808750.9109,-400697.0595,-113335.2058,0,0,1860319.7073,2256365.9962,-293093.1324,-102953.1565,0,0,97.792],[2403501.8614,2987838.9729,-460636.5753,-123700.5361,0,0,1956828.6743,2406110.1477,-336985.5789,-112295.8945,0,0,97.792],[2507925.6505,3166925.6216,-524701.5381,-134298.433,0,0,2050709.8928,2556781.6107,-384202.8765,-121868.8414,0,0,97.792],[2608085.9744,3346011.0135,-592810.2531,-145114.786,0,0,2141820.664,2708208.1184,-434727.183,-131660.2713,0,0,97.792]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33332.648,33975.3237,-25.1975,-617.4783,0,0,38419.4011,39113.5161,-31.1813,-662.9337,0,0,0],[132927.348,135798.4562,-403.0642,-2468.044,0,0,164604.0673,167860.42,-548.0966,-2708.2561,0,0,0],[293378.4546,300947.0552,-2025.6752,-5542.9253,0,0,260166.067,268116.7463,-2151.2232,-5799.456,0,0,19.0916],[464470.9445,480103.5777,-5934.1944,-9698.4389,0,0,402183.9789,417195.086,-5330.9291,-9680.178,0,0,19.0916],[631818.988,659231.7742,-12711.0138,-14701.7724,0,0,501516.8436,526489.5554,-10669.1262,-14303.5856,0,0,535.4406],[795171.1268,838345.4596,-22762.1244,-20412.2084,0,0,634389.7133,671575.4776,-17791.447,-19394.3172,0,0,76.2965],[954316.1336,1017450.2779,-36398.0125,-26736.1318,0,0,769734.3091,822383.6033,-27590.9404,-25058.3539,0,0,76.2965],[1109086.43,1196549.0987,-53858.0627,-33604.6061,0,0,904472.4667,976064.1907,-40347.5659,-31244.1582,0,0,76.2965],[1259354.8413,1375643.5844,-75325.1128,-40963.6303,0,0,1000114.6236,1094186.7074,-56179.0446,-37893.0392,0,0,582.7037],[1405030.3372,1554734.7857,-100935.3407,-48769.1077,0,0,1115472.672,1234506.603,-74198.6877,-44835.2434,0,0,114.8711],[1546053.8851,1733823.4099,-130785.5794,-56983.9454,0,0,1237399.1207,1385014.5827,-95445.7215,-52169.7405,0,0,114.8711],[1682394.6528,1912909.9568,-164939.0582,-65576.2458,0,0,1357200.7385,1537122.3942,-120049.5874,-59872.0684,0,0,114.8711],[1814046.5798,2091994.7929,-203430.101,-74518.1121,0,0,1474556.6629,1690576.9754,-148101.4941,-67918.8184,0,0,114.8711],[1941025.2899,2271078.1951,-246268.0834,-83784.8219,0,0,1589598.158,1845561.9103,-179674.5145,-76289.2378,0,0,114.8711],[2063365.3076,2450160.3783,-293440.8365,-93354.2342,0,0,1702808.5383,2002611.909,-214837.6442,-84965.7265,0,0,114.8711],[2181117.5451,2629241.5125,-344917.6165,-103206.3509,0,0,1761177.0532,2107545.115,-252522.7187,-93845.3431,0,0,117.7039],[2294347.0309,2808321.7348,-400651.7204,-113322.9835,0,0,1860080.9609,2256110.2973,-293084.2113,-102945.1252,0,0,117.7039],[2403130.8569,2987401.1574,-460582.806,-123687.4946,0,0,1956585.8862,2405846.1344,-336972.9744,-112287.2737,0,0,117.7039],[2507556.3231,3166479.8734,-524638.9577,-134284.5926,0,0,2050463.9332,2556509.8117,-384186.2417,-121859.6368,0,0,117.7039],[2607719.264,3345557.9609,-592738.5294,-145100.1674,0,0,2141572.3524,2707929.0288,-434706.187,-131650.4894,0,0,117.7039]]]},"cliff":{"label":"Launch with field weakening off (EV torque cliff)","runs":[[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33334.1058,33975.807,-24.2141,-617.487,0,0,38421.205,39114.1134,-29.9646,-662.9439,0,0,0],[132939.0057,135802.3837,-395.2625,-2468.1154,0,0,164729.5645,167972.7113,-536.3817,-2706.7651,0,0,0],[231606.7166,238946.6574,-1871.0683,-5468.8725,0,0,260496.2347,268426.4681,-2131.0095,-5799.2239,0,0,209.8879],[231606.7166,244056.5473,-3726.4692,-8723.3615,0,0,402879.8232,417860.9292,-5298.202,-9682.904,0,0,209.8879],[231606.7166,249166.4371,-5581.8701,-11977.8504,0,0,501853.9326,526792.536,-10629.5517,-14309.0517,0,0,745.5085],[231606.7166,254276.3269,-7437.271,-15232.3393,0,0,635378.4159,672526.3661,-17744.1789,-19403.7713,0,0,745.5085],[231606.7166,259386.2167,-9292.6719,-18486.8282,0,0,770913.3543,823524.3382,-27538.8029,-25072.181,0,0,745.5085],[231606.7166,264496.1066,-11148.0728,-21741.3172,0,0,905813.9945,977370.9434,-40294.3021,-31262.6467,0,0,745.5085],[231606.7166,269605.9964,-13003.4737,-24995.8061,0,0,999863.7879,1093906.2967,-56127.5924,-37914.9164,0,0,2206.6661],[231606.7166,274715.8862,-14858.8746,-28250.295,0,0,1116886.6479,1235899.1625,-74151.1675,-44861.3471,0,0,856.8121],[231606.7166,279825.776,-16714.2755,-31504.7839,0,0,1238909.9629,1386516.0486,-95405.6833,-52200.4024,0,0,856.8121],[231606.7166,284935.6658,-18569.6764,-34759.2729,0,0,1358796.1765,1538724.0966,-120020.5797,-59907.3404,0,0,856.8121],[231606.7166,290045.5557,-20425.0773,-38013.7618,0,0,1476224.7613,1692270.5421,-148087.0542,-67958.7267,0,0,856.8121],[231606.7166,295155.4455,-22280.4782,-41268.2507,0,0,1591328.8997,1847340.7005,-179678.0132,-76333.7876,0,0,856.8121],[231606.7166,300265.3353,-24135.8791,-44522.7397,0,0,1704594.674,2004471.7786,-214862.1955,-85014.9092,0,0,856.8121],[231606.7166,305375.2251,-25991.28,-47777.2286,0,0,1762807.6998,2109264.2826,-252559.6509,-93896.932,0,0,917.1173],[231606.7166,310485.115,-27846.6809,-51031.7175,0,0,1861746.3229,2257891.374,-293144.1967,-103000.8544,0,0,917.1173],[231606.7166,315595.0048,-29702.0818,-54286.2064,0,0,1958279.704,2407685.3407,-337058.5234,-112347.1132,0,0,917.1173],[231606.7166,320704.8946,-31557.4826,-57540.6954,0,0,2052180.1218,2558403.4571,-384299.787,-121923.5484,0,0,917.1173],[231606.7166,325814.7844,-33412.8835,-60795.1843,0,0,2143305.1777,2709873.6532,-434850.0477,-131718.4278,0,0,917.1173]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33333.5538,33975.6262,-24.5886,-617.4838,0,0,38420.5219,39113.89,-30.428,-662.9401,0,0,0],[132934.5778,135800.901,-398.2348,-2468.0885,0,0,164689.7742,167938.0767,-540.9,-2707.4025,0,0,0],[231606.7166,238953.2446,-1877.7179,-5468.81,0,0,260378.1295,268316.3538,-2138.8022,-5799.422,0,0,1992.5754],[231606.7166,244063.1344,-3733.1188,-8723.299,0,0,402622.6173,417615.5367,-5310.8951,-9682.0243,0,0,1992.5754],[231606.7166,249173.0242,-5588.5197,-11977.7879,0,0,501557.4797,526509.6275,-10644.9895,-14307.1582,0,0,608.6379],[231606.7166,254282.9141,-7443.9206,-15232.2768,0,0,635008.8353,672171.9092,-17762.684,-19400.39,0,0,608.6379],[231606.7166,259392.8039,-9299.3215,-18486.7658,0,0,770471.2009,823097.6912,-27559.3269,-25067.1634,0,0,608.6379],[231606.7166,264502.6937,-11154.7224,-21741.2547,0,0,905309.8717,976881.182,-40315.43,-31255.8803,0,0,608.6379],[231606.7166,269612.5835,-13010.1233,-24995.7436,0,0,999958.0787,1094013.0604,-56148.098,-37906.8837,0,0,2705.8229],[231606.7166,274722.4734,-14865.5242,-28250.2325,0,0,1116354.6777,1235376.7047,-74170.3078,-44851.7193,0,0,2398.5139],[231606.7166,279832.3632,-16720.9251,-31504.7215,0,0,1238340.9741,1385952.1981,-95422.1644,-52189.0595,0,0,2398.5139],[231606.7166,284942.253,-18576.326,-34759.2104,0,0,1358194.8183,1538122.134,-120033.0544,-59894.2614,0,0,2398.5139],[231606.7166,290052.1428,-20431.7269,-38013.6993,0,0,1475595.5833,1691633.6615,-148094.178,-67943.9001,0,0,2398.5139],[231606.7166,295162.0327,-22287.1278,-41268.1882,0,0,1590675.7418,1846671.4569,-179678.5047,-76317.2105,0,0,2398.5139],[231606.7166,300271.9225,-24142.5287,-44522.6772,0,0,1703920.3372,2003771.7922,-214854.8711,-84996.5839,0,0,2398.5139],[231606.7166,305381.8123,-25997.9296,-47777.1661,0,0,1762192.0254,2108617.413,-252547.6882,-93877.6994,0,0,4163.4182],[231606.7166,310491.7021,-27853.3305,-51031.655,0,0,1861117.2944,2257220.9944,-293123.6413,-102980.0587,0,0,4163.4182],[231606.7166,315601.5919,-29708.7314,-54286.144,0,0,1957639.6921,2406992.876,-337028.4187,-112324.7652,0,0,4163.4182],[231606.7166,320711.4818,-31564.1323,-57540.6329,0,0,2051531.4358,2557690.3025,-384259.2049,-121899.6618,0,0,4163.4182],[231606.7166,325821.3716,-33419.5332,-60795.1218,0,0,2142649.9974,2709141.1196,-434798.1029,-131693.0193,0,0,4163.4182]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33333.2763,33975.5343,-24.776,-617.4821,0,0,38420.1785,39113.7764,-30.6598,-662.9382,0,0,0],[132932.3577,135800.1534,-399.7208,-2468.0749,0,0,164660.079,167910.8074,-543.0946,-2707.6339,0,0,0],[231606.7166,238956.6525,-1881.1573,-5468.7786,0,0,260309.4731,268251.4492,-2142.5912,-5799.385,0,0,240.5188],[231606.7166,244066.5424,-3736.5582,-8723.2675,0,0,402483.9836,417482.3548,-5316.9826,-9681.3886,0,0,240.5188],[231606.7166,249176.4322,-5591.9591,-11977.7565,0,0,501488.4499,526446.6611,-10652.2311,-14305.9801,0,0,339.0533],[231606.7166,254286.322,-7447.36,-15232.2454,0,0,634815.263,671984.9968,-17771.3053,-19398.4284,0,0,251.4368],[231606.7166,259396.2118,-9302.7609,-18486.7343,0,0,770241.368,822874.4822,-27568.7665,-25064.3478,0,0,251.4368],[231606.7166,264506.1017,-11158.1618,-21741.2232,0,0,905049.1175,976626.24,-40324.9651,-31252.1574,0,0,251.4368],[231606.7166,269615.9915,-13013.5627,-24995.7122,0,0,1000006.7206,1094066.3671,-56157.1436,-37902.503,0,0,2676.8841],[231606.7166,274725.8813,-14868.9636,-28250.2011,0,0,1116080.6661,1235105.6954,-74178.5108,-44846.5186,0,0,436.2008],[231606.7166,279835.7711,-16724.3645,-31504.69,0,0,1238048.5794,1385660.3723,-95428.8167,-52182.9762,0,0,436.2008],[231606.7166,284945.661,-18579.7654,-34759.179,0,0,1357886.4002,1537811.1626,-120037.476,-59887.2863,0,0,436.2008],[231606.7166,290055.5508,-20435.1663,-38013.6679,0,0,1475273.4186,1691305.1401,-148095.6922,-67936.0293,0,0,436.2008],[231606.7166,295165.4406,-22290.5672,-41268.1568,0,0,1590341.7262,1846326.6364,-179676.4666,-76308.4436,0,0,436.2008],[231606.7166,300275.3304,-24145.9681,-44522.6457,0,0,1703575.8276,2003411.4358,-214848.685,-84986.9232,0,0,436.2008],[231606.7166,305385.2203,-26001.369,-47777.1347,0,0,1761877.5891,2108284.2259,-252539.0622,-93867.5746,0,0,603.7152],[231606.7166,310495.1101,-27856.7699,-51031.6236,0,0,1860796.3321,2256875.9647,-293110.4969,-102969.1358,0,0,603.7152],[231606.7166,315604.9999,-29712.1708,-54286.1125,0,0,1957313.4067,2406636.7344,-337010.2775,-112313.0503,0,0,603.7152],[231606.7166,320714.8897,-31567.5717,-57540.6014,0,0,2051200.9933,2557323.7599,-384235.604,-121887.1627,0,0,603.7152],[231606.7166,325824.7796,-33422.9726,-60795.0904,0,0,2142316.4942,2708764.8405,-434768.6013,-131679.745,0,0,603.7152]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33332.858,33975.3945,-25.057,-617.4795,0,0,38419.6609,39113.6036,-31.0074,-662.9352,0,0,0],[132929.0202,135799.0243,-401.9498,-2468.0544,0,0,164623.1103,167877.5943,-546.4324,-2708.0516,0,0,0],[231606.7166,238961.675,-1886.2271,-5468.7312,0,0,260214.4728,268162.2437,-2148.3328,-5799.438,0,0,11.0749],[231606.7166,244071.5648,-3741.628,-8723.2201,0,0,402284.5801,417291.451,-5326.2796,-9680.5913,0,0,11.0749],[231606.7166,249181.4546,-5597.0289,-11977.7091,0,0,501507.3371,526475.2389,-10663.5055,-14304.3964,0,0,387.5169],[231606.7166,254291.3444,-7452.4298,-15232.198,0,0,634532.015,671712.4825,-17784.7655,-19395.702,0,0,52.782],[231606.7166,259401.2343,-9307.8307,-18486.6869,0,0,769903.7696,822547.7314,-27583.5937,-25060.3682,0,0,52.782],[231606.7166,264511.1241,-11163.2316,-21741.1758,0,0,904665.1165,976252.0488,-40340.0896,-31246.8427,0,0,52.782],[231606.7166,269621.0139,-13018.6325,-24995.6648,0,0,1000078.5745,1094146.5938,-56171.8049,-37896.2144,0,0,316.0432],[231606.7166,274730.9037,-14874.0334,-28250.1537,0,0,1115675.7131,1234706.778,-74192.0423,-44839.0225,0,0,72.8353],[231606.7166,279840.7935,-16729.4343,-31504.6426,0,0,1237615.9746,1385230.3279,-95440.1789,-52174.1744,0,0,72.8353],[231606.7166,284950.6834,-18584.8352,-34759.1316,0,0,1357429.6505,1537352.4696,-120045.6548,-59877.1642,0,0,72.8353],[231606.7166,290060.5732,-20440.2361,-38013.6205,0,0,1474795.9311,1690820.1877,-148099.6769,-67924.5797,0,0,72.8353],[231606.7166,295170.463,-22295.637,-41268.1094,0,0,1589846.3572,1845817.3165,-179675.2942,-76295.6651,0,0,72.8353],[231606.7166,300280.3528,-24151.0379,-44522.5983,0,0,1703064.6408,2002878.925,-214841.4657,-84972.8185,0,0,72.8353],[231606.7166,305390.2427,-26006.4388,-47777.0873,0,0,1761410.862,2107791.9575,-252528.315,-93852.7806,0,0,97.792],[231606.7166,310500.1325,-27861.8397,-51031.5762,0,0,1860319.7073,2256365.9962,-293093.1324,-102953.1565,0,0,97.792],[231606.7166,315610.0223,-29717.2406,-54286.0651,0,0,1956828.6743,2406110.1477,-336985.5789,-112295.8945,0,0,97.792],[231606.7166,320719.9121,-31572.6415,-57540.554,0,0,2050709.8928,2556781.6107,-384202.8765,-121868.8414,0,0,97.792],[231606.7166,325829.802,-33428.0424,-60795.043,0,0,2141820.664,2708208.1184,-434727.183,-131660.2713,0,0,97.792]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[33332.648,33975.3237,-25.1975,-617.4783,0,0,38419.4011,39113.5161,-31.1813,-662.9337,0,0,0],[132927.348,135798.4562,-403.0642,-2468.044,0,0,164604.0673,167860.42,-548.0966,-2708.2561,0,0,0],[231606.7166,238964.197,-1888.773,-5468.7074,0,0,260166.067,268116.7463,-2151.2232,-5799.456,0,0,19.0916],[231606.7166,244074.0869,-3744.1739,-8723.1963,0,0,402183.9789,417195.086,-5330.9291,-9680.178,0,0,19.0916],[231606.7166,249183.9767,-5599.5748,-11977.6852,0,0,501516.8436,526489.5554,-10669.1262,-14303.5856,0,0,535.4406],[231606.7166,254293.8665,-7454.9757,-15232.1742,0,0,634389.7133,671575.4776,-17791.447,-19394.3172,0,0,76.2965],[231606.7166,259403.7563,-9310.3766,-18486.6631,0,0,769734.3091,822383.6033,-27590.9404,-25058.3539,0,0,76.2965],[231606.7166,264513.6462,-11165.7775,-21741.152,0,0,904472.4667,976064.1907,-40347.5659,-31244.1582,0,0,76.2965],[231606.7166,269623.536,-13021.1784,-24995.641,0,0,1000114.6236,1094186.7074,-56179.0446,-37893.0392,0,0,582.7037],[231606.7166,274733.4258,-14876.5793,-28250.1299,0,0,1115472.672,1234506.603,-74198.6877,-44835.2434,0,0,114.8711],[231606.7166,279843.3156,-16731.9802,-31504.6188,0,0,1237399.1207,1385014.5827,-95445.7215,-52169.7405,0,0,114.8711],[231606.7166,284953.2055,-18587.3811,-34759.1077,0,0,1357200.7385,1537122.3942,-120049.5874,-59872.0684,0,0,114.8711],[231606.7166,290063.0953,-20442.782,-38013.5967,0,0,1474556.6629,1690576.9754,-148101.4941,-67918.8184,0,0,114.8711],[231606.7166,295172.9851,-22298.1829,-41268.0856,0,0,1589598.158,1845561.9103,-179674.5145,-76289.2378,0,0,114.8711],[231606.7166,300282.8749,-24153.5838,-44522.5745,0,0,1702808.5383,2002611.909,-214837.6442,-84965.7265,0,0,114.8711],[231606.7166,305392.7648,-26008.9847,-47777.0634,0,0,1761177.0532,2107545.115,-252522.7187,-93845.3431,0,0,117.7039],[231606.7166,310502.6546,-27864.3856,-51031.5524,0,0,1860080.9609,2256110.2973,-293084.2113,-102945.1252,0,0,117.7039],[231606.7166,315612.5444,-29719.7865,-54286.0413,0,0,1956585.8862,2405846.1344,-336972.9744,-112287.2737,0,0,117.7039],[231606.7166,320722.4342,-31575.1874,-57540.5302,0,0,2050463.9332,2556509.8117,-384186.2417,-121859.6368,0,0,117.7039],[231606.7166,325832.3241,-33430.5883,-60795.0192,0,0,2141572.3524,2707929.0288,-434706.187,-131650.4894,0,0,117.7039]]]},"hill":{"label":"Full-throttle launch up an 8 % grade","runs":[[[0,0,0,0,0,0,0,0,0,0,0,0,0],[25644.0146,29799.2497,-16.3376,-539.8562,-3599.0413,0,30128.6464,34635.7627,-20.8063,-585.1709,-3901.1392,0,0],[102307.8114,119119.4098,-266.7851,-2158.0191,-14386.7941,0,131812.4627,150448.1163,-369.9406,-2382.4843,-15883.2287,0,0],[229185.8037,267725.8821,-1354.9149,-4850.2387,-32334.9248,0,212419.8712,254365.9279,-1663.0238,-5254.3086,-35028.7242,0,787.035],[377748.3502,447514.083,-4146.4907,-8559.0316,-57060.2105,0,326469.9154,397467.4104,-3977.8437,-8741.6936,-58277.9576,0,787.035],[517732.0154,627056.5199,-9133.8826,-13068.342,-87122.2799,0,442965.5272,549959.677,-7943.6867,-12919.6256,-86130.8374,0,787.035],[650227.3342,806467.9838,-16557.6305,-18219.5242,-121463.4949,0,508426.8241,657049.107,-13566.2811,-17616.0002,-117440.0016,0,792.6663],[775903.8524,985802.847,-26572.588,-23912.14,-159414.2666,0,608119.2845,802269.8022,-20494.9236,-22650.7297,-151004.8645,0,792.6663],[895239.2426,1165087.3695,-39276.207,-30074.5983,-200497.3217,0,707062.1123,951980.8494,-29358.8615,-28116.5055,-187443.3701,0,792.6663],[1008611.5657,1344336.2633,-54724.3244,-36652.2226,-244348.1506,0,803388.2174,1104132.1956,-40271.7749,-33974.6352,-226497.5681,0,792.6663],[1116340.555,1523558.609,-72941.2711,-43601.3195,-290675.4634,0,896729.1459,1258155.1445,-53304.3701,-40189.7776,-267931.8509,0,792.6663],[1218708.7124,1702760.4107,-93926.9189,-50885.8408,-339238.9386,0,987794.3949,1414594.3753,-68513.0141,-46733.0826,-311553.8837,0,792.6663],[1315973.0451,1881945.8475,-117661.8826,-58475.3374,-389835.5825,0,1024604.0707,1519751.2247,-85164.519,-53475.9959,-356506.6391,0,801.0024],[1408371.9868,2061117.9478,-144111.5142,-66343.6235,-442290.8232,0,1101507.8292,1668172.2613,-103395.0964,-60426.4351,-402842.9007,0,801.0024],[1496129.6533,2240278.9771,-173229.06,-74467.8605,-496452.4034,0,1176095.7768,1818129.1995,-123610.6495,-67620.3617,-450802.4115,0,801.0024],[1579458.5407,2419430.6761,-204958.2052,-82827.9039,-552186.0263,0,1248090.3026,1969224.7738,-145810.6303,-75042.2401,-500281.6007,0,801.0024],[1658561.2811,2598574.4113,-239235.1574,-91405.8225,-609372.1503,0,1317372.0602,2121212.4341,-169980.7316,-82677.3446,-551182.2976,0,801.0024],[1733631.8084,2777711.2762,-275990.3688,-100185.5347,-667903.5643,0,1383943.0883,2273965.4363,-196097.0872,-90511.9906,-603413.2704,0,801.0024],[1804856.1495,2956842.1594,-315149.9708,-109152.5268,-727683.5122,0,1447894.4762,2427449.0713,-224129.9181,-98533.6535,-656891.0235,0,801.0024],[1872412.9749,3135967.7935,-356636.9749,-118293.6318,-788624.2119,0,1509379.9923,2581697.6492,-254046.5675,-106731.0117,-711540.0777,0,801.0024],[1936473.9934,3315088.7896,-400372.2796,-127596.85,-850645.6666,0,1568595.7429,2736796.5444,-285813.9561,-115093.9364,-767292.9091,0,801.0024]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[25643.6421,29799.1106,-16.5903,-539.8537,-3599.0245,0,30128.172,34635.5875,-21.1281,-585.1679,-3901.1195,0,0],[102304.8209,119118.2687,-268.793,-2157.9985,-14386.6563,0,131846.2022,150490.5645,-373.3201,-2383.1794,-15887.8628,0,0],[229175.7786,267722.0127,-1361.6081,-4850.1686,-32334.4574,0,212335.0653,254290.8113,-1669.1008,-5254.7798,-35031.8654,0,1882.9363],[377498.3187,447269.6946,-4158.8285,-8558.1584,-57054.389,0,326293.0447,397297.9002,-3987.7639,-8741.3598,-58275.7318,0,1882.9363],[517333.8341,626654.5272,-9149.3887,-13065.8223,-87105.4821,0,442684.5243,549679.5746,-7956.7141,-12918.0438,-86120.2923,0,1882.9363],[649729.8618,805952.2895,-16573.9198,-18215.0228,-121433.4852,0,508147.7868,656765.829,-13580.5877,-17613.581,-117423.8734,0,379.1627],[775336.0577,985199.0718,-26587.4455,-23905.5089,-159370.0597,0,607792.6784,801929.7545,-20510.4836,-22646.9469,-150979.6457,0,379.1627],[894620.432,1164412.3309,-39287.6052,-30065.7774,-200438.5162,0,706690.1223,951584.6432,-29374.7748,-28111.2712,-187408.4749,0,379.1627],[1007955.5758,1343601.8551,-54730.4241,-36641.1985,-244274.6567,0,802977.559,1103684.9329,-40286.9402,-33967.8827,-226452.551,0,379.1627],[1115657.7961,1522773.6894,-72940.4154,-43588.1058,-290587.372,0,896287.2316,1257662.8207,-53317.6827,-40181.4661,-267876.4403,0,379.1627],[1218007.2879,1701931.8322,-93917.6253,-50870.4677,-339136.4513,0,987327.0776,1414061.7038,-68523.4876,-46723.192,-311487.9466,0,379.1627],[1315259.4174,1881079.0673,-117642.8332,-58457.8457,-389718.9711,0,1024185.0408,1519260.406,-85173.5581,-53465.4531,-356436.354,0,-1173.4763],[1407651.4005,2060217.4124,-144081.5466,-66324.0607,-442160.4046,0,1101073.3226,1667651.6216,-103400.4871,-60414.4972,-402763.3148,0,-1173.4763],[1495406.4178,2239348.377,-173187.157,-74446.2785,-496308.5237,0,1175648.5727,1817580.8064,-123611.6595,-67607.0314,-450713.5428,0,-1173.4763],[1578736.2281,2418473.1213,-204903.4856,-82804.3575,-552029.0501,0,1247633.1515,1968650.7253,-145806.5451,-75027.5255,-500183.5033,0,-1173.4763],[1657842.8688,2597592.556,-239166.866,-91380.368,-609202.4533,0,1316907.4971,2120614.6878,-169970.875,-82661.2586,-551075.0572,0,-1173.4763],[1732919.7853,2776707.4099,-275907.8674,-100158.2292,-667721.528,0,1383473.3156,2273345.6973,-196080.834,-90494.5497,-603296.9981,0,-1173.4763],[1804152.5978,2955818.2754,-315052.7295,-109123.428,-727489.5201,0,1447421.3053,2426808.7312,-224106.6994,-98514.8774,-656765.8491,0,-1173.4763],[1871719.6339,3134925.6409,-356524.5633,-118262.797,-788418.6467,0,1508904.8277,2581037.7633,-254015.8719,-106710.9214,-711406.1424,0,-1173.4763],[1935792.3106,3314029.9138,-400244.3587,-127564.3362,-850428.9082,0,1568119.5948,2736117.8343,-285775.326,-115072.5539,-767150.3596,0,-1173.4763]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[25643.4548,29799.0399,-16.7167,-539.8524,-3599.0159,0,30127.9335,34635.4984,-21.2891,-585.1664,-3901.1094,0,0],[102303.3216,119117.6934,-269.7969,-2157.988,-14386.5869,0,131855.0021,150503.2076,-374.9723,-2383.4652,-15889.768,0,0],[229170.7572,267720.0674,-1364.9543,-4850.1334,-32334.2225,0,212286.1914,254245.919,-1672.0669,-5254.9123,-35032.7485,0,306.1504],[377373.8249,447148.0093,-4164.987,-8557.7214,-57051.476,0,326197.576,397204.804,-3992.5573,-8741.044,-58273.6267,0,306.1504],[517135.3999,626454.1845,-9157.129,-13064.5638,-87097.0917,0,442537.1698,549530.9495,-7962.9459,-12917.0653,-86113.7686,0,306.1504],[649481.8169,805695.1486,-16582.0546,-18212.7753,-121418.5018,0,508002.826,656616.7616,-13587.3419,-17612.1644,-117414.4293,0,389.1531],[775052.8505,984897.9104,-26594.8708,-23902.1986,-159347.9905,0,607623.9099,801751.98,-20517.7582,-22644.8233,-150965.4886,0,389.1531],[894311.7002,1164075.5438,-39293.3099,-30061.374,-200409.1597,0,706498.7894,951378.6267,-29382.1118,-28108.399,-187389.3265,0,389.1531],[1007628.2302,1343235.3827,-54733.4901,-36635.6951,-244237.9672,0,802767.0701,1103453.2885,-40293.7849,-33964.2305,-226428.2031,0,389.1531],[1115317.0386,1522381.9575,-72940.0156,-43581.5091,-290543.3941,0,896061.2712,1257408.5361,-53323.4802,-40177.0154,-267846.7694,0,389.1531],[1217657.1684,1701518.2653,-93913.0192,-50862.7927,-339085.285,0,987088.5029,1413787.0751,-68527.7422,-46717.9343,-311452.8956,0,389.1531],[1314903.1665,1880646.3932,-117633.3626,-58449.1127,-389660.7514,0,1023971.4745,1519007.4487,-85177.0301,-53459.8623,-356399.0819,0,496.1038],[1407291.6407,2059767.8539,-144066.6306,-66314.2934,-442095.2893,0,1100852.1318,1667383.6607,-103402.0297,-60408.1955,-402721.3036,0,496.1038],[1495045.3042,2238883.7795,-173166.2873,-74435.5028,-496236.6852,0,1175421.1653,1817298.8999,-123610.9064,-67600.0211,-450666.8072,0,496.1038],[1578375.5475,2417995.0397,-204876.2215,-82792.6005,-551950.6702,0,1247400.9115,1968355.9382,-145803.1398,-75019.8113,-500132.0756,0,496.1038],[1657484.1106,2597102.3175,-239132.8298,-91367.6579,-609117.7192,0,1316671.6937,2120308.0077,-169964.4807,-82652.8478,-551018.9854,0,496.1038],[1732564.195,2776206.1596,-275866.74,-100144.5945,-667630.6301,0,1383235.0466,2273027.9802,-196071.1398,-90485.4514,-603236.3424,0,496.1038],[1803801.2175,2955307.0102,-315004.2456,-109108.8974,-727392.6496,0,1447181.4692,2426480.6724,-224093.4229,-98505.1018,-656700.6785,0,496.1038],[1871373.3343,3134405.2355,-356468.5074,-118247.3992,-788315.9946,0,1508664.1171,2580699.8873,-253998.759,-106700.4797,-711336.5314,0,496.1038],[1935451.8165,3313501.1411,-400180.561,-127548.0996,-850320.6641,0,1567878.5038,2735770.4965,-285754.15,-115061.4577,-767076.385,0,496.1038]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[25643.1726,29798.9323,-16.9064,-539.8504,-3599.0029,0,30127.5741,34635.3629,-21.5305,-585.1641,-3901.0942,0,0],[102301.0674,119116.8244,-271.3028,-2157.9723,-14386.4819,0,131873.917,150528.3176,-377.4816,-2383.946,-15892.9731,0,0],[229163.2141,267717.1359,-1369.973,-4850.0803,-32333.8684,0,212217.8681,254184.2337,-1676.5673,-5255.1911,-35034.6073,0,65.179],[377184.1432,446962.3017,-4174.1617,-8557.0431,-57046.9538,0,326059.8246,397071.5946,-3999.8596,-8740.684,-58271.2264,0,65.179],[516835.1704,626150.6726,-9168.6156,-13062.6374,-87084.2493,0,442321.6293,549314.7811,-7972.4806,-12915.7397,-86104.9315,0,65.179],[649107.3907,805306.5062,-16594.0736,-18209.3533,-121395.6887,0,507790.0905,656399.3037,-13597.7096,-17610.1961,-117401.3075,0,187.0262],[774625.8425,984443.2629,-26605.7674,-23897.1721,-159314.4808,0,607375.5239,801491.7655,-20528.9892,-22641.8155,-150945.4369,0,187.0262],[893846.5372,1163567.4657,-39301.5684,-30054.6991,-200364.6609,0,706216.4878,951076.2171,-29393.5263,-28104.2873,-187361.9156,0,187.0262],[1007135.2611,1342682.7762,-54737.735,-36627.3626,-244182.4175,0,802455.9071,1103112.5384,-40304.5558,-33958.9664,-226393.1092,0,187.0262],[1114804.0541,1521791.4572,-72939.0074,-43571.5299,-290476.8659,0,895726.7743,1257033.9206,-53332.779,-40170.5696,-267803.7977,0,187.0262],[1217130.2349,1700895.0059,-93905.6485,-50851.1899,-339007.9326,0,986735.0028,1413382.0781,-68534.8292,-46710.293,-311401.9531,0,187.0262],[1314367.1233,1879994.4652,-117618.6435,-58435.9172,-389572.7812,0,1023654.9512,1518634.506,-85182.9842,-53451.7266,-356344.8441,0,239.4307],[1406750.4155,2059090.5912,-144043.6932,-66299.5412,-441996.9413,0,1100524.0734,1666988.3007,-103405.184,-60399.0056,-402660.0376,0,239.4307],[1494502.1252,2238183.9497,-173134.3707,-74419.2331,-496128.2207,0,1175083.6637,1816882.6854,-123610.7122,-67589.7795,-450598.53,0,239.4307],[1577833.0904,2417274.9755,-204834.6662,-82774.8546,-551832.3643,0,1247056.032,1967920.45,-145799.0623,-75008.5246,-500056.831,0,239.4307],[1656944.6057,2596364.01,-239081.071,-91348.4782,-608989.855,0,1316321.3363,2119854.7174,-169956.0143,-82640.5261,-550936.8407,0,239.4307],[1732029.507,2775451.3264,-275804.3004,-100124.0242,-667493.4948,0,1382880.8594,2272558.1677,-196057.817,-90472.1076,-603147.3838,0,239.4307],[1803272.9062,2954537.1469,-314930.7289,-109086.9798,-727246.532,0,1446824.8054,2425995.3806,-224074.8186,-98490.7508,-656605.0057,0,239.4307],[1870852.7026,3133621.6546,-356383.5919,-118224.1774,-788161.1827,0,1508306.0241,2580199.9057,-253974.4911,-106685.1379,-711234.2526,0,239.4307],[1934939.9487,3312705.0023,-400083.9934,-127523.6165,-850157.4436,0,1567519.7326,2735256.3635,-285723.8767,-115045.1419,-766967.6124,0,239.4307]],[[0,0,0,0,0,0,0,0,0,0,0,0,0],[25643.0309,29798.8778,-17.0012,-539.8495,-3598.9964,0,30127.3936,34635.2943,-21.6513,-585.163,-3901.0864,0,0],[102299.9381,119116.3872,-272.0557,-2157.9644,-14386.4291,0,131882.7794,150540.2561,-378.7345,-2384.1838,-15894.5584,0,0],[229159.4376,267715.6641,-1372.4822,-4850.0536,-32333.6907,0,212183.1823,254152.8254,-1678.8222,-5255.3245,-35035.4965,0,74.8898],[377089.5824,446869.7187,-4178.7427,-8556.7035,-57044.6901,0,325990.387,397004.3444,-4003.5051,-8740.4938,-58269.9585,0,74.8898],[516685.4111,625999.268,-9174.351,-13061.6747,-87077.8312,0,442213.3536,549206.0688,-7977.2296,-12915.0633,-86100.4222,0,74.8898],[648920.5531,805112.5657,-16600.0767,-18207.6438,-121384.2921,0,507683.2055,656289.925,-13602.8786,-17609.1966,-117394.6442,0,139.654],[774412.7138,984216.3309,-26611.2128,-23894.6614,-159297.7429,0,607250.8203,801360.9834,-20534.5777,-22640.2937,-150935.2916,0,139.654],[893614.3223,1163313.8218,-39305.6994,-30051.3652,-200342.4348,0,706074.8477,950924.3278,-29399.1938,-28102.2113,-187348.075,0,139.654],[1006889.1301,1342406.8678,-54739.8649,-36623.2008,-244154.672,0,802299.859,1102941.4728,-40309.8885,-33956.312,-226375.4132,0,139.654],[1114547.9005,1521496.5996,-72938.517,-43566.5455,-290443.6366,0,895559.076,1256845.9117,-53337.363,-40167.3225,-267782.1502,0,139.654],[1216867.091,1700583.7656,-93901.9838,-50845.3945,-338969.2963,0,986557.8097,1413178.8594,-68538.2946,-46706.4463,-311376.3088,0,139.654],[1314099.4083,1879668.8871,-117611.3118,-58429.3261,-389528.8408,0,1023496.2699,1518447.3296,-85185.8819,-53447.6319,-356317.5459,0,164.8195],[1406480.0934,2058752.342,-144032.2599,-66292.1724,-441947.8162,0,1100359.6383,1666789.9061,-103406.6698,-60394.3823,-402629.2156,0,164.8195],[1494230.8102,2237834.4131,-173118.4553,-74411.1062,-496074.0415,0,1174914.5221,1816673.8561,-123610.512,-67584.629,-450564.193,0,164.8195],[1577562.1207,2416915.3179,-204813.939,-82765.9902,-551773.268,0,1246883.2169,1967701.9777,-145796.9089,-75002.8503,-500019.0017,0,164.8195],[1656675.0971,2595995.227,-239055.2496,-91338.8974,-608925.9829,0,1316145.7973,2119627.3388,-169951.6551,-82634.333,-550895.5533,0,164.8195],[1731762.3921,2775074.277,-275773.146,-100113.7485,-667424.9903,0,1382703.4199,2272322.5226,-196051.0185,-90465.4023,-603102.6819,0,164.8195],[1803008.9656,2954152.5791,-314894.0433,-109076.0309,-727173.5392,0,1446646.141,2425751.9903,-224065.3687,-98483.541,-656556.9397,0,164.8195],[1870592.5884,3133230.2246,-356341.2141,-118212.5768,-788083.8454,0,1508126.6572,2579949.1647,-253962.1988,-106677.4316,-711182.8771,0,164.8195],[1934684.2034,3312307.2902,-400035.7966,-127511.3857,-850075.9045,0,1567340.0377,2734998.5405,-285708.5716,-115036.9475,-766912.9836,0,164.8195]]]}}};
+
+        var ROWS = [
+          { key: 1, label: 'Tractive W_t', name: 'Tractive work W<sub>t</sub>' },
+          { key: 2, label: 'Aero W_aero', name: 'Aero work W<sub>aero</sub>' },
+          { key: 3, label: 'Rolling W_roll', name: 'Rolling work W<sub>roll</sub>' },
+          { key: 4, label: 'Grade W_grade', name: 'Grade work W<sub>grade</sub>' },
+          { key: 5, label: 'Constraint W_c', name: 'Constraint work W<sub>c</sub>' },
+          { key: 'sum', label: 'Sum ΣW', name: 'Sum of works ΣW', total: true },
+          { key: 0, label: 'KE', name: 'Kinetic energy KE', total: true },
+        ];
+        var CARS = [{ name: 'EV', offset: 0, cls: 'bar-ev' }, { name: 'ICE', offset: 6, cls: 'bar-ice' }];
+        var SVGNS = 'http://www.w3.org/2000/svg';
+
+        // ΣW over the five works LEDGER_DATA carries: a port of ledgerWorkSumJ (src/physics/energyLedger.ts L128–132@ff3f11f)
+        // without parkPawlWorkJ and externalWorkJ, which slice-10-ledger-data.mjs checks are zero in these runs.
+        function sumWorks(s, o) { return s[o + 1] + s[o + 2] + s[o + 3] + s[o + 4] + s[o + 5]; }
+        function value(s, o, key) { return key === 'sum' ? sumWorks(s, o) : s[o + key]; }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          function fmt(x, d) { return P.formatNumber(x, d === undefined ? 1 : d); }
+          function rateLabel(i) { return LEDGER_DATA.rates[i] + ' Hz (Δt = 1/' + LEDGER_DATA.rates[i] + ' s)'; }
+          function scenario() { return document.querySelector('input[name="scenario"]:checked').value; }
+          var timeEl = document.getElementById('time');
+          var rateEl = document.getElementById('rate');
+          var bars = document.getElementById('bars');
+          var ledgerBody = document.getElementById('ledger-body');
+          var ledgerAnnounce = P.announcer(document.getElementById('ledger-summary'));
+          var convChart = P.plot(document.getElementById('conv-plot'), { series: [] });
+          var naiveChart = P.plot(document.getElementById('naive-plot'), { series: [] });
+          var stepBody = document.getElementById('step-body');
+          var stepAnnounce = P.announcer(document.getElementById('step-summary'));
+
+          function svgEl(name, attrs, text) {
+            var node = document.createElementNS(SVGNS, name);
+            Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+            if (text !== undefined) node.textContent = text;
+            return node;
+          }
+          function closeTo0(x) { return Math.abs(x) < 0.001 ? '0.000 (to the page\'s rounding)' : fmt(x, 4); }
+
+          // --- Section 3: the two ledgers as signed bars and as a table.
+          function renderLedger() {
+            var run = LEDGER_DATA.scenarios[scenario()].runs[Number(rateEl.value)];
+            var s = run[Number(timeEl.value)];
+            var max = 1;
+            run.forEach(function (sample) {
+              CARS.forEach(function (car) {
+                ROWS.forEach(function (row) { max = Math.max(max, Math.abs(value(sample, car.offset, row.key))); });
+              });
+            });
+            while (bars.lastChild && bars.lastChild.nodeName !== 'title' && bars.lastChild.nodeName !== 'desc') bars.removeChild(bars.lastChild);
+            var g = svgEl('g', { 'aria-hidden': 'true' });
+            var zero = 300;
+            var half = 150;
+            var y = 8;
+            CARS.forEach(function (car) {
+              g.appendChild(svgEl('text', { class: 'bar-head', x: 8, y: y + 14 }, car.name));
+              y += 24;
+              var top = y;
+              ROWS.forEach(function (row) {
+                var v = value(s, car.offset, row.key);
+                var w = (Math.abs(v) / max) * half;
+                if (row.key === 'sum') g.appendChild(svgEl('line', { class: 'bar-sep', x1: 8, x2: 552, y1: y - 2, y2: y - 2 }));
+                g.appendChild(svgEl('text', { class: 'bar-label', x: 8, y: y + 15 }, row.label));
+                if (w > 0) {
+                  g.appendChild(svgEl('rect', {
+                    class: row.total ? 'bar-total' : car.cls,
+                    x: v < 0 ? zero - w : zero, y: y + 5, width: Math.max(w, 1), height: 12, rx: 2,
+                  }));
+                }
+                g.appendChild(svgEl('text', { class: 'bar-value', x: 552, y: y + 15, 'text-anchor': 'end' }, fmt(v / 1000, 1) + ' kJ'));
+                y += 22;
+              });
+              g.appendChild(svgEl('line', { class: 'bar-zero', x1: zero, x2: zero, y1: top, y2: y }));
+              y += 10;
+            });
+            bars.appendChild(g);
+
+            var html = '';
+            ROWS.forEach(function (row) {
+              html += '<tr><th scope="row">' + row.name + '</th>' + CARS.map(function (car) {
+                return '<td class="num">' + fmt(value(s, car.offset, row.key), 1) + '</td>';
+              }).join('') + '</tr>';
+            });
+            html += '<tr><th scope="row">KE − ΣW, the real ledger</th>' + CARS.map(function (car) {
+              return '<td class="num">' + closeTo0(s[car.offset] - sumWorks(s, car.offset)) + '</td>';
+            }).join('') + '</tr>';
+            html += '<tr><th scope="row">KE − ΣW, ICE end-of-step estimate</th><td class="num">—</td><td class="num">' + fmt(s[12], 1) + '</td></tr>';
+            ledgerBody.innerHTML = html;
+            document.getElementById('ledger-caption').textContent = 'Ledger at ' + timeEl.value + ' s, ' + rateLabel(Number(rateEl.value)) + ' (J)';
+          }
+          function summariseLedger() {
+            var s = LEDGER_DATA.scenarios[scenario()].runs[Number(rateEl.value)][Number(timeEl.value)];
+            ledgerAnnounce('At ' + timeEl.value + ' s: EV kinetic energy ' + fmt(s[0] / 1000, 1) + ' kJ from ' + fmt(s[1] / 1000, 1) +
+              ' kJ of tractive work; ICE ' + fmt(s[6] / 1000, 1) + ' kJ from ' + fmt(s[7] / 1000, 1) +
+              ' kJ. Both ledgers close; the ICE end-of-step estimate is out by ' + fmt(s[12], 1) + ' J.');
+          }
+
+          // --- Section 4: allocation converges, the end-of-step estimate does not.
+          function renderStep() {
+            var runs = LEDGER_DATA.scenarios[scenario()].runs;
+            var t = Number(timeEl.value);
+            var r = Number(rateEl.value);
+            var last = runs.length - 1;
+            var dtMs = LEDGER_DATA.rates.map(function (hz) { return 1000 / hz; });
+            convChart.update({
+              xLabel: 'step length Δt (ms)',
+              yLabel: 'drag work − 1/240 s value (J)',
+              x: [0, 35],
+              series: [
+                { label: 'EV', points: runs.map(function (run, i) { return [dtMs[i], run[t][2] - runs[last][t][2]]; }) },
+                { label: 'ICE', points: runs.map(function (run, i) { return [dtMs[i], run[t][8] - runs[last][t][8]]; }) },
+              ],
+            });
+            var run = runs[r];
+            naiveChart.update({
+              xLabel: 'time (s), ' + LEDGER_DATA.rates[r] + ' Hz',
+              yLabel: 'ICE KE − ΣW (kJ)',
+              x: [0, 20],
+              series: [
+                { label: 'end-of-step', className: 'p2-series-1', points: run.map(function (s, k) { return [k, s[12] / 1000]; }) },
+                { label: 'ledger', className: 'p2-series-2', points: run.map(function (s, k) { return [k, (s[6] - sumWorks(s, 6)) / 1000]; }) },
+              ],
+            });
+            stepBody.innerHTML = runs.map(function (run2, i) {
+              var s = run2[t];
+              return '<tr><th scope="row">1/' + LEDGER_DATA.rates[i] + ' s</th><td class="num">' + fmt(s[2], 3) +
+                '</td><td class="num">' + fmt(s[8], 3) + '</td><td class="num">' + fmt(s[12], 1) + '</td></tr>';
+            }).join('');
+            document.getElementById('step-caption').textContent = 'At ' + t + ' s, for every step rate';
+          }
+          function summariseStep() {
+            var runs = LEDGER_DATA.scenarios[scenario()].runs;
+            var t = Number(timeEl.value);
+            var w = runs.map(function (run) { return run[t][2]; });
+            stepAnnounce('At ' + t + ' s the EV drag work changes by ' + fmt(w[2] - w[0], 3) + ', ' + fmt(w[3] - w[2], 3) +
+              ' and ' + fmt(w[4] - w[3], 3) + ' J at each halving of the step (1/30 to 1/60 s, 1/60 to 1/120 s, 1/120 to 1/240 s); the ICE end-of-step estimate is out by ' +
+              runs.map(function (run) { return fmt(run[t][12], 1); }).join(', ') + ' J at 30, 45, 60, 120 and 240 Hz.');
+          }
+
+          function renderAll() { renderLedger(); renderStep(); }
+          function summariseAll() { summariseLedger(); summariseStep(); }
+          window.CourseKit.bindRange(timeEl, { format: function (v) { return v + ' s'; }, onInput: renderAll });
+          window.CourseKit.bindRange(rateEl, { format: function (v) { return rateLabel(Number(v)); }, onInput: renderAll });
+          timeEl.addEventListener('change', summariseAll);
+          rateEl.addEventListener('change', summariseAll);
+          document.querySelectorAll('input[name="scenario"]').forEach(function (el) {
+            el.addEventListener('change', function () { renderAll(); summariseAll(); });
+          });
+          var reset = document.getElementById('ledger-reset');
+          reset.addEventListener('click', function () {
+            document.querySelector('input[name="scenario"][value="launch"]').checked = true;
+          });
+          P.bindReset(reset, [timeEl, rateEl]);
+          renderAll();
+
+          // --- Section 5: the end-of-step estimate, checked against the tutorial's answer.
+          var est = document.getElementById('est');
+          var estFeedback = document.getElementById('est-feedback');
+          document.getElementById('est-check').addEventListener('click', function () {
+            var x = Number(est.value);
+            if (est.value === '' || !isFinite(x)) {
+              estFeedback.textContent = 'Type a number of joules first.';
+            // ±0.5 J accepts any reasonable rounding of the inputs (they are quoted to 5–7 significant figures).
+            } else if (Math.abs(x - -75.57) <= 0.5) {
+              estFeedback.textContent = 'Right: about −75.57 J, against a ΔKE of +1,222.59 J. The estimate misses 1,298 J of tractive work.';
+            } else if (Math.abs(x - 75.57) <= 0.5) {
+              estFeedback.textContent = 'Check the sign: drag and rolling resistance both point backwards, so their work is negative.';
+            } else {
+              estFeedback.textContent = 'Not yet: add the three end-of-step forces (one of them is zero), then multiply by 0.260149 m.';
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
