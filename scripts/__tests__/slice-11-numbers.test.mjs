@@ -304,6 +304,141 @@ describe('Slice 11: the quarter mile and B9 in the event table', () => {
   });
 });
 
+describe('Slice 11, lab stage 2: the two sabotages, applied to a copy of src/physics', async () => {
+  // Each sabotage replaces one exact line of vehicleDynamics.ts in a temporary copy of
+  // src/physics (the line must occur exactly once), then loads that copy like the
+  // historical fixtures do. The working tree is never touched.
+  const { cpSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const { loadPhysicsFrom } = await import('../lib/physics-bundle.mjs');
+  const SRC = fileURLToPath(new URL('../../src/physics', import.meta.url));
+  const sabotage = async (line, replacement) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slice11-'));
+    try {
+      cpSync(SRC, dir, { recursive: true });
+      const file = join(dir, 'vehicleDynamics.ts');
+      const src = await readFile(file, 'utf8');
+      assert.equal(src.split(line).length, 2, `the sabotaged line must occur exactly once: ${line}`);
+      writeFileSync(file, src.replace(line, replacement));
+      return await loadPhysicsFrom(join(dir, 'index.ts'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const S1 = await sabotage('  const tc = clamp((vb - v0) / a0, 0, step);\n', '  const tc = step;\n');
+  const S2 = await sabotage("  if (s * fIn >= 0 && s * fOut <= 0) return 'slide';\n", "  if (false) return 'slide';\n");
+
+  /** Full throttle, field weakening off; statistics over 15 s < t ≤ 20 s. */
+  const cliffRun = (Q, hz) => {
+    const store = Q.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    const ev = store.getMutableState().ev;
+    let min = Infinity;
+    let max = -Infinity;
+    let held = 0;
+    let flips = 0;
+    let last = 0;
+    let worstResidual = 0;
+    for (let k = 1; k <= 20 * hz; k += 1) {
+      store.step(1 / hz);
+      worstResidual = Math.max(worstResidual, Math.abs(Q.ledgerResidualJ(store.getEnergyLedger().ev)));
+      if (k <= 15 * hz) continue;
+      min = Math.min(min, ev.velocityMps);
+      max = Math.max(max, ev.velocityMps);
+      if (ev.isBoundaryHeld) held += 1;
+      const a = ev.forces.accelerationMps2;
+      if (a !== 0 && last !== 0 && Math.sign(a) !== Math.sign(last)) flips += 1;
+      if (a !== 0) last = a;
+    }
+    return { min, max, held, flipsPerS: flips / 5, x: ev.distanceM, worstResidual };
+  };
+  const crossingStepDx = (Q) => {
+    const store = Q.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    const ev = store.getMutableState().ev;
+    for (let k = 1; k < 159; k += 1) store.step(1 / 60);
+    const x0 = ev.distanceM;
+    store.step(1 / 60);
+    return ev.distanceM - x0;
+  };
+  const coastSpeedAfter982 = (Q) => {
+    const store = Q.createSimulationStore({ initialControls: { throttle: 0.02, fieldWeakening: false } });
+    store.setVehicleSpeed(20);
+    for (let k = 1; k <= 982; k += 1) store.step(1 / 60);
+    return store.getMutableState().ev.velocityMps;
+  };
+
+  it('S1 (t_c replaced by the step end): still held at v_b over 15–20 s at 30, 60 and 120 Hz; no chatter', () => {
+    for (const hz of [30, 60, 120]) {
+      const r = cliffRun(S1, hz);
+      assert.equal(r.held, 5 * hz, `${hz} Hz`);
+      assert.equal(r.min, vb);
+      assert.equal(r.max, vb);
+    }
+  });
+  it('S1: the crossing step at 60 Hz moves 0.278699 m instead of 0.278902 m (0.203 mm short), and the car stays behind', () => {
+    quoted(crossingStepDx(S1), 0.278699, 5e-7);
+    quoted(crossingStepDx(P), 0.278902, 5e-7);
+    quoted((crossingStepDx(P) - crossingStepDx(S1)) * 1000, 0.203, 5e-4);
+    quoted(cliffRun(S1, 60).x, 312.9926, 5e-5);
+    quoted(cliffRun(P, 60).x, 312.9928, 5e-5);
+  });
+  it('S1: coasting down through v_b, step 982 ends on v_b (16.755161 m/s) instead of below it (16.754779 m/s)', () => {
+    quoted(coastSpeedAfter982(S1), 16.755161, 5e-7);
+    quoted(coastSpeedAfter982(P), 16.754779, 5e-7);
+  });
+  it('S2 (no slide rule): never held; chatter returns at 2.8, 6, 12.8 flips/s at 30, 60, 120 Hz; band tops 61.029, 60.649, 60.502 km/h', () => {
+    const expected = [
+      [30, 2.8, 61.029],
+      [60, 6, 60.649],
+      [120, 12.8, 60.502],
+    ];
+    for (const [hz, flips, topKmh] of expected) {
+      const r = cliffRun(S2, hz);
+      assert.equal(r.held, 0, `${hz} Hz`);
+      quoted(r.flipsPerS, flips, 1e-9, `${hz} Hz flips`);
+      quoted(kmh(r.max), topKmh, 5e-4, `${hz} Hz max`);
+      assert.ok(r.min > vb, `${hz} Hz: S2 chatters above v_b only`);
+      quoted(kmh(r.min), 60.32, 5e-3, `${hz} Hz min`);
+    }
+  });
+  it('the energy ledger closes under both sabotages (|r| ≤ 1e-6 J, the ADR 0011 tolerance, at 30–120 Hz): conservation cannot see either bug', () => {
+    for (const Q of [P, S1, S2]) for (const hz of [30, 60, 120]) assert.ok(cliffRun(Q, hz).worstResidual <= 1e-6);
+  });
+});
+
+describe('Slice 11, lab stage 4: transfer to a stock level at a reorder point', () => {
+  // Demand 40 units/h always; replenishment 60 units/h while stock < 500; start 620.
+  const DEMAND = 40;
+  const SUPPLY = 60;
+  const REORDER = 500;
+  const rate = (stock) => (stock < REORDER ? SUPPLY : 0) - DEMAND;
+  it('continuous model: the stock falls at 40/h and reaches 500 at t = 3 h', () => {
+    assert.equal((620 - REORDER) / DEMAND, 3);
+  });
+  it('at 500 both sides push onto it (+20/h below, −40/h above): a slide; replenishing 2/3 of the time holds it, 40/h', () => {
+    assert.equal(rate(REORDER - 1e-9), 20);
+    assert.equal(rate(REORDER), -40);
+    const alpha = DEMAND / SUPPLY;
+    quoted(alpha, 2 / 3, 1e-15);
+    quoted(alpha * 20 + (1 - alpha) * -40, 0, 1e-12);
+    quoted(alpha * SUPPLY, 40, 1e-12);
+  });
+  it('an hourly batch chatters 500 → 460 → 480 → 500 … and replenishes in 2 hours of every 3: the slide is the chatter\'s average', () => {
+    let stock = 620;
+    const seen = [];
+    let replenishHours = 0;
+    for (let hour = 1; hour <= 12; hour += 1) {
+      if (hour > 3 && stock < REORDER) replenishHours += 1;
+      stock += rate(stock);
+      seen.push(stock);
+    }
+    assert.deepEqual(seen, [580, 540, 500, 460, 480, 500, 460, 480, 500, 460, 480, 500]);
+    assert.equal(replenishHours, 6);
+    assert.equal((replenishHours * SUPPLY) / 9, 40);
+  });
+});
+
 describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
   const html = await readFile(new URL('../../course/lessons/0011-cliffs-shifts-and-events.html', import.meta.url), 'utf8').catch(() => '');
 
