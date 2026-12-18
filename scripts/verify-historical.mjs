@@ -163,8 +163,8 @@ export async function buildRecord(fixture) {
     ...generated,
     generation: `node scripts/verify-historical.mjs --write ${fixture.id} (git archive ${fixture.sourceCommit.slice(0, 7)} src/physics, bundled by scripts/lib/physics-bundle.mjs, Node ${process.versions.node})`,
     verification: [
-      'npm run verify:historical regenerates this file from sourceCommit and fails on any difference (needs the commit locally: git fetch origin <sourceCommit>).',
-      'CI checks the course quotes against this file in scripts/__tests__/historical-fixtures.test.mjs, without the commit or the network.',
+      'npm run verify:historical regenerates this file from sourceCommit and fails on any difference in results, params, dtS or sourceCommit; descriptive text (description, scenario) is not compared (needs the commit locally: git fetch origin <sourceCommit>).',
+      "CI checks this file's structure in scripts/__tests__/historical-fixtures.test.mjs and the course quotes in the slice's number tests, without the commit or the network.",
     ],
   };
 }

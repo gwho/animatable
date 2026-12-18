@@ -118,7 +118,7 @@
                 <tr><td>t*</td><td>Time of the crossing in the continuous model</td><td>s</td><td>none (closed form)</td></tr>
                 <tr><td>f<sub>in</sub>, f<sub>out</sub></td><td>One-sided accelerations at v<sub>b</sub>: inside torque, outside torque</td><td>m/s²</td><td><code>fIn</code>, <code>fOut</code></td></tr>
                 <tr><td>F<sub>road</sub></td><td>Road load: aero + grade + rolling, signed</td><td>N</td><td><code>roadLoadN(…)</code></td></tr>
-                <tr><td>F<sub>eq</sub></td><td>Tractive force that holds v<sub>b</sub>: −F<sub>road</sub>(v<sub>b</sub>)</td><td>N</td><td><code>eqN</code> in <code>writeHeldForces</code></td></tr>
+                <tr><td>F<sub>eq</sub></td><td>Tractive force that holds v<sub>b</sub>: <math><mo>−</mo><msub><mi>F</mi><mtext>road</mtext></msub><mo>(</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo></math></td><td>N</td><td><code>eqN</code> in <code>writeHeldForces</code></td></tr>
                 <tr><td>τ<sub>eq</sub></td><td>Equilibrium Torque at the motor</td><td>N·m</td><td><code>ev.motorTorqueNm</code> with <code>ev.isBoundaryHeld</code></td></tr>
                 <tr><td>Δx<sub>1</sub>, Δx<sub>2</sub></td><td>Distance in the sub-intervals before and after the crossing</td><td>m</td><td><code>dx1</code>, <code>dx2</code></td></tr>
               </tbody>
@@ -198,7 +198,7 @@
           <p>
             For contrast, a physical oscillation: a 400 kg quarter-car on a 40,000 N/m spring bounces at 1.59 Hz, and its
             acceleration changes sign 3.2 times a second at 30, 60, 120 and 240 Hz alike. Its frequency belongs to the physics.
-            The chatter's frequency belongs to the step: it doubles when the step halves.
+            The chatter's frequency belongs to the step: it roughly doubles when the step halves (2, 3.6, 6.8, 13.6 flips a second).
           </p>
         </section>
 
@@ -206,8 +206,7 @@
           <h2 id="locate-title">4. Find the crossing inside a step</h2>
           <p>
             One full-throttle step of the EV below the cliff. Inside an Euler step the acceleration a<sub>0</sub> is constant,
-            so the speed is a straight line, and it reaches v<sub>b</sub> at t<sub>c</sub> = (v<sub>b</sub> − v<sub>0</sub>) /
-            a<sub>0</sub>. The defaults are tutorial Example B: step 159 at 60 Hz, with v<sub>0</sub> to the store's full precision.
+            so the speed is a straight line, and it reaches v<sub>b</sub> at <math><msub><mi>t</mi><mi>c</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>v</mi><mi>b</mi></msub><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><msub><mi>a</mi><mn>0</mn></msub></mfrac></math>. The defaults are tutorial Example B: step 159 at 60 Hz, with v<sub>0</sub> to the store's full precision.
           </p>
           <div class="controls-row locator">
             <div>
@@ -261,13 +260,13 @@
                 <tr><th scope="col">Stage</th><th scope="col">Maths</th><th scope="col" class="num">Value</th><th scope="col">Code</th></tr>
               </thead>
               <tbody>
-                <tr><th scope="row">Forces</th><td>a<sub>0</sub> = (F<sub>t</sub> + F<sub>aero</sub> + F<sub>roll</sub>) / m</td><td class="num">6.292971 m/s²</td><td>L268 <code>computeLongitudinalForces</code>, L287 <code>a0</code></td></tr>
-                <tr><th scope="row">Detect</th><td>v<sub>1</sub><sup>u</sup> = v<sub>0</sub> + a<sub>0</sub>h; (v<sub>0</sub> − v<sub>b</sub>)(v<sub>1</sub><sup>u</sup> − v<sub>b</sub>) &lt; 0</td><td class="num">16.793651 m/s</td><td>L289–292, strict <code>&lt; 0</code></td></tr>
-                <tr><th scope="row">Locate</th><td>t<sub>c</sub> = (v<sub>b</sub> − v<sub>0</sub>) / a<sub>0</sub></td><td class="num">10.5502 ms</td><td>L362 <code>clamp((vb - v0) / a0, 0, step)</code></td></tr>
-                <tr><th scope="row">Sub-interval 1</th><td>Δx<sub>1</sub> = ½(v<sub>0</sub> + v<sub>b</sub>) t<sub>c</sub></td><td class="num">0.176420 m</td><td>L364 ledger, L365 <code>dx1</code></td></tr>
-                <tr><th scope="row">Classify</th><td>f<sub>in</sub> = +6.292, f<sub>out</sub> = −0.185 m/s²: attracting</td><td class="num">slide</td><td>L369, <code>classifyBoundary</code> L205–213</td></tr>
-                <tr><th scope="row">Sub-interval 2</th><td>F<sub>eq</sub> = −F<sub>road</sub>(v<sub>b</sub>); Δx<sub>2</sub> = v<sub>b</sub>(h − t<sub>c</sub>)</td><td class="num">304.974 N, 0.102482 m</td><td>L371 <code>writeHeldForces</code>, L373 <code>dx2</code></td></tr>
-                <tr><th scope="row">End of step</th><td>v<sub>1</sub> = v<sub>b</sub>; Δx = Δx<sub>1</sub> + Δx<sub>2</sub></td><td class="num">0.278902 m</td><td>L374–375</td></tr>
+                <tr><th scope="row">Forces</th><td><math><msub><mi>a</mi><mn>0</mn></msub><mo>=</mo><mfrac><mrow><msub><mi>F</mi><mi>t</mi></msub><mo>+</mo><msub><mi>F</mi><mtext>aero</mtext></msub><mo>+</mo><msub><mi>F</mi><mtext>roll</mtext></msub></mrow><mi>m</mi></mfrac></math></td><td class="num">6.292971 m/s²</td><td>L268 <code>computeLongitudinalForces</code>, L287 <code>a0</code></td></tr>
+                <tr><th scope="row">Detect</th><td><math><msubsup><mi>v</mi><mn>1</mn><mi>u</mi></msubsup><mo>=</mo><msub><mi>v</mi><mn>0</mn></msub><mo>+</mo><msub><mi>a</mi><mn>0</mn></msub><mi>h</mi></math>; <math><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>−</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo><mo>(</mo><msubsup><mi>v</mi><mn>1</mn><mi>u</mi></msubsup><mo>−</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo><mo>&lt;</mo><mn>0</mn></math></td><td class="num">16.793651 m/s</td><td>L289–292, strict <code>&lt; 0</code></td></tr>
+                <tr><th scope="row">Locate</th><td><math><msub><mi>t</mi><mi>c</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>v</mi><mi>b</mi></msub><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><msub><mi>a</mi><mn>0</mn></msub></mfrac></math></td><td class="num">10.5502 ms</td><td>L362 <code>clamp((vb - v0) / a0, 0, step)</code></td></tr>
+                <tr><th scope="row">Sub-interval 1</th><td><math><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>+</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo><msub><mi>t</mi><mi>c</mi></msub></math></td><td class="num">0.176420 m</td><td>L364 ledger, L365 <code>dx1</code></td></tr>
+                <tr><th scope="row">Classify</th><td><math><msub><mi>f</mi><mtext>in</mtext></msub><mo>=</mo><mo>+</mo><mn>6.292</mn></math>, <math><msub><mi>f</mi><mtext>out</mtext></msub><mo>=</mo><mo>−</mo><mn>0.185</mn></math> m/s²: attracting</td><td class="num">slide</td><td>L369, <code>classifyBoundary</code> L205–213</td></tr>
+                <tr><th scope="row">Sub-interval 2</th><td><math><msub><mi>F</mi><mtext>eq</mtext></msub><mo>=</mo><mo>−</mo><msub><mi>F</mi><mtext>road</mtext></msub><mo>(</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo></math>; <math><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>2</mn></msub><mo>=</mo><msub><mi>v</mi><mi>b</mi></msub><mo>(</mo><mi>h</mi><mo>−</mo><msub><mi>t</mi><mi>c</mi></msub><mo>)</mo></math></td><td class="num">304.974 N, 0.102482 m</td><td>L371 <code>writeHeldForces</code>, L373 <code>dx2</code></td></tr>
+                <tr><th scope="row">End of step</th><td><math><msub><mi>v</mi><mn>1</mn></msub><mo>=</mo><msub><mi>v</mi><mi>b</mi></msub></math>; <math><mi mathvariant="normal">Δ</mi><mi>x</mi><mo>=</mo><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>2</mn></msub></math></td><td class="num">0.278902 m</td><td>L374–375</td></tr>
               </tbody>
             </table>
           </div>
@@ -287,7 +286,7 @@
               </thead>
               <tbody>
                 <tr><th scope="row">Detects</th><td>x passes 400 m</td><td>v reaches the gear's 6,200 rpm speed v*</td><td>v crosses ±v<sub>b</sub></td></tr>
-                <tr><th scope="row">Locates with</th><td>Linear interpolation in x</td><td>s* = (v* − v<sub>0</sub>) / a</td><td>t<sub>c</sub> = (v<sub>b</sub> − v<sub>0</sub>) / a<sub>0</sub></td></tr>
+                <tr><th scope="row">Locates with</th><td>Linear interpolation in x</td><td><math><msup><mi>s</mi><mo>*</mo></msup><mo>=</mo><mfrac><mrow><msup><mi>v</mi><mo>*</mo></msup><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><mi>a</mi></mfrac></math></td><td><math><msub><mi>t</mi><mi>c</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>v</mi><mi>b</mi></msub><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><msub><mi>a</mi><mn>0</mn></msub></mfrac></math></td></tr>
                 <tr><th scope="row">Then</th><td>Records the time; the motion is unchanged</td><td>Splits the step; the shift runs exactly 0.3 s</td><td>Splits the step; slides or continues</td></tr>
                 <tr><th scope="row">Comparison</th><td><code>distanceM &lt; 400</code> returns early: a step ending exactly on 400 m counts</td><td><code>s &lt;= input.dt</code> (a crossing at the step's end counts)</td><td>Strict <code>&lt; 0</code> (a step ending on v<sub>b</sub> does not)</td></tr>
                 <tr><th scope="row">Exact in the scheme?</th><td>No: x is quadratic in a step; 1.12 µs off at 60 Hz (default settings, field weakening on)</td><td>Yes</td><td>Yes</td></tr>
@@ -323,7 +322,7 @@
               <button type="button" data-choice="c">After 6.1164 ms</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>(16.755161 − 16.688769) / 6.292971 = 10.5502 ms. The other 6.1164 ms of the step are spent sliding at v<sub>b</sub>.</p>
+            <p class="explain" hidden><math><mfrac><mrow><mn>16.755161</mn><mo>−</mo><mn>16.688769</mn></mrow><mn>6.292971</mn></mfrac><mo>=</mo><mn>10.5502</mn><mtext>&#160;ms</mtext></math>. The other 6.1164 ms of the step are spent sliding at v<sub>b</sub>.</p>
           </div>
           <div class="question" data-answer="c">
             <p>Read code: L284 tests <code>v0 === vbAbs</code> with exact equality. Why is that safe here, when comparing floats with === is usually a bug?</p>
@@ -343,7 +342,7 @@
               <button type="button" data-choice="c">It stops below v<sub>b</sub></button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>s = +1, s·f<sub>in</sub> ≥ 0 and s·f<sub>out</sub> ≤ 0: attracting. The grade adds to the road load, so the motor must give more torque to hold v<sub>b</sub>, but still less than its 400 N·m. Try it in section 2.</p>
+            <p class="explain" hidden><math><mi>s</mi><mo>=</mo><mo>+</mo><mn>1</mn></math>, <math><mi>s</mi><mo>·</mo><msub><mi>f</mi><mtext>in</mtext></msub><mo>≥</mo><mn>0</mn></math> and <math><mi>s</mi><mo>·</mo><msub><mi>f</mi><mtext>out</mtext></msub><mo>≤</mo><mn>0</mn></math>: attracting. The grade adds to the road load, so the motor must give more torque to hold v<sub>b</sub>, but still less than its 400 N·m. Try it in section 2.</p>
           </div>
           <div class="question" data-answer="b">
             <p>Spot the bug: a version decides "the car is on the cliff" with <code>Math.abs(v0 - vb) &lt; 1e-6</code>. What goes wrong?</p>
@@ -611,6 +610,7 @@
             var v0 = Number(v0El.value);
             if (v0El.value === '' || !isFinite(v0) || v0 < 16 || v0 > 17) {
               locateSummary.textContent = 'Type a start speed between 16 and 17 m/s.';
+              locateChart.update({ xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: [16, 17], series: [] });
               return;
             }
             var cliff = { label: 'v_b', className: 'p2-series-1', points: [[0, VB], [hMs, VB]] };

@@ -255,7 +255,7 @@ Keep the scratch file until the Clean up section.
 ### Check 3 (end of increment 3)
 
 1. **Explain** (objective 1). Why does S2 bring the chatter back when S1 does not?
-2. **Hand-calculate** (objective 2). At 120 Hz the crossing step is step 318: it starts at 2.641667 s with $v_0$ = 16.740935 m/s and $a_0$ = 6.292554 m/s². Find $t_c$, and check the scheme's crossing time against the tutorial's table.
+2. **Hand-calculate** (objective 2). At 120 Hz the crossing step is step 318: it starts at 2.641666667 s (317/120) with $v_0$ = 16.740934933 m/s and $a_0$ = 6.292554 m/s², and $v_b$ = 16.755160819 m/s to the same precision (the difference $v_b - v_0$ needs the extra digits). Find $t_c$, and check the scheme's crossing time against the tutorial's table.
 3. **Read code** (objective 4). Your locator writes `if (!(product < 0)) return null;`. What would `if (product >= 0) return null;` return for $v_0$ = NaN?
 4. **Predict a change** (objective 3). At half throttle on a flat road, is $+v_b$ still attracting? Estimate $f_{in}$ first.
 5. **Spot a wrong implementation** (objective 4). The late locator above fails 3 tests. Why do the two `null` tests pass for it, and for the stub?
@@ -265,7 +265,7 @@ Keep the scratch file until the Clean up section.
 <summary>Answers</summary>
 
 1. S1 still snaps to $v_b$ and applies the rule, so the attracting case is still held; it only moves the event to the step's end. S2 removes the hold: from $v_b$ the car keeps the inside's full force, overshoots, and every later step switches sides again. Chatter is what an attracting discontinuity does without a sliding rule, whatever the event timing.
-2. $t_c = (16.755161 - 16.740935)/6.292554$ = **2.2607 ms**, so the crossing is at 2.641667 + 0.0022607 = **2.6439274 s**: the tutorial's 120 Hz row, 44.1 µs before $t^*$.
+2. $t_c = (16.755160819 - 16.740934933)/6.292554$ = **2.2607 ms**, so the crossing is at 2.641666667 + 0.0022607 = **2.6439274 s** (with the six-decimal values 16.755161 and 16.740935 you would get 2.2608 ms and 2.6439278 s: rounding the inputs costs a digit): the tutorial's 120 Hz row, 44.1 µs before $t^*$.
 3. NaN: every comparison with NaN is false, so `product >= 0` is false and the function goes on to divide, returning NaN instead of `null`. `!(product < 0)` is true for NaN, so the original returns `null`.
 4. $f_{in} = (0.5 \times 10{,}687.5 - 304.974)/1{,}650$ = **+3.054 m/s²** and $f_{out}$ = −0.185 m/s²: still attracting. The car slides with the same Equilibrium Torque (it depends on the road load, not on the throttle), as long as the inside still pushes up.
 5. They test only *when* to return `null`, and both functions return `null` in those cases (the stub always does; the late locator does whenever there is no strict sign change). A test suite needs cases that pin down the *value*, and a differential test that checks many values at once.

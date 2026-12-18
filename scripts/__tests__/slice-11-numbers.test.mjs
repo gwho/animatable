@@ -393,6 +393,13 @@ describe('Slice 11, lab stage 1 and check 3: crossing steps at other rates', () 
     quoted(c.a0, 6.292554, 5e-7);
     quoted(c.tc * 1000, 2.2607, 5e-5);
     quoted(c.t0 + c.tc, 2.6439274, 5e-8);
+    // Lab check 3.2 quotes the inputs to 9 decimals (6 decimals lose a digit of t_c: 2.2608 ms, 2.6439278 s).
+    quoted(c.t0, 2.641666667, 5e-10);
+    quoted(c.v0, 16.740934933, 5e-10);
+    quoted(vb, 16.755160819, 5e-10);
+    const tcRounded = (16.755161 - 16.740935) / 6.292554;
+    quoted(tcRounded * 1000, 2.2608, 5e-5);
+    quoted(2.641667 + tcRounded, 2.6439278, 5e-8);
   });
   it('check 3.4: at throttle 0.5 on a flat road f_in = +3.054 m/s² at +v_b: still attracting', () => {
     const roadN = P.computeLongitudinalForces(0, vb, 0, V).netN;
