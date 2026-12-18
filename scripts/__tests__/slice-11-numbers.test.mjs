@@ -1,0 +1,364 @@
+/**
+ * Slice 11 (Cliffs, Shifts and Events): every number in the tutorial, lesson
+ * and lab, reproduced against the production physics (contract R13.1). Run:
+ *
+ *   node --test scripts/__tests__/slice-11-numbers.test.mjs
+ *
+ * Production code is the only implementation (src/physics, loaded by
+ * scripts/lib/physics-bundle.mjs). The "before B3" numbers come from the
+ * historical fixture scripts/historical/before-b3-torque-cliff.json (R20.6),
+ * regenerated from 0b0612e by `npm run verify:historical`. The lesson's hand
+ * ports (between PORT-BEGIN and PORT-END in lesson 0011) are evaluated here
+ * and compared with production on a grid (R16.3).
+ *
+ * `quoted(actual, expected, halfUnit)` checks a number to half of its last
+ * quoted digit, so a later physics change that moves a quoted digit fails.
+ */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { describe, it } from 'node:test';
+import { loadPhysics } from '../lib/physics-bundle.mjs';
+import { buildCliffData, readBeforeFixture } from '../lib/slice-11-cliff-data.mjs';
+
+const P = await loadPhysics();
+const V = P.VEHICLE_PARAMS;
+
+function quoted(actual, expected, halfUnit, label = '') {
+  assert.ok(Math.abs(actual - expected) <= halfUnit, `${label} actual ${actual}, quoted ${expected} ± ${halfUnit}`);
+}
+
+const m = V.massKg;
+const k = 0.5 * V.airDensityKgM3 * V.dragCoefficient * V.frontalAreaM2;
+const rollingN = V.rollingResistanceCoefficient * m * V.gravityMps2;
+const WHEEL_TORQUE_FULL = 400 * 9 * 0.95; // N·m at the wheel, D, throttle 1
+const vb = P.evBoundarySpeedMps(4500);
+const kmh = (v) => v * 3.6;
+
+/**
+ * Runs the store and, before each step, repeats the EV's boundary-aware step
+ * on a copy with the production functions the store uses, to read the Filippov
+ * outcome the store does not expose. The copy must land on the same speed as
+ * the store (Object.is), so the outcome is the store's own.
+ */
+function outcomes(store, steps, h) {
+  const st = store.getMutableState();
+  const seen = [];
+  for (let i = 0; i < steps; i += 1) {
+    const c = store.getUiSnapshot().controls;
+    const selector = st.ev.isDirectionInhibited ? 'N' : c.gearSelector;
+    const input = { velocityMps: st.ev.velocityMps, throttle: c.throttle, fieldWeakening: c.fieldWeakening, gearSelector: selector };
+    const torque = P.stepEvDrivetrain(structuredClone(st.ev), input);
+    const boundary = P.getEvWheelBoundary(input);
+    const copy = { velocityMps: st.ev.velocityMps, distanceM: st.ev.distanceM };
+    const v0 = st.ev.velocityMps;
+    const res = P.integrateLongitudinalWithBoundary(copy, torque, c.gradePercent, h, boundary, store.getParams().vehicle);
+    store.step(h);
+    assert.ok(Object.is(copy.velocityMps, st.ev.velocityMps), `step ${i}: the copy must match the store`);
+    if (res.outcome !== 'none') seen.push({ step: i + 1, outcome: res.outcome, side: res.side, tc: res.crossingTimeS, v0, v1: st.ev.velocityMps });
+  }
+  return seen;
+}
+
+describe('Slice 11: retyped constants match the code', () => {
+  it('m = 1,650 kg, ½ρC_dA = 0.39445 kg/m, rolling 194.238 N, full wheel torque 3,420 N·m (10,687.5 N)', () => {
+    assert.equal(m, 1650);
+    quoted(k, 0.39445, 5e-9);
+    quoted(rollingN, 194.238, 5e-7);
+    assert.equal(WHEEL_TORQUE_FULL / V.wheelRadiusM, 10687.5);
+    const b = P.getEvWheelBoundary({ velocityMps: 0, throttle: 1, fieldWeakening: false, gearSelector: 'D' });
+    assert.equal(b.insideWheelTorqueNm, WHEEL_TORQUE_FULL);
+    assert.equal(b.outsideWheelTorqueNm, 0);
+  });
+  it('the cliff speed v_b = 4,500 rpm × 2π/60 ÷ 9 × 0.32 m = 16.755161 m/s = 60.3186 km/h', () => {
+    quoted(vb, 16.755161, 5e-7);
+    assert.equal(vb, (((4500 * 2 * Math.PI) / 60) / 9) * 0.32);
+    quoted(kmh(vb), 60.3186, 5e-5);
+  });
+});
+
+describe('Slice 11, worked example A: the sliding equilibrium (hand calculation)', () => {
+  const aero = k * vb * vb;
+  const road = aero + rollingN;
+  it('at v_b the road load is 110.736 N of drag + 194.238 N rolling = 304.974 N', () => {
+    quoted(aero, 110.736, 5e-4);
+    quoted(road, 304.974, 5e-4);
+    const f = P.computeLongitudinalForces(0, vb, 0, V);
+    quoted(-f.netN, road, 1e-9);
+  });
+  it('equilibrium: 97.592 N·m at the wheel, 11.414 N·m at the motor (÷ 9 ÷ 0.95); the store shows the same', () => {
+    quoted(road * 0.32, 97.592, 5e-4);
+    quoted((road * 0.32) / (9 * 0.95), 11.414, 5e-4);
+    const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    for (let i = 0; i < 600; i += 1) s.step(1 / 60);
+    const ev = s.getMutableState().ev;
+    assert.equal(ev.velocityMps, vb);
+    assert.equal(ev.isBoundaryHeld, true);
+    quoted(ev.motorTorqueNm, (road * 0.32) / (9 * 0.95), 1e-9);
+    quoted(ev.motorRpm, 4500, 1e-9);
+  });
+  it('the one-sided accelerations at v_b: inside +6.292 m/s² (400 N·m), outside −0.185 m/s² (0 N·m)', () => {
+    quoted((10687.5 - road) / m, 6.292, 5e-4);
+    quoted(-road / m, -0.185, 5e-4);
+  });
+});
+
+describe('Slice 11, worked example B: the crossing step at 60 Hz (partially worked)', () => {
+  const h = 1 / 60;
+  const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+  const seen = outcomes(s, 200, h);
+  const first = seen[0];
+  const f0 = P.computeLongitudinalForces(WHEEL_TORQUE_FULL, first.v0, 0, V);
+  const a0 = f0.accelerationMps2;
+  const tc = (vb - first.v0) / a0;
+  it('step 159 (t₀ = 2.633333 s) is the first event: it starts at v₀ = 16.688769 m/s and slides', () => {
+    assert.equal(first.step, 159);
+    quoted((first.step - 1) * h, 2.633333, 5e-7);
+    quoted(first.v0, 16.688769, 5e-7);
+    assert.equal(first.outcome, 'sliding');
+    assert.equal(first.v1, vb);
+  });
+  it('forces at v₀: drag −109.860 N, a₀ = 6.292971 m/s²; Euler would end at 16.793651 m/s, past v_b', () => {
+    quoted(f0.aeroN, -109.86, 5e-4);
+    quoted(a0, 6.292971, 5e-7);
+    quoted(first.v0 + a0 * h, 16.793651, 5e-7);
+    assert.ok(first.v0 + a0 * h > vb);
+  });
+  it('t_c = (v_b − v₀)/a₀ = 10.5502 ms; Δx₁ = 0.176420 m; remainder 6.1164 ms at v_b: Δx₂ = 0.102482 m; step Δx = 0.278902 m', () => {
+    quoted(tc * 1000, 10.5502, 5e-5);
+    assert.equal(first.tc, tc);
+    quoted(0.5 * (first.v0 + vb) * tc, 0.17642, 5e-7);
+    quoted((h - tc) * 1000, 6.1164, 5e-5);
+    quoted(vb * (h - tc), 0.102482, 5e-7);
+    quoted(0.5 * (first.v0 + vb) * tc + vb * (h - tc), 0.278902, 5e-7);
+  });
+  it('every later step is a slide: 41 steps from 159 to 199', () => {
+    assert.ok(seen.every((e) => e.outcome === 'sliding'));
+    assert.equal(seen.length, 200 - 158);
+  });
+});
+
+describe('Slice 11: discrete event time vs the continuous model (exact in the scheme, first order in Δt)', () => {
+  const A = 10687.5 - rollingN;
+  const tTrue = (m / Math.sqrt(A * k)) * Math.atanh(vb * Math.sqrt(k / A));
+  const crossing = (hz) => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    const e = outcomes(s, 3 * hz, 1 / hz)[0];
+    return (e.step - 1) / hz + e.tc;
+  };
+  const rates = [30, 60, 120, 240];
+  const t = rates.map(crossing);
+  it('the continuous model reaches v_b at t* = 2.6439715 s (closed form, tanh)', () => {
+    quoted(tTrue, 2.6439715, 5e-8);
+  });
+  it('the scheme locates its own crossing at 2.6437964, 2.6438836, 2.6439274, 2.6439494 s at 30–240 Hz', () => {
+    [2.6437964, 2.6438836, 2.6439274, 2.6439494].forEach((q, i) => quoted(t[i], q, 5e-8, `${rates[i]} Hz`));
+  });
+  it('errors −175.1, −88.0, −44.1, −22.1 µs: halving with Δt: ratios 1.991, 1.995, 1.998 (→ 2, first order)', () => {
+    const e = t.map((x) => (x - tTrue) * 1e6);
+    [-175.1, -88.0, -44.1, -22.1].forEach((q, i) => quoted(e[i], q, 0.05, `${rates[i]} Hz`));
+    // Halving Δt halves the error: the ratio tends to 2 as Δt → 0 (first order).
+    [1.991, 1.995, 1.998].forEach((q, i) => quoted(e[i] / e[i + 1], q, 5e-4, `ratio ${i}`));
+  });
+});
+
+describe('Slice 11: every lesson scenario produces its intended classification (ADR 0008)', () => {
+  const h = 1 / 60;
+  it('attracting: full throttle from rest slides at +v_b (both sides push onto it)', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    const seen = outcomes(s, 300, h);
+    assert.deepEqual([seen[0].outcome, seen[0].side], ['sliding', 'equilibrium']);
+  });
+  it('transversal inward: from 20 m/s at throttle 0.02 the car coasts down through v_b at step 982', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 0.02, fieldWeakening: false } });
+    s.setVehicleSpeed(20);
+    const seen = outcomes(s, 1200, h);
+    assert.equal(seen.length, 1);
+    assert.deepEqual([seen[0].step, seen[0].outcome, seen[0].side], [982, 'transversal', 'inside']);
+    assert.ok(seen[0].v1 < vb);
+  });
+  it('departure: releasing the throttle to 0.02 while held leaves v_b inward on the next step', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    for (let i = 0; i < 600; i += 1) s.step(h);
+    s.setThrottle(0.02);
+    const seen = outcomes(s, 5, h);
+    assert.deepEqual([seen[0].step, seen[0].outcome, seen[0].side], [1, 'departure', 'inside']);
+    assert.equal(seen.length, 1);
+  });
+  it('transversal outward: in D at throttle 0.15 on a 15 % grade the car rolls back through −v_b at step 2,926', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 0.15, fieldWeakening: false, gradePercent: 15, gearSelector: 'D' } });
+    const seen = outcomes(s, 3000, h);
+    assert.equal(seen.length, 1);
+    assert.deepEqual([seen[0].step, seen[0].outcome, seen[0].side], [2926, 'transversal', 'outside']);
+    assert.ok(seen[0].v1 < -vb);
+  });
+  it('repelling: at −v_b in D, throttle 1, 15 % grade, both sides push away; the integrator picks inside (tie-break)', () => {
+    const b = P.getEvWheelBoundary({ velocityMps: -vb, throttle: 1, fieldWeakening: false, gearSelector: 'D' });
+    const road = P.computeLongitudinalForces(0, -vb, 15, V).netN;
+    const fIn = (b.insideWheelTorqueNm / 0.32 + road) / m;
+    const fOut = (b.outsideWheelTorqueNm / 0.32 + road) / m;
+    // s = −1: s·f_in < 0 (inside pushes inward) and s·f_out > 0 (outside pushes outward).
+    assert.ok(-fIn < 0 && -fOut > 0);
+    quoted(fIn, 5.206, 5e-4);
+    quoted(fOut, -1.272, 5e-4);
+    const copy = { velocityMps: -vb, distanceM: 0 };
+    const res = P.integrateLongitudinalWithBoundary(copy, b.insideWheelTorqueNm, 15, h, b);
+    assert.deepEqual([res.outcome, res.side], ['departure', 'inside']);
+  });
+  it('repelling is unreachable in the store: arriving needs a push onto v_b, and setting −v_b in D latches neutral (B2)', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false, gradePercent: 15, gearSelector: 'D' } });
+    s.setVehicleSpeed(-vb);
+    assert.equal(s.getMutableState().ev.isDirectionInhibited, true);
+    assert.equal(outcomes(s, 30, h).length, 0);
+  });
+});
+
+describe('Slice 11: before B3 (historical fixture, 0b0612e) vs now', () => {
+  const before = readBeforeFixture().results;
+  const rates = [30, 60, 120, 240];
+  it('before: the speed band over 15–20 s is 0.775, 0.381, 0.194, 0.097 km/h at 30–240 Hz (halving: numerical)', () => {
+    const band = before.maxSpeed.byRate.map((mx, i) => kmh(mx - before.minSpeed.byRate[i]));
+    [0.775, 0.381, 0.194, 0.097].forEach((q, i) => quoted(band[i], q, 5e-4, `${rates[i]} Hz`));
+  });
+  it('before: acceleration sign flips 2, 3.6, 6.8, 13.6 per second: the frequency follows the step rate', () => {
+    assert.deepEqual(before.accelerationSignFlips.byRate, [2, 3.6, 6.8, 13.6]);
+  });
+  it('before: max 61.073 km/h at 30 Hz, and the mean sits 0.377, 0.187, 0.091, 0.046 km/h above v_b', () => {
+    quoted(kmh(before.maxSpeed.byRate[0]), 61.073, 5e-4);
+    const above = before.meanSpeed.byRate.map((v) => kmh(v - vb));
+    [0.377, 0.187, 0.091, 0.046].forEach((q, i) => quoted(above[i], q, 5e-4, `${rates[i]} Hz`));
+  });
+  it('before: at 30 Hz the speed even dips to 60.298 km/h, below v_b', () => {
+    quoted(kmh(before.minSpeed.byRate[0]), 60.298, 5e-4);
+    assert.ok(before.minSpeed.byRate[0] < vb);
+  });
+  it('now: held at exactly v_b at every step of 15–20 s at every rate (band 0, no flips)', async () => {
+    const data = await buildCliffData(P);
+    assert.deepEqual(data.now.allHeld, [true, true, true, true]);
+    for (const trace of data.now.trace) assert.ok(trace.every((v) => v === vb));
+  });
+});
+
+describe('Slice 11: chatter vs physical oscillation (tutorial §1)', () => {
+  // A quarter-car bounce, 400 kg on 40,000 N/m: a physical oscillation, f = √(k/m)/2π = 1.59 Hz.
+  const flipsPerS = (hz) => {
+    const mass = 400;
+    const spring = 40000;
+    let x = 0.05;
+    let v = 0;
+    let flips = 0;
+    let last = 0;
+    for (let i = 0; i < 5 * hz; i += 1) {
+      const a = (-spring * x) / mass;
+      v += a / hz; // semi-implicit Euler: keeps the amplitude bounded
+      x += v / hz;
+      if (last !== 0 && Math.sign(a) !== Math.sign(last)) flips += 1;
+      last = a;
+    }
+    return flips / 5;
+  };
+  it('the bounce frequency is 1.59 Hz; its acceleration flips 3.2 times a second at 30, 60, 120 and 240 Hz alike', () => {
+    quoted(Math.sqrt(40000 / 400) / (2 * Math.PI), 1.59, 0.005);
+    for (const hz of [30, 60, 120, 240]) quoted(flipsPerS(hz), 3.2, 0.05, `${hz} Hz`);
+  });
+});
+
+describe('Slice 11: the quarter mile and B9 in the event table', () => {
+  it('quarter mile, EV, 60 Hz: the store interpolates x linearly (13.343745 s); the scheme crosses 400 m 1.12 µs later', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 1 } });
+    const st = s.getMutableState();
+    let t = 0;
+    let scheme = null;
+    while (st.ev.quarterMile === null) {
+      const x0 = st.ev.distanceM;
+      const v0 = st.ev.velocityMps;
+      s.step(1 / 60);
+      if (st.ev.quarterMile !== null) {
+        const a = (st.ev.velocityMps - v0) * 60;
+        scheme = t + (-v0 + Math.sqrt(v0 * v0 + 2 * a * (400 - x0))) / a;
+      }
+      t += 1 / 60;
+    }
+    quoted(st.ev.quarterMile.timeS, 13.343745, 5e-7);
+    quoted((scheme - st.ev.quarterMile.timeS) * 1e6, 1.12, 0.005);
+  });
+  it('the ICE event loop is bounded at 4 events a step; a 0.3 s shift and a step of at most 0.1 s need at most 2', async () => {
+    // MAX_ICE_EVENTS_PER_STEP is private: read it from the source the lesson cites.
+    const src = await readFile(new URL('../../src/physics/simulationStore.ts', import.meta.url), 'utf8');
+    assert.match(src, /^const MAX_ICE_EVENTS_PER_STEP = 4;$/m);
+    // A shift lasts 0.3 s and the store never steps more than 0.1 s, so one step holds at most
+    // one shift end and one new onset: 2 events, half the cap. The cap is a safeguard, not a budget.
+    assert.equal(P.ICE_SHIFT_DURATION_S, 0.3);
+    assert.equal(P.MAX_STEP_DT, 0.1);
+    assert.ok(P.MAX_STEP_DT < P.ICE_SHIFT_DURATION_S);
+    // A full-throttle ICE run at the longest step goes through several upshifts and every step returns.
+    const s = P.createSimulationStore({ initialControls: { throttle: 1 } });
+    let shifts = 0;
+    let wasShifting = false;
+    for (let i = 0; i < 200; i += 1) {
+      s.step(P.MAX_STEP_DT);
+      const now = s.getMutableState().ice.isShifting;
+      if (now && !wasShifting) shifts += 1;
+      wasShifting = now;
+    }
+    assert.ok(shifts >= 3, `shifts ${shifts}`);
+  });
+});
+
+describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
+  const html = await readFile(new URL('../../course/lessons/0011-cliffs-shifts-and-events.html', import.meta.url), 'utf8').catch(() => '');
+
+  it('the embedded CLIFF_DATA is the historical fixture plus a fresh run of today\'s store, exactly', async () => {
+    const match = html.match(/var CLIFF_DATA = (\{.*\});/);
+    assert.ok(match, 'CLIFF_DATA literal not found in the lesson');
+    assert.deepEqual(JSON.parse(match[1]), await buildCliffData(P));
+  });
+
+  // The lesson's hand port sits between the PORT-BEGIN and PORT-END comments and defines `var PORT`.
+  const port = (() => {
+    const m = html.match(/\/\/ PORT-BEGIN[^\n]*\n([\s\S]*?)\/\/ PORT-END/);
+    return m ? new Function(`${m[1]}\nreturn PORT;`)() : null;
+  })();
+  const grades = [-15, -6, 0, 6, 15];
+  const speeds = [-30, -16.755, -3, -0.5, 0.5, 3, 16.755, 30];
+
+  it('PORT.roadLoadN equals computeLongitudinalForces(0, v, grade).netN on a grid of speeds and grades', () => {
+    assert.ok(port, 'PORT block not found in the lesson');
+    for (const g of grades) for (const v of speeds) {
+      quoted(port.roadLoadN(v, g), P.computeLongitudinalForces(0, v, g, V).netN, 1e-9, `v ${v} grade ${g}`);
+    }
+  });
+
+  it('PORT.classify agrees with the integrator\'s rule (slide / inside / outside) for every boundary on a grid', () => {
+    assert.ok(port, 'PORT block not found in the lesson');
+    const h = 1 / 60;
+    const torques = [-3420, -400, -97.592, 0, 97.592, 400, 3420];
+    let cases = 0;
+    for (const g of grades) for (const sgn of [1, -1]) for (const tIn of torques) for (const tOut of torques) {
+      const vb = sgn * 16.755161;
+      const boundary = { speedMps: Math.abs(vb), insideWheelTorqueNm: tIn, outsideWheelTorqueNm: tOut };
+      const state = { velocityMps: vb, distanceM: 0 };
+      const res = P.integrateLongitudinalWithBoundary(state, tIn, g, h, boundary);
+      const expected = res.outcome === 'sliding' ? 'slide' : res.side;
+      assert.equal(port.classify(vb, tIn, tOut, g), expected, `vb ${vb} in ${tIn} out ${tOut} grade ${g}`);
+      cases += 1;
+    }
+    assert.equal(cases, 490);
+  });
+
+  it('PORT.crossingTime equals the integrator\'s crossingTimeS bit for bit on crossing steps from 30 to 240 Hz', () => {
+    assert.ok(port, 'PORT block not found in the lesson');
+    const vb = 16.755161;
+    const boundary = { speedMps: vb, insideWheelTorqueNm: 3420, outsideWheelTorqueNm: 0 };
+    let cases = 0;
+    for (const hz of [30, 45, 60, 120, 240]) for (const gap of [1e-6, 0.01, 0.05]) {
+      const h = 1 / hz;
+      const v0 = vb - gap;
+      const a0 = P.computeLongitudinalForces(3420, v0, 0, V).accelerationMps2;
+      if (v0 + a0 * h <= vb) continue;
+      const res = P.integrateLongitudinalWithBoundary({ velocityMps: v0, distanceM: 0 }, 3420, 0, h, boundary);
+      assert.equal(port.crossingTime(v0, a0, vb, h), res.crossingTimeS, `${hz} Hz gap ${gap}`);
+      cases += 1;
+    }
+    assert.ok(cases >= 12, `cases ${cases}`);
+  });
+});
