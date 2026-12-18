@@ -177,7 +177,7 @@
           <p><button type="button" id="chatter-reset">Reset</button></p>
           <svg id="chatter-plot" width="560" height="280" role="img" aria-labelledby="chatter-svg-title chatter-svg-desc">
             <title id="chatter-svg-title">EV speed in km/h against time from 15 to 16 s, before B3 and now, at the selected step rate</title>
-            <desc id="chatter-svg-desc">Before B3 the speed zig-zags above the cliff speed; now it is a flat line on it. The numbers are in the table below.</desc>
+            <desc id="chatter-svg-desc">Before B3 the speed zig-zags across the cliff speed, mostly above it and sometimes dipping below; now it is a flat line on it. The numbers are in the table below.</desc>
           </svg>
           <p id="chatter-summary" class="muted" aria-live="polite"></p>
           <div class="table-scroll" tabindex="0" role="group" aria-label="Chatter table, scrolls sideways">
@@ -456,7 +456,7 @@
             attract: { side: 1, throttle: 100, grade: 0, store: 'In the store at 60 Hz: the launch reaches v_b in step 159 and slides from then on (outcome "sliding").' },
             inward: { side: 1, throttle: 2, grade: 0, store: 'In the store at 60 Hz: coasting down from 20 m/s, the car crosses v_b inwards in step 982 (outcome "transversal", side inside); lifting to 2 % while held, it leaves v_b in the next step (outcome "departure", side inside).' },
             outward: { side: -1, throttle: 15, grade: 15, store: 'In the store at 60 Hz: in D at 15 % throttle the car rolls back down the hill and crosses −v_b outwards in step 2,926 (outcome "transversal", side outside).' },
-            repel: { side: -1, throttle: 100, grade: 15, store: 'In the store this cannot happen: reaching −v_b needs a push onto it, and setting the speed to −v_b while in D is a direction change that B2 refuses (latched neutral). The integrator\'s tie-break picks inside.' },
+            repel: { side: -1, throttle: 100, grade: 15, store: 'None of the lesson\'s store scenarios reaches this. The usual ways in pass through −v_b (transversal), and setting the speed to −v_b while in D is a direction change that B2 refuses (latched neutral). A step that happened to end exactly on −v_b, followed by more throttle, could reach it. The integrator\'s tie-break picks inside.' },
           };
           var NAMES = {
             slide: 'Attracting: both sides push onto the cliff speed, so the car slides along it (outcome "sliding").',
@@ -613,16 +613,36 @@
               locateSummary.textContent = 'Type a start speed between 16 and 17 m/s.';
               return;
             }
+            var cliff = { label: 'v_b', className: 'p2-series-1', points: [[0, VB], [hMs, VB]] };
+            var text;
+            if (v0 >= VB) {
+              // Above v_b the motor gives the outside torque, 0 N·m (field weakening off); on v_b the rule decides first (L284).
+              var aOut = PORT.roadLoadN(v0, 0) / PORT.MASS_KG;
+              var down = PORT.crossingStep(v0, aOut, VB, h).crossing;
+              var path0 = v0 === VB ? [[0, VB], [hMs, VB]] : down ? [[0, v0], [1000 * down.tc, VB], [hMs, VB]] : [[0, v0], [hMs, v0 + aOut * h]];
+              var yAbove = [VB - 0.01, v0 + 0.02];
+              if (v0 === VB) {
+                text = 'The step starts exactly on v_b, so there is nothing to locate: it goes straight to the rule (L284), which at full throttle on the flat says slide. The car stays on v_b.';
+              } else if (down) {
+                text = 'The step starts above v_b, where the motor gives 0 N·m (field weakening off), so the car slows at ' + fmt(aOut, 6) +
+                  ' m/s² and crosses v_b from above at t_c = ' + fmt(1000 * down.tc, 4) + ' ms. The rule says slide, so it holds v_b for the rest of the step; the step moves ' +
+                  fmt(down.dx1 + down.dx2, 6) + ' m.';
+              } else {
+                text = 'The step starts above v_b, where the motor gives 0 N·m (field weakening off), so the car slows at ' + fmt(aOut, 6) +
+                  ' m/s² and ends at ' + fmt(v0 + aOut * h, 6) + ' m/s, still above v_b: no crossing in this step.';
+              }
+              locateChart.update({
+                xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: yAbove,
+                series: [{ label: v0 === VB ? 'held (slide)' : down ? 'the store' : 'Euler, outside torque', className: 'p2-series-2', points: path0 }, cliff],
+              });
+              locateSummary.textContent = text;
+              return;
+            }
             var a0 = (FULL_WHEEL_TORQUE_NM / PORT.WHEEL_RADIUS_M + PORT.roadLoadN(v0, 0)) / PORT.MASS_KG;
             var v1u = v0 + a0 * h;
             var euler = { label: 'Euler, unsplit', className: 'p2-series-2', points: [[0, v0], [hMs, v1u]] };
-            var cliff = { label: 'v_b', className: 'p2-series-1', points: [[0, VB], [hMs, VB]] };
             var y = [Math.min(v0, VB) - 0.01, Math.max(v1u, VB) + 0.5 * Math.abs(v1u - v0) + 0.01]; // headroom for the legend
-            var text;
-            if (v0 >= VB) {
-              text = 'The step starts at or above v_b, so there is nothing to cross from below: a start exactly on v_b goes straight to the rule (L284).';
-              locateChart.update({ xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: y, series: [euler, cliff] });
-            } else if (PORT.crossingStep(v0, a0, VB, h).crossing === null) {
+            if (PORT.crossingStep(v0, a0, VB, h).crossing === null) {
               text = 'No crossing: the Euler line ends at ' + fmt(v1u, 6) + ' m/s, ' + (v1u === VB ? 'exactly on v_b (not a crossing: the next step starts on it).' : 'still below v_b.') +
                 ' The step is a plain Euler step, a₀ = ' + fmt(a0, 6) + ' m/s².';
               locateChart.update({ xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: y, series: [euler, cliff] });

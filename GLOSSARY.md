@@ -350,7 +350,7 @@ The rule the store applies at a Torque Cliff, where the force jumps: compare the
 
 ## Sliding Equilibrium
 
-The state in which both sides of a discontinuity push a quantity onto it, so it stays exactly there, held by the one average of the two sides that gives zero net rate (Filippov's convex combination). At the EV's Torque Cliff the speed holds $v_b$ = 16.755161 m/s with the Equilibrium Torque. It is the exact answer of the idealised model, the limit numerical chatter tends to as the step shrinks, and not a claim about real motors. It is not an oscillation: nothing moves.
+The state in which both sides of a discontinuity push a quantity onto it, so it stays exactly there, held by the one average of the two sides that gives zero net rate (Filippov's convex combination). At the EV's Torque Cliff with field weakening off, the speed holds $v_b$ = 16.755161 m/s with the Equilibrium Torque (with field weakening on, the cliff is at 18,000 rpm instead). It is the exact answer of the idealised model, the limit numerical chatter tends to as the step shrinks, and not a claim about real motors. It is not an oscillation: nothing moves.
 
 *Code:* `writeHeldForces` in `src/physics/vehicleDynamics.ts`; `ev.isBoundaryHeld`; taught in Slice 11.
 

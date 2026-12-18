@@ -171,7 +171,7 @@ The same table appears in the lesson and the lab (contract R6.2).
 
 **Question:** what does the motor push with, as a function of speed?
 
-$$F_t(v) = \begin{cases} F_{full} & |v| \le v_b \\ 0 & |v| > v_b \end{cases} \qquad a(v) = \frac{F_t(v) + F_{road}(v)}{m}$$
+$$F_t(v) = \begin{cases} F_{full} & |v| \le |v_b| \\ 0 & |v| > |v_b| \end{cases} \qquad a(v) = \frac{F_t(v) + F_{road}(v)}{m}$$
 
 with $F_{full}$ = 10,687.5 N at full throttle in D (it scales with throttle). The inside interval is closed ($\le$): at exactly $v_b$ the motor still gives full torque, matching the envelope's `<=`.
 
@@ -241,7 +241,7 @@ Filippov replaces the jump with the set of all averages of the two sides: at $v_
 
 There is a second way to see it. Chatter switches between the two sides; a fine enough chatter spends a fraction $\alpha$ of its time on the inside, so its *average* force is the Filippov force. The sliding equilibrium is the limit the chatter is trying to reach as the step goes to zero, which is why the chatter's band shrinks towards $v_b$ as the step halves. Lab stage 4 shows the same thing with a stock level: an hourly batch that chatters spends exactly the Filippov fraction of its hours replenishing.
 
-The repelling case is where the convex hull does not give one answer: both $v_b$ and either side are solutions. The code's tie-break (inside) matches the envelope's closed `<=` interval. It cannot happen in the store: arriving at $-v_b$ needs a push onto it, and setting the speed to $-v_b$ while in D is a direction change that B2 refuses (latched neutral). The lab checks the integrator's tie-break directly.
+The repelling case is where the convex hull does not give one answer: both $v_b$ and either side are solutions. The code's tie-break (inside) matches the envelope's closed `<=` interval. None of the slice's store scenarios reaches it. The usual ways in pass through $-v_b$ (transversal), and setting the speed to $-v_b$ while in D is a direction change that B2 refuses (latched neutral). It is not impossible: a step that happened to end exactly on $-v_b$, followed by more throttle, would start the next step on a repelling boundary. The lab checks the integrator's tie-break directly.
 
 </details>
 
@@ -330,7 +330,7 @@ The store finds three kinds of event inside a step. All three use the scheme's s
 | **Code** | [`recordQuarterMile`, L192–200](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/simulationStore.ts#L192-L200) | [`upshiftCrossingS`, L450–461](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/simulationStore.ts#L450-L461) | [`splitAtCrossing`, `vehicleDynamics.ts` L362](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L362) |
 | **Guarded by** | `baselines.test.ts` (quarter-mile times) | `shiftEvent.test.ts` | `torqueCliff.test.ts` |
 
-The two comparisons differ, and both are right. The upshift *must* start when $v$ reaches $v^*$, even at the step's last instant, or the shift would start one step late. The cliff can afford a strict test because a step that ends on $v_b$ is caught by the next step's exact-equality check (L284). What matters is that no case falls between the two tests.
+The two comparisons differ, and both are right. A step that ends exactly on $v^*$ could leave the onset to the next step, which starts at the same instant: the drivetrain begins an upshift at a step's start when the coupled engine speed is at least 6,200 rpm. But that check recomputes rpm from $v^*$, and in gears 2 and 4 the round trip gives 9.1 × 10⁻¹³ rpm *less* than 6,200, so the check fails and the shift would start one step late. Accepting $s = \Delta t$ starts the shift at the exact instant without depending on that rounding, and the step's end state already shows the shift. The cliff can afford a strict test because a step that ends on $v_b$ is caught by the next step's exact-equality check (L284). What matters is that no case falls between the two tests.
 
 ### Bounded event loops
 

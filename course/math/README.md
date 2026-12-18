@@ -25,7 +25,7 @@ No entries yet.
 ### Piecewise function and one-sided limits (Slice 11)
 
 - **Used for:** describing a force that jumps at a threshold, such as the EV's motor torque at its Torque Cliff, and reading which way each side pushes.
-- **Statement:** $F_t(v) = F_{full}$ for $|v| \le v_b$ and $0$ for $|v| > v_b$ (an **engineering assumption**: the idealised cliff). At $v_b$ the function has two one-sided values; the accelerations $f_{in}$ and $f_{out}$ just inside and just outside are what decide the motion there. Measured: at $v_b$ = 16.755161 m/s, $f_{in}$ = +6.292 m/s² and $f_{out}$ = −0.185 m/s² at full throttle.
+- **Statement:** with field weakening off, $F_t(v) = F_{full}$ for $|v| \le v_b$ and $0$ for $|v| > v_b$, with $v_b > 0$ the cliff speed (an **engineering assumption**: the idealised cliff; with field weakening on, the torque decays above $v_b$ instead and the cliff moves to 18,000 rpm). At $v_b$ the function has two one-sided values; the accelerations $f_{in}$ and $f_{out}$ just inside and just outside are what decide the motion there. Measured: at $v_b$ = 16.755161 m/s, $f_{in}$ = +6.292 m/s² and $f_{out}$ = −0.185 m/s² at full throttle.
 - **Units:** N / kg = m/s².
 - **In code:** `getEvWheelBoundary` describes the two sides; `classifyBoundary` evaluates them, [`vehicleDynamics.ts` L205–213](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L205-L213); reproduced by *Slice 11, worked example A* in `scripts/__tests__/slice-11-numbers.test.mjs`.
 - **Taught in:** [Slice 11](../index.html#slice-11). **Builds on:** Rate of change as change over time.

@@ -204,7 +204,7 @@ describe('Slice 11: every lesson scenario produces its intended classification (
     const res = P.integrateLongitudinalWithBoundary(copy, b.insideWheelTorqueNm, 15, h, b);
     assert.deepEqual([res.outcome, res.side], ['departure', 'inside']);
   });
-  it('repelling is unreachable in the store: arriving needs a push onto v_b, and setting −v_b in D latches neutral (B2)', () => {
+  it('repelling: the lesson cannot teleport onto −v_b in D, because B2 latches neutral (no lesson scenario reaches it)', () => {
     const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false, gradePercent: 15, gearSelector: 'D' } });
     s.setVehicleSpeed(-vb);
     assert.equal(s.getMutableState().ev.isDirectionInhibited, true);
@@ -280,6 +280,13 @@ describe('Slice 11: the quarter mile and B9 in the event table', () => {
     }
     quoted(st.ev.quarterMile.timeS, 13.343745, 5e-7);
     quoted((scheme - st.ev.quarterMile.timeS) * 1e6, 1.12, 0.005);
+  });
+  it('B9 onset at the step end: rpm recomputed from v* is 9.1e-13 below 6,200 in gears 2 and 4, so the drivetrain\'s own check would miss it', () => {
+    const diff = [1, 2, 3, 4, 5].map((g) => P.wheelCoupledRpm(P.iceUpshiftSpeedMps(g), 1, P.getIceGearRatio(g) * P.ICE_FINAL_DRIVE) - P.ICE_UPSHIFT_RPM);
+    assert.ok(diff[1] < 0 && diff[3] < 0, `gears 2, 4: ${diff}`);
+    assert.ok(diff[0] >= 0 && diff[2] >= 0 && diff[4] >= 0, `gears 1, 3, 5: ${diff}`);
+    quoted(-diff[1], 9.1e-13, 5e-15);
+    quoted(-diff[3], 9.1e-13, 5e-15);
   });
   it('the ICE event loop is bounded at 4 events a step; a 0.3 s shift and a step of at most 0.1 s need at most 2', async () => {
     // MAX_ICE_EVENTS_PER_STEP is private: read it from the source the lesson cites.
