@@ -331,6 +331,21 @@ describe('Slice 11, check answers and the maths section', () => {
     quoted(fOut, -0.185, 5e-4);
     assert.ok(fIn < 0 && fOut <= 0);
   });
+  it('lesson §2 and check 2.4: one-sided accelerations for the four presets (m/s²)', () => {
+    const f = (v, grade, throttle) => {
+      const roadN = P.computeLongitudinalForces(0, v, grade, V).netN;
+      return [(throttle * WHEEL_TORQUE_FULL / 0.32 + roadN) / m, roadN / m];
+    };
+    // Full throttle up a 15 % grade, forwards: still attracting.
+    const [a, b] = f(vb, 15, 1);
+    quoted(a, 4.839, 5e-4);
+    quoted(b, -1.639, 5e-4);
+    // D at throttle 0.15 rolling back down 15 % at −v_b: s = −1, s·f_in ≥ 0 and s·f_out > 0, transversal outward.
+    const [c, d] = f(-vb, 15, 0.15);
+    quoted(c, -0.3, 5e-4);
+    quoted(d, -1.272, 5e-4);
+    assert.ok(-c >= 0 && -d > 0);
+  });
   it('check 4.4: at 1/30 s from Example B\'s v₀ and a₀, t_c is still 10.5502 ms and the slide lasts 22.7831 ms', () => {
     const v0 = 16.68876860276806;
     const a0 = P.computeLongitudinalForces(WHEEL_TORQUE_FULL, v0, 0, V).accelerationMps2;
@@ -494,7 +509,7 @@ describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
     const m = html.match(/\/\/ PORT-BEGIN[^\n]*\n([\s\S]*?)\/\/ PORT-END/);
     return m ? new Function(`${m[1]}\nreturn PORT;`)() : null;
   })();
-  const grades = [-15, -6, 0, 6, 15];
+  const grades = [0, 6, 15]; // the store clamps the grade to 0–15 %
   const speeds = [-30, -16.755, -3, -0.5, 0.5, 3, 16.755, 30];
 
   it('PORT.roadLoadN equals computeLongitudinalForces(0, v, grade).netN on a grid of speeds and grades', () => {
@@ -510,6 +525,7 @@ describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
     const torques = [-3420, -400, -97.592, 0, 97.592, 400, 3420];
     let cases = 0;
     for (const g of grades) for (const sgn of [1, -1]) for (const tIn of torques) for (const tOut of torques) {
+      if (tIn === tOut) continue; // no jump: the integrator does not classify (hasJump, L274–280)
       const vb = sgn * 16.755161;
       const boundary = { speedMps: Math.abs(vb), insideWheelTorqueNm: tIn, outsideWheelTorqueNm: tOut };
       const state = { velocityMps: vb, distanceM: 0 };
@@ -518,7 +534,7 @@ describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
       assert.equal(port.classify(vb, tIn, tOut, g), expected, `vb ${vb} in ${tIn} out ${tOut} grade ${g}`);
       cases += 1;
     }
-    assert.equal(cases, 490);
+    assert.equal(cases, 252);
   });
 
   it('PORT.crossingTime equals the integrator\'s crossingTimeS bit for bit on crossing steps from 30 to 240 Hz', () => {
