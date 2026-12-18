@@ -72,7 +72,7 @@ A fixed-step integrator cannot see the valley's bottom. It looks at the speed on
 | --- | --- | --- | --- |
 | Speed or position | Zig-zags 0.775, 0.381, 0.194, 0.097 km/h wide at 30, 60, 120, 240 Hz | Oscillates at 1.59 Hz | Exactly $v_b$ at every step |
 | Acceleration sign flips per second | 2, 3.6, 6.8, 13.6 at those rates | 3.2 at every rate | 0 |
-| Halve the step | The band halves and the flips double | Nothing changes | Nothing changes |
+| Halve the step | The band halves and the flips roughly double | Nothing changes | Nothing changes |
 | What it is | **Numerical chatter**: an artefact of the step | A property of the physics | **Sliding equilibrium**: the model's exact answer |
 
 Numerical chatter scales with the step because the step *is* its cause. A real oscillation has its own frequency, set by mass and stiffness. (ADR 0008 quotes 3.4 flips per second at 60 Hz from an earlier measurement; the fixture's 15–20 s window gives 3.6.)
@@ -109,7 +109,7 @@ At 60 Hz from rest, step 159 starts at $t_0$ = 2.633333 s with $v_0$ = **16.6887
 <details>
 <summary>Answer</summary>
 
-$t_c = (16.755161 - 16.688769)/6.292971$ = **10.5502 ms**, and $\Delta x_1$ = **0.176420 m**. At $v_b$ the point is attracting (Example A), so the car **slides** for the remaining $h - t_c$ = **6.1164 ms** at exactly $v_b$: $\Delta x_2 = v_b (h - t_c)$ = **0.102482 m**. The whole step moves **0.278902 m** and ends exactly on $v_b$. Every later step starts exactly on $v_b$ and slides again: 41 steps from 159 to 199 in the first 200.
+$t_c = (16.755161 - 16.688769)/6.292971$ = **10.5502 ms**, and $\Delta x_1$ = **0.176420 m**. At $v_b$ the point is attracting (Example A), so the car **slides** for the remaining $h - t_c$ = **6.1164 ms** at exactly $v_b$: $\Delta x_2 = v_b (h - t_c)$ = **0.102482 m**. The whole step moves **0.278902 m** and ends exactly on $v_b$. Every later step starts exactly on $v_b$ and slides again: 42 steps, 159 to 200, in the first 200.
 
 </details>
 
@@ -134,7 +134,7 @@ const tc = step;
 **The chatter does not come back.** The step still snaps to $v_b$ and applies the rule, so the car still slides at exactly $v_b$, at every rate. What goes wrong is **where and when** the event happens:
 
 - **Step 159:** the step now moves $\tfrac12(v_0 + v_b)h$ = **0.278699 m** instead of 0.278902 m: **0.203 mm short**, and the car stays behind by that much for the rest of the run (312.9926 m instead of 312.9928 m after 20 s).
-- **Coasting down, step 982:** the car is held on $v_b$ = 16.755161 m/s at the end of the step instead of reaching **16.754779 m/s**: the crossing is booked a whole remainder late, and the car leaves $v_b$ only in the next step.
+- **Coasting down, step 982:** the step ends exactly on $v_b$ = 16.755161 m/s (a transversal step with a zero-length remainder, not a hold) instead of reaching **16.754779 m/s**: the crossing is booked a whole remainder late, and the car leaves $v_b$ only in the next step.
 
 - **The energy ledger:** its residual still closes, but only because it books the snap from the Euler speed to $v_b$ as **constraint work**: −1,062.0 J over a 20 s run at 60 Hz, where the correct code books none. The residual cannot see the bug; the constraint-work heading can.
 
@@ -192,12 +192,12 @@ $$(v_0 - v_b)(v_1^u - v_b) < 0, \qquad v_1^u = v_0 + a_0 h$$
 $$t_c = \frac{v_b - v_0}{a_0}, \qquad 0 < t_c < h$$
 
 - **Dimensional check:** (m/s) / (m/s²) = s.
-- **Label:** an **exact identity** of the scheme: the scheme's speed *is* that straight line. Strictness matters: a step that ends exactly on $v_b$ is not a crossing (the product is 0); the next step then *starts* on $v_b$, and the rule is applied there (a departure or a slide). A step that starts exactly on $v_b$ is never a crossing for the same reason.
+- **Label:** an **exact identity** of the scheme: the scheme's speed *is* that straight line. (The code's comment above `integrateLongitudinalWithBoundary`, L237–239, calls $t_c$ "an engineering assumption, not an identity": it means $t_c$ *as the true crossing time*, which is the next bullet's point. Both readings hold; this slice keeps them apart.) Strictness matters: a step that ends exactly on $v_b$ is not a crossing (the product is 0); the next step then *starts* on $v_b$, and the rule is applied there (a departure or a slide). A step that starts exactly on $v_b$ is never a crossing for the same reason.
 - **The continuous model** curves: with full torque and no grade, $m\,\dot v = A - k v^2$ with $A = F_{full} - C_{rr}mg$ = 10,493.262 N, which integrates to
 
 $$t^* = \frac{m}{\sqrt{A k}}\,\operatorname{artanh}\!\left(v_b\sqrt{k/A}\right) = 2.6439715\ \text{s}$$
 
-- **Label:** a **numerical approximation**. The scheme's event time differs from $t^*$ by a first-order error: about 88 µs at 60 Hz, halving each time the step halves.
+- **Label:** the closed form is exact for the continuous model; the scheme's event time, used as an estimate of $t^*$, is a **numerical approximation**. It differs from $t^*$ by a first-order error: about 88 µs at 60 Hz, halving each time the step halves.
 
 | Rate | Scheme's crossing, $t_0 + t_c$ (s) | Error from $t^*$ (µs) | Ratio of errors |
 | --- | --- | --- | --- |
@@ -270,7 +270,7 @@ Reproduced by: *Slice 11: discrete event time vs the continuous model* and *Slic
 
 ## 4. Code walkthrough
 
-Detection and location live in [`integrateLongitudinalWithBoundary`, `vehicleDynamics.ts` L282–293](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L282-L293):
+Detection and location live in [`integrateLongitudinalWithBoundary`, `vehicleDynamics.ts` L282–294](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L282-L294):
 
 ```ts
 if (hasJump) {
@@ -325,8 +325,8 @@ The store finds three kinds of event inside a step. All three use the scheme's s
 | **Detects** | $x$ passes 400 m | $v$ reaches $v^*$, the gear's 6,200 rpm speed | $v$ crosses $\pm v_b$ |
 | **Locates with** | Linear interpolation in $x$ between the step's ends | $s^* = (v^* - v_0)/a$ | $t_c = (v_b - v_0)/a_0$ |
 | **Then** | Records a time; the motion is unchanged | Splits the step; the shift starts at $s^*$ and ends exactly 0.3 s later | Splits the step; slides, or continues on the destination side |
-| **Comparison** | `span > 0` | `s <= input.dt`: a crossing exactly at the step's end counts | Strict `< 0`: a step ending exactly on $v_b$ does not |
-| **Exact in the scheme?** | No: $x$ is quadratic within a step. At 60 Hz the EV's 13.343745 s is 1.12 µs before the scheme's own crossing | Yes | Yes |
+| **Comparison** | `distanceM < 400` returns early, so a step ending exactly on 400 m counts (`span > 0` only guards the division) | `s <= input.dt`: a crossing exactly at the step's end counts | Strict `< 0`: a step ending exactly on $v_b$ does not |
+| **Exact in the scheme?** | No: $x$ is quadratic within a step. At 60 Hz the EV's 13.343745 s (default settings, field weakening on) is 1.12 µs before the scheme's own crossing | Yes | Yes |
 | **Code** | [`recordQuarterMile`, L192–200](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/simulationStore.ts#L192-L200) | [`upshiftCrossingS`, L450–461](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/simulationStore.ts#L450-L461) | [`splitAtCrossing`, `vehicleDynamics.ts` L362](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L362) |
 | **Guarded by** | `baselines.test.ts` (quarter-mile times) | `shiftEvent.test.ts` | `torqueCliff.test.ts` |
 
@@ -364,7 +364,7 @@ Slice 10's three questions apply to events too.
 
 ## Common Misconceptions
 
-- **"Chatter is the car oscillating."** It is the step: its frequency doubles and its band halves when the step halves. A physical oscillation keeps its own frequency (1.59 Hz for the quarter-car, at every rate).
+- **"Chatter is the car oscillating."** It is the step: its frequency roughly doubles and its band halves when the step halves. A physical oscillation keeps its own frequency (1.59 Hz for the quarter-car, at every rate).
 - **"Exact event location means the exact event time."** It means exact *within the scheme*. The scheme's crossing is still 88.0 µs early at 60 Hz, a first-order error inherited from the steps before.
 - **"Delaying the crossing to the step end brings the chatter back."** It does not: the slide rule still holds the car. It introduces a timing and distance error instead. The chatter comes from integrating past $v_b$ without the rule.
 - **"If the energy ledger closes, the event handling is right."** Both sabotages leave the residual at round-off. Conservation is about bookkeeping; event timing is about accuracy. Read the headings too: the late event shows up as a kilojoule of constraint work.
@@ -404,7 +404,7 @@ Six skills, after the lab. The objective each question checks is in brackets.
 2. At $+v_b$: $f_{in}$ = −0.0553 m/s² and $f_{out}$ = −0.185 m/s², so $s f_{in} < 0$ and $s f_{out} \le 0$: **transversal inward**. The step starts exactly on $v_b$, so its outcome is a **departure**, side **inside** (the lesson's "Lift to 2 %" preset).
 3. The loop would stop splitting after the second event; the rest of the step would run unsplit, and the third event would be handled at the next step boundary, late by up to the remainder. The step still finishes.
 4. $t_c$ does not depend on $h$: still **10.5502 ms**, since $(v_b - v_0)/a_0$ has no $h$ in it (the crossing is inside the longer step too). The slide lasts $1/30 - 0.0105502$ = **22.7831 ms**.
-5. The car is never held: it chatters again just above $v_b$, at 2.8, 6 and 12.8 sign flips per second at 30, 60 and 120 Hz, peaking at 61.029 km/h at 30 Hz. The cliff tests, five energy-ledger tests that check how the slide is booked, and the state fingerprint catch it (29 of 330 tests fail at `a5e4bad`). The ledger's residual alone cannot: it still closes, with no constraint work at all.
+5. The car is never held: it chatters again just above $v_b$, at 2.8, 6 and 12.8 sign flips per second at 30, 60 and 120 Hz, peaking at 61.029 km/h at 30 Hz. The cliff tests, five energy-ledger tests that expect the car to be held, and the state fingerprint catch it (29 of 330 tests fail at `a5e4bad`). The ledger's residual alone cannot: it still closes, with no constraint work at all.
 6. Exact: $t_c$ is where the scheme's speed reaches $v_b$. Approximation: the scheme's event time as the continuous model's (88.0 µs early at 60 Hz, first order). Assumption: the cliff itself, and the Filippov rule as the chosen solution.
 
 </details>

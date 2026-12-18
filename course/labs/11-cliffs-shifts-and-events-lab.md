@@ -61,7 +61,7 @@ Apply this one-line change to `src/physics/vehicleDynamics.ts` L362 (do not comm
 
 **Failing tests (reproduced at a5e4bad with `npx vitest run`, by hand: the count is not in the number tests):** 13 of 330:
 
-- `torqueCliff.test.ts` (9): the crossing step ending exactly on $v_b$; the transversal crossings at throttle 0.02 and in R on a 15 % grade; the work over the sub-intervals equalling $\Delta KE$ in crossing steps; the readouts of a transversal step; the convergence ratios of scenarios S1, S4 and S10; and the integrator's own work report over 60 s;
+- `torqueCliff.test.ts` (9): the crossing step ending exactly on $v_b$; the transversal crossings at throttle 0.02 and in R on a 15 % grade; the work over the sub-intervals equalling $\Delta KE$ in crossing steps; the readouts of a transversal step; the convergence ratios of scenarios S1, S4 and S10; and the integrator's own work report over 60 s (the test titled "work–energy ledger closes over 60 s": despite its name it sums `integrateLongitudinalWithBoundary`'s `tractiveWorkJ + roadWorkJ`, which has no constraint term, not the energy ledger);
 - `params.test.ts` (2): the whole-state fingerprint;
 - `shiftEvent.test.ts` (1): every EV state leaf after every step;
 - `baselines.test.ts` (1): the EV speed envelope with field weakening off.
@@ -106,7 +106,7 @@ The crossing is still located exactly; only the slide is gone, so the attracting
 
 **The chatter comes back.** From $v_b$ the car continues with the inside's full torque for the rest of the step, overshoots, coasts back down at −0.185 m/s², and crosses again. It is never held. The acceleration changes sign **2.8, 6 and 12.8 times a second** at 30, 60 and 120 Hz, and the speed peaks at **61.029, 60.649 and 60.502 km/h**: the band roughly halves and the frequency roughly doubles as the step halves. That is numerical chatter (lesson §3), now only above $v_b$ (it bottoms out near 60.32 km/h), because every crossing is located exactly.
 
-**What the failures teach.** ADR 0008 rejected "event split without the sliding rule" for exactly this reason: locating events is necessary but not sufficient at an attracting discontinuity. The energy ledger's five failures check *how the hold is booked* (the sink must report a held sub-interval), not the residual: the residual closes, with no constraint work at all (|r| ≤ $10^{-6}$ J). Conservation cannot see chatter.
+**What the failures teach.** ADR 0008 rejected "event split without the sliding rule" for exactly this reason: locating events is necessary but not sufficient at an attracting discontinuity. The energy ledger's five failures all fail because the car is never held (three expect some held steps, two expect the outcome `sliding`), not on any booked value: the residual closes, with no constraint work at all (|r| ≤ $10^{-6}$ J). Conservation cannot see chatter.
 
 **The two sabotages together.** Delaying the crossing (S1) is an **accuracy** bug: right behaviour, wrong time and place. Removing the rule (S2) is a **behaviour** bug: the wrong answer to "what does the car do at $v_b$". Neither breaks **conservation**.
 
@@ -246,7 +246,7 @@ function locateCrossing(v0: number, a0: number, h: number, threshold: number): n
 
 Before running, write down which of your 5 tests fail and what each failure message will show. Then run it. (Reproduced at a5e4bad: the same 3 fail as with the stub; Example B reports 16.6667 ms instead of 10.5502 ms.) Which of your tests would still pass if the colleague had returned `h / 2`? What does that tell you about testing a locator with one example?
 
-**Compare with the merged implementation:** the detection in [`integrateLongitudinalWithBoundary`, `vehicleDynamics.ts` L282–293](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L282-L293) and the location at [L362](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L362). Three differences to think about. Production checks both $+v_b$ and $-v_b$ in one expression, because it does not know which way the car is going; yours takes one threshold. Production sends a step that *starts* exactly on $v_b$ to the rule first (L284), so it never asks the locator about it. And B9's [`upshiftCrossingS` (`simulationStore.ts` L450–461)](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/simulationStore.ts#L450-L461) accepts a crossing exactly at the step's end (`s <= input.dt`): why must a shift onset do that, when the cliff need not?
+**Compare with the merged implementation:** the detection in [`integrateLongitudinalWithBoundary`, `vehicleDynamics.ts` L282–294](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L282-L294) and the location at [L362](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L362). Three differences to think about. Production checks both $+v_b$ and $-v_b$ in one expression, because it does not know which way the car is going; yours takes one threshold. Production sends a step that *starts* exactly on $v_b$ to the rule first (L284), so it never asks the locator about it. And B9's [`upshiftCrossingS` (`simulationStore.ts` L450–461)](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/simulationStore.ts#L450-L461) accepts a crossing exactly at the step's end (`s <= input.dt`): why must a shift onset do that, when the cliff need not?
 
 **Compare with the lesson's port** (contract R16.3): lesson 0011's script has a block between `PORT-BEGIN` and `PORT-END` with hand-ported `roadLoadN`, `classify` and `crossingTime`, citing `vehicleDynamics.ts` L55–89, L205–213 and L362 at a5e4bad. Read it next to the real functions. Which detail of `computeLongitudinalForces` does the port leave out, and why is that safe for the speeds the lesson uses? (Hint: L71–79.) The slice's number tests check the port against production on a grid; run them with `node --test --test-name-pattern="hand port" scripts/__tests__/slice-11-numbers.test.mjs`.
 
@@ -284,6 +284,7 @@ A warehouse holds **620 units** of a part at hour 0. Customers take **40 units/h
 3. **An hourly batch.** The planning system books the stock once an hour, with the rates it sees at the start of the hour. Simulate hours 1–12. What does the stock do after it reaches 500, and in how many hours of every three does the supplier deliver?
 4. **A different comparison.** The rule is changed to "at or below 500". What does the batch do now?
 5. **The fix.** What should the planning system do at the reorder point instead?
+6. **Locate it inside the hour.** Start at **630** units instead. When does the continuous stock reach 500? What does the hourly batch book for the hour that contains that instant, and how would you split that hour at the event?
 
 <details>
 <summary>Answer</summary>
@@ -293,6 +294,7 @@ A warehouse holds **620 units** of a part at hour 0. Customers take **40 units/h
 3. 580, 540, 500, then **460, 480, 500, 460, 480, 500, …**: a sawtooth between 460 and 500, the batch's numerical chatter. It reaches 500 exactly at the end of hour 3; 500 is not below 500, so hour 4 delivers nothing and the stock drops to 460. Over hours 4–12 the supplier delivers in **6 of 9 hours**, 2 in every 3: an average of 40 units/h. The chatter's average is the slide.
 4. 580, 540, 500, then **520, 480, 500, 520, 480, 500**: the sawtooth moves to 480–520, still delivering 2 hours in 3. The comparison decides which side of the threshold the chatter lives on, exactly as the strict `<` and the closed `<=` do at the cliff.
 5. Locate the event and apply the sliding rule: when the stock reaches the reorder point, switch to a delivery rate equal to demand (40 units/h) instead of all or nothing, and recompute it if demand changes. Shorter batches only shrink the sawtooth; they never remove it.
+6. $(630 - 500)/40$ = **3.25 h**, a quarter of the way into hour 4. The batch starts hour 4 at 510, not below 500, so it books −40 and ends the hour at **470**: 30 units under the reorder point, noticed only at the hour's end. Split the hour at the event instead, exactly as $t_c = (v_b - v_0)/a_0$: $t_c = (500 - 510)/(-40)$ = **0.25 h**. Book 0.25 h at −40 units/h (510 → 500), then 0.75 h at the slide rate (deliver 40, take 40): the hour ends at exactly **500**.
 
 Reproduced by: *Slice 11, lab stage 4* in `scripts/__tests__/slice-11-numbers.test.mjs`.
 

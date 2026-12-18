@@ -131,7 +131,7 @@ describe('Slice 11, worked example B: the crossing step at 60 Hz (partially work
     quoted(vb * (h - tc), 0.102482, 5e-7);
     quoted(0.5 * (first.v0 + vb) * tc + vb * (h - tc), 0.278902, 5e-7);
   });
-  it('every later step is a slide: 41 steps from 159 to 199', () => {
+  it('every later step is a slide: 42 steps, 159 to 200', () => {
     assert.ok(seen.every((e) => e.outcome === 'sliding'));
     assert.equal(seen.length, 200 - 158);
   });
@@ -320,6 +320,7 @@ describe('Slice 11, check answers and the maths section', () => {
     // Filippov's convex combination gives the same α from the one-sided accelerations.
     const fIn = (10687.5 - road) / m;
     const fOut = -road / m;
+    // Same quantity by two routes (about 0.0285): 1e-15 allows a few ulp of rounding in the divisions.
     quoted(-fOut / (fIn - fOut), road / 10687.5, 1e-15);
   });
   it('check 1.2 and 4.2: at throttle 0.02, f_in = −0.0553 m/s² at +v_b: transversal inward', () => {
@@ -520,6 +521,7 @@ describe('Slice 11, lab stage 4: transfer to a stock level at a reorder point', 
     assert.equal(rate(REORDER - 1e-9), 20);
     assert.equal(rate(REORDER), -40);
     const alpha = DEMAND / SUPPLY;
+    // Exact rational arithmetic in doubles: these tolerances only allow for rounding (a few ulp).
     quoted(alpha, 2 / 3, 1e-15);
     quoted(alpha * 20 + (1 - alpha) * -40, 0, 1e-12);
     quoted(alpha * SUPPLY, 40, 1e-12);
@@ -536,6 +538,17 @@ describe('Slice 11, lab stage 4: transfer to a stock level at a reorder point', 
     assert.deepEqual(seen, [580, 540, 500, 460, 480, 500, 460, 480, 500, 460, 480, 500]);
     assert.equal(replenishHours, 6);
     assert.equal((replenishHours * SUPPLY) / 9, 40);
+  });
+  it('question 6: from 630 the stock reaches 500 at 3.25 h; the batch ends hour 4 at 470; split at t_c = 0.25 h it ends at 500', () => {
+    assert.equal((630 - REORDER) / DEMAND, 3.25);
+    let stock = 630;
+    for (let hour = 1; hour <= 4; hour += 1) stock += rate(stock);
+    assert.equal(stock, 470);
+    const start = 630 - 3 * DEMAND;
+    assert.equal(start, 510);
+    const tc = (REORDER - start) / -DEMAND;
+    assert.equal(tc, 0.25);
+    assert.equal(start - DEMAND * tc + (DEMAND - DEMAND) * (1 - tc), 500);
   });
   it('with "replenish at or below 500" (<=) the batch chatters 500 → 520 → 480 → 500 … instead, still 2 hours in 3', () => {
     const rateLe = (stock) => (stock <= REORDER ? SUPPLY : 0) - DEMAND;
@@ -589,6 +602,31 @@ describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
       cases += 1;
     }
     assert.equal(cases, 252);
+  });
+
+  it('PORT.FULL_WHEEL_TORQUE_NM is the store\'s full-throttle wheel torque, and PORT.crossingStep matches a sliding crossing step exactly', () => {
+    assert.ok(port, 'PORT block not found in the lesson');
+    const b = P.getEvWheelBoundary({ velocityMps: 0, throttle: 1, fieldWeakening: false, gearSelector: 'D' });
+    assert.equal(port.FULL_WHEEL_TORQUE_NM, b.insideWheelTorqueNm);
+    const boundary = { speedMps: vb, insideWheelTorqueNm: b.insideWheelTorqueNm, outsideWheelTorqueNm: 0 };
+    let cases = 0;
+    for (const hz of [30, 45, 60, 120, 240]) for (const gap of [1e-6, 0.01, 0.05, 0.3]) {
+      const h = 1 / hz;
+      const v0 = vb - gap;
+      const a0 = P.computeLongitudinalForces(b.insideWheelTorqueNm, v0, 0, V).accelerationMps2;
+      const st = { velocityMps: v0, distanceM: 0 };
+      const res = P.integrateLongitudinalWithBoundary(st, b.insideWheelTorqueNm, 0, h, boundary);
+      const mine = port.crossingStep(v0, a0, vb, h);
+      if (res.outcome === 'none') {
+        assert.equal(mine.crossing, null, `${hz} Hz gap ${gap}`);
+        continue;
+      }
+      assert.equal(res.outcome, 'sliding');
+      assert.equal(mine.crossing.tc, res.crossingTimeS);
+      assert.equal(0 + mine.crossing.dx1 + mine.crossing.dx2, st.distanceM, `${hz} Hz gap ${gap}`);
+      cases += 1;
+    }
+    assert.ok(cases >= 12, `cases ${cases}`);
   });
 
   it('PORT.crossingTime equals the integrator\'s crossingTimeS bit for bit on crossing steps from 30 to 240 Hz', () => {

@@ -344,7 +344,7 @@ Finding *when* inside a step an event happens, after **event detection** has fou
 
 ## Filippov Rule
 
-The rule the store applies at a Torque Cliff, where the force jumps: compare the one-sided accelerations $f_{in}$ and $f_{out}$ at the cliff speed with the outward direction $s = \operatorname{sign}(v_b)$. **Attracting** ($s f_{in} \ge 0$ and $s f_{out} \le 0$): hold $v_b$, a Sliding Equilibrium. **Transversal** (exactly one side pushes through): continue on the destination side. **Repelling** ($s f_{in} < 0$ and $s f_{out} > 0$): the model has more than one solution; the code picks the inside (a tie-break). A step that starts exactly on $v_b$ and leaves it is a *departure*. An **engineering assumption** (Filippov, 1988), not motor physics (ADR 0008).
+The rule the store applies at a Torque Cliff, where the force jumps: compare the one-sided accelerations $f_{in}$ and $f_{out}$ at the cliff speed with the outward direction $s = \operatorname{sign}(v_b)$. **Attracting** ($s f_{in} \ge 0$ and $s f_{out} \le 0$): hold $v_b$, a Sliding Equilibrium. **Transversal inward** ($s f_{in} < 0$ and $s f_{out} \le 0$) or **outward** ($s f_{in} \ge 0$ and $s f_{out} > 0$): continue on the destination side. **Repelling** ($s f_{in} < 0$ and $s f_{out} > 0$): the model has more than one solution; the code picks the inside (a tie-break). A step that starts exactly on $v_b$ and leaves it is a *departure*. An **engineering assumption** (Filippov, 1988), not motor physics (ADR 0008).
 
 *Code:* `classifyBoundary` in `src/physics/vehicleDynamics.ts`; tested in `src/physics/__tests__/torqueCliff.test.ts`; taught in Slice 11.
 
@@ -356,7 +356,7 @@ The state in which both sides of a discontinuity push a quantity onto it, so it 
 
 ## Numerical Chatter
 
-A zig-zag about a discontinuity that the step creates: an explicit step evaluates the force at its start, so it overshoots a threshold with one side's force and comes back with the other's. Its band halves and its frequency doubles when the step halves (before B3, the EV's acceleration changed sign 2, 3.6, 6.8 and 13.6 times a second at 30, 60, 120 and 240 Hz), which tells it apart from a physical oscillation, whose frequency is set by the physics. Removed by Event Location plus the Filippov Rule, not by a smaller step.
+A zig-zag about a discontinuity that the step creates: an explicit step evaluates the force at its start, so it overshoots a threshold with one side's force and comes back with the other's. Its band halves and its frequency roughly doubles when the step halves (before B3, the EV's acceleration changed sign 2, 3.6, 6.8 and 13.6 times a second at 30, 60, 120 and 240 Hz), which tells it apart from a physical oscillation, whose frequency is set by the physics. Removed by Event Location plus the Filippov Rule, not by a smaller step.
 
 *Code:* the pre-B3 record in `scripts/historical/before-b3-torque-cliff.json`; taught in Slice 11.
 
