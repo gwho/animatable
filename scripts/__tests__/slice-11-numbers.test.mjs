@@ -360,6 +360,38 @@ describe('Slice 11, check answers and the maths section', () => {
   });
 });
 
+describe('Slice 11, lab stage 1 and check 3: crossing steps at other rates', () => {
+  const crossingStep = (hz) => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+    const e = outcomes(s, 3 * hz, 1 / hz)[0];
+    const a0 = P.computeLongitudinalForces(WHEEL_TORQUE_FULL, e.v0, 0, V).accelerationMps2;
+    return { step: e.step, t0: (e.step - 1) / hz, v0: e.v0, a0, tc: e.tc };
+  };
+  it('30 Hz: step 80 starts at the same instant as 60 Hz step 159 (2.633333 s), at 16.689317 m/s; t_c = 10.4631 ms', () => {
+    const c = crossingStep(30);
+    assert.equal(c.step, 80);
+    quoted(c.t0, 2.633333, 5e-7);
+    quoted(c.v0, 16.689317, 5e-7);
+    quoted(c.a0, 6.292966, 5e-7);
+    quoted(c.tc * 1000, 10.4631, 5e-5);
+    // The 30 Hz run arrives 0.55 mm/s faster than the 60 Hz run at the same instant.
+    quoted((c.v0 - 16.68876860276806) * 1000, 0.55, 0.005);
+  });
+  it('120 Hz: step 318 starts at 2.641667 s at 16.740935 m/s with a₀ = 6.292554 m/s²; t_c = 2.2607 ms, crossing at 2.6439274 s', () => {
+    const c = crossingStep(120);
+    assert.equal(c.step, 318);
+    quoted(c.t0, 2.641667, 5e-7);
+    quoted(c.v0, 16.740935, 5e-7);
+    quoted(c.a0, 6.292554, 5e-7);
+    quoted(c.tc * 1000, 2.2607, 5e-5);
+    quoted(c.t0 + c.tc, 2.6439274, 5e-8);
+  });
+  it('check 3.4: at throttle 0.5 on a flat road f_in = +3.054 m/s² at +v_b: still attracting', () => {
+    const roadN = P.computeLongitudinalForces(0, vb, 0, V).netN;
+    quoted((0.5 * WHEEL_TORQUE_FULL / 0.32 + roadN) / m, 3.054, 5e-4);
+  });
+});
+
 describe('Slice 11, lab stage 2: the two sabotages, applied to a copy of src/physics', async () => {
   // Each sabotage replaces one exact line of vehicleDynamics.ts in a temporary copy of
   // src/physics (the line must occur exactly once), then loads that copy like the
@@ -458,6 +490,18 @@ describe('Slice 11, lab stage 2: the two sabotages, applied to a copy of src/phy
       quoted(kmh(r.min), 60.32, 5e-3, `${hz} Hz min`);
     }
   });
+  it('S1 closes the ledger only by booking the snap to v_b as constraint work: −3,971.0, −1,062.0, −1,056.0 J at 30, 60, 120 Hz (now: none)', () => {
+    const wc = (Q, hz) => {
+      const store = Q.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+      for (let k = 1; k <= 20 * hz; k += 1) store.step(1 / hz);
+      return store.getEnergyLedger().ev.constraintWorkJ;
+    };
+    [[30, -3971.0], [60, -1062.0], [120, -1056.0]].forEach(([hz, q]) => {
+      quoted(wc(S1, hz), q, 0.05, `S1 ${hz} Hz`);
+      assert.ok(Math.abs(wc(P, hz)) < 1e-6, `now ${hz} Hz`);
+      assert.ok(Math.abs(wc(S2, hz)) < 1e-6, `S2 ${hz} Hz`);
+    });
+  });
   it('the energy ledger closes under both sabotages (|r| ≤ 1e-6 J, the ADR 0011 tolerance, at 30–120 Hz): conservation cannot see either bug', () => {
     for (const Q of [P, S1, S2]) for (const hz of [30, 60, 120]) assert.ok(cliffRun(Q, hz).worstResidual <= 1e-6);
   });
@@ -492,6 +536,16 @@ describe('Slice 11, lab stage 4: transfer to a stock level at a reorder point', 
     assert.deepEqual(seen, [580, 540, 500, 460, 480, 500, 460, 480, 500, 460, 480, 500]);
     assert.equal(replenishHours, 6);
     assert.equal((replenishHours * SUPPLY) / 9, 40);
+  });
+  it('with "replenish at or below 500" (<=) the batch chatters 500 → 520 → 480 → 500 … instead, still 2 hours in 3', () => {
+    const rateLe = (stock) => (stock <= REORDER ? SUPPLY : 0) - DEMAND;
+    let stock = 620;
+    const seen = [];
+    for (let hour = 1; hour <= 9; hour += 1) {
+      stock += rateLe(stock);
+      seen.push(stock);
+    }
+    assert.deepEqual(seen, [580, 540, 500, 520, 480, 500, 520, 480, 500]);
   });
 });
 

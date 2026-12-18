@@ -19,16 +19,16 @@ After this slice you can:
 3. **Predict** the Filippov classification at the cliff (attracting, transversal or repelling) and the step outcome (sliding, transversal or departure) for a given throttle, grade and direction, from the two one-sided accelerations.
 4. **Implement test-first** a crossing locator with a strict sign change, and **diagnose** a deliberately late event: say which symptom it causes, which tests catch it and why the energy ledger does not.
 
-**Fading** (contract R8.2), the starting stage of each objective: 1 fully worked (§1, Example A); 2 partially worked (Example B); 3 independent prediction (lesson §1 and §3); 4 implement and debug (Example C, lab stages 2 and 3). Lab stage 4 is the transfer.
+**Fading** (contract R8.2), the starting stage of each objective: 1 fully worked (§1, Example A); 2 partially worked (Example B); 3 independent prediction (lesson §1 and §2); 4 implement and debug (Example C, lab stages 2 and 3). Lab stage 4 is the transfer.
 
-**Assessment map** (contract R12.2): objective 1 → checks 1.1, 1.2, 2.1, 4.1; objective 2 → checks 1.4, 2.2, 3.2; objective 3 → checks 2.4, 3.4, 4.2; objective 4 → checks 1.3, 1.5, 2.5, 3.3, 3.5, 4.3, 4.5. Item 6 of every check asks where the model stops being reliable.
+**Assessment map** (contract R12.2), as check.item: objective 1 → 1.1, 2.1, 3.1, 4.1; objective 2 → 1.4, 1.5, 2.2, 3.2, 4.4; objective 3 → 1.2, 2.4, 3.4, 4.2; objective 4 → 1.3, 2.3, 2.5, 3.3, 3.5, 4.3, 4.5. Item 6 of every check asks where the model stops being reliable. Checks 1 and 4 are in this tutorial, check 2 in the lesson (§7), check 3 in the lab (end of stage 3).
 
 ## Plan and time
 
 | Increment | What you do | Arc steps | Ends with | Estimate |
 | --- | --- | --- | --- | --- |
 | 1 | Tutorial §1–§3: intuition, three worked examples, the maths | Understand, Calculate | Check 1 (tutorial, end of §3) | 20 min |
-| 2 | Tutorial §4 code walkthrough, then the lesson (phase line, chatter vs sliding, crossing locator, event table) | Predict, Implement | Check 2 (lesson §6) | 20 min |
+| 2 | Tutorial §4 code walkthrough, then the lesson (phase line, chatter vs sliding, crossing locator, worked step, event table) | Predict, Implement | Check 2 (lesson §7) | 20 min |
 | 3 | Lab stages 1–3: prediction, two sabotages, reconstruction of the locator | Verify, Diagnose | Check 3 (lab, end of stage 3) | 20 min |
 | 4 | Lab stage 4 transfer | Transfer | Check 4 (tutorial, end) | 15 min |
 | | **Required total** (the L3 notes are optional) | | | **75 min** |
@@ -48,7 +48,7 @@ Each check covers the six skills of contract R12.1: explain, hand-calculate, rea
 | 7 | Why Not the Obvious Way? | Tutorial |
 | 8 | Common Misconceptions | Tutorial |
 | 9 | Model Assumptions and Limitations | Tutorial |
-| 10 | Prediction | Lesson §1 and §3, lab stage 1 |
+| 10 | Prediction | Lesson §1 and §2, lab stage 1 |
 | 11 | Verification exercise | Lab stages 1–3 |
 | 12 | Transfer task | Lab stage 4 |
 | 13 | Check yourself | Checks 1 and 4 (tutorial), 2 (lesson), 3 (lab) |
@@ -136,7 +136,9 @@ const tc = step;
 - **Step 159:** the step now moves $\tfrac12(v_0 + v_b)h$ = **0.278699 m** instead of 0.278902 m: **0.203 mm short**, and the car stays behind by that much for the rest of the run (312.9926 m instead of 312.9928 m after 20 s).
 - **Coasting down, step 982:** the car is held on $v_b$ = 16.755161 m/s at the end of the step instead of reaching **16.754779 m/s**: the crossing is booked a whole remainder late, and the car leaves $v_b$ only in the next step.
 
-This is an **accuracy and timing bug**, not a stability one. It is the same bug class B9 fixed for gear shifts: an event that happens at the next step boundary instead of at its own time. Lab stage 2 shows which tests catch it (the convergence and transversal tests and the state fingerprint) and which cannot (the energy ledger still closes). To bring the chatter back you have to remove the **sliding rule**, not delay the crossing: that is lab stage 2's second sabotage.
+- **The energy ledger:** its residual still closes, but only because it books the snap from the Euler speed to $v_b$ as **constraint work**: −1,062.0 J over a 20 s run at 60 Hz, where the correct code books none. The residual cannot see the bug; the constraint-work heading can.
+
+This is an **accuracy and timing bug**, not a stability one. It is the same bug class B9 fixed for gear shifts: an event that happens at the next step boundary instead of at its own time. Lab stage 2 shows which tests catch it (the convergence and transversal tests and the state fingerprint) and which cannot (every energy-ledger test still passes). To bring the chatter back you have to remove the **sliding rule**, not delay the crossing: that is lab stage 2's second sabotage.
 
 </details>
 
@@ -246,10 +248,10 @@ The repelling case is where the convex hull does not give one answer: both $v_b$
 ### Check 1 (end of increment 1)
 
 1. **Explain** (objective 1). Why did the pre-B3 EV's speed band halve each time the step halved?
-2. **Hand-calculate** (objective 1). At throttle 0.02, the motor's inside torque is 2 % of full. What is $f_{in}$ at $+v_b$, and is the cliff attracting?
+2. **Hand-calculate** (objective 3). At throttle 0.02, the motor's inside torque is 2 % of full. What is $f_{in}$ at $+v_b$, and is the cliff attracting?
 3. **Read code** (objective 4). In the detection test $(v_0 - v_b)(v_1^u - v_b) < 0$, why `<` and not `<=`?
 4. **Predict a change** (objective 2). At 120 Hz, how far from $t^*$ is the scheme's crossing time?
-5. **Spot a wrong implementation** (objective 4). Someone computes $t_c$ with the acceleration at the *end* of the Euler step (zero torque, outside) instead of $a_0$. What goes wrong?
+5. **Spot a wrong implementation** (objective 2). Someone computes $t_c$ with the acceleration at the *end* of the Euler step (zero torque, outside) instead of $a_0$. What goes wrong?
 6. **Where the model fails.** Is the sliding equilibrium a prediction about real electric cars?
 
 <details>
@@ -345,7 +347,7 @@ The EV's cliff needs no loop: one step can cross at most one cliff speed, and af
 
 Slice 10's three questions apply to events too.
 
-- **Conservation:** the energy ledger closes through every slide: the slide books $F_{eq}\,\Delta x_2$ as tractive work and the same amount, negated, as road work. It also closes under **both** of lab stage 2's sabotages (|residual| ≤ $10^{-6}$ J): a closed ledger cannot tell you that an event is late or that the car chatters.
+- **Conservation:** the energy ledger closes through every slide: the slide books $F_{eq}\,\Delta x_2$ as tractive work and the same amount, negated, as road work. It also closes under **both** of lab stage 2's sabotages (|residual| ≤ $10^{-6}$ J): a closed ledger cannot tell you that the car chatters (S2). For the late event (S1) the residual is silent too, but a heading is not: the ledger books the snap to $v_b$ as −1,062.0 J of constraint work at 60 Hz, where the correct code books none. That is why ADR 0011 computes constraint work from its own formula instead of as a balancing term.
 - **Accuracy:** the event time converges at first order (Equation 2's table). A late event is an accuracy bug: it moves the car 0.203 mm in one step and shows up in the convergence tests, not in the ledger.
 - **Fidelity:** whether a real motor would hold 16.755 m/s is not claimed. No measured data for this car exists in the repository; the cliff is the model's idealisation.
 
@@ -365,7 +367,7 @@ Slice 10's three questions apply to events too.
 - **"Chatter is the car oscillating."** It is the step: its frequency doubles and its band halves when the step halves. A physical oscillation keeps its own frequency (1.59 Hz for the quarter-car, at every rate).
 - **"Exact event location means the exact event time."** It means exact *within the scheme*. The scheme's crossing is still 88.0 µs early at 60 Hz, a first-order error inherited from the steps before.
 - **"Delaying the crossing to the step end brings the chatter back."** It does not: the slide rule still holds the car. It introduces a timing and distance error instead. The chatter comes from integrating past $v_b$ without the rule.
-- **"If the energy ledger closes, the event handling is right."** Both sabotages leave the ledger closed. Conservation is about bookkeeping; event timing is about accuracy.
+- **"If the energy ledger closes, the event handling is right."** Both sabotages leave the residual at round-off. Conservation is about bookkeeping; event timing is about accuracy. Read the headings too: the late event shows up as a kilojoule of constraint work.
 - **"The Equilibrium Torque is a brake."** It is 11.414 N·m of *drive*, between the two sides (0 and 400 N·m): exactly what road load needs. It never exceeds the envelope and never brakes.
 - **"Repelling means the car flies off."** Repelling means the continuous model has more than one solution; the code picks one (inside) by a documented tie-break. In the store it cannot be reached at all (B2).
 - **"A bounded loop makes the event handling correct."** It makes it *terminate*. Past the cap, events are handled late.
@@ -399,10 +401,10 @@ Six skills, after the lab. The objective each question checks is in brackets.
 <summary>Answers</summary>
 
 1. Below 500 the stock rises (+20 per hour) and above or at 500 it falls (−40 per hour): both sides push onto 500, an attracting point. The continuous answer replenishes 2/3 of the time, exactly balancing demand at 40 per hour. The batch's chatter replenishes in 2 hours of every 3: its average is the slide. The EV's cliff is the same picture with forces.
-2. At $+v_b$: $f_{in}$ = −0.0553 m/s² and $f_{out}$ = −0.185 m/s², so $s f_{in} < 0$ and $s f_{out} \le 0$: **transversal inward**. The step starts exactly on $v_b$, so its outcome is a **departure**, side **inside** (the lesson's "lift off" scenario).
+2. At $+v_b$: $f_{in}$ = −0.0553 m/s² and $f_{out}$ = −0.185 m/s², so $s f_{in} < 0$ and $s f_{out} \le 0$: **transversal inward**. The step starts exactly on $v_b$, so its outcome is a **departure**, side **inside** (the lesson's "Lift to 2 %" preset).
 3. The loop would stop splitting after the second event; the rest of the step would run unsplit, and the third event would be handled at the next step boundary, late by up to the remainder. The step still finishes.
 4. $t_c$ does not depend on $h$: still **10.5502 ms**, since $(v_b - v_0)/a_0$ has no $h$ in it (the crossing is inside the longer step too). The slide lasts $1/30 - 0.0105502$ = **22.7831 ms**.
-5. The car is never held: it chatters again just above $v_b$, at 2.8, 6 and 12.8 sign flips per second at 30, 60 and 120 Hz, peaking at 61.029 km/h at 30 Hz. The cliff tests and the state fingerprint catch it (29 of 330 tests fail at `a5e4bad`); the energy ledger cannot, because it still closes.
+5. The car is never held: it chatters again just above $v_b$, at 2.8, 6 and 12.8 sign flips per second at 30, 60 and 120 Hz, peaking at 61.029 km/h at 30 Hz. The cliff tests, five energy-ledger tests that check how the slide is booked, and the state fingerprint catch it (29 of 330 tests fail at `a5e4bad`). The ledger's residual alone cannot: it still closes, with no constraint work at all.
 6. Exact: $t_c$ is where the scheme's speed reaches $v_b$. Approximation: the scheme's event time as the continuous model's (88.0 µs early at 60 Hz, first order). Assumption: the cliff itself, and the Filippov rule as the chosen solution.
 
 </details>
