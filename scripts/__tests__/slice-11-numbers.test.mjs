@@ -304,6 +304,47 @@ describe('Slice 11: the quarter mile and B9 in the event table', () => {
   });
 });
 
+describe('Slice 11, check answers and the maths section', () => {
+  const road = k * vb * vb + rollingN;
+  it('Equation 1: the acceleration jumps by 10,687.5 / 1,650 = 6.477 m/s² at v_b; crossing both cliffs needs 2·v_b = 33.5 m/s', () => {
+    quoted(10687.5 / m, 6.477, 5e-4);
+    quoted(2 * vb, 33.5, 0.05);
+  });
+  it('Equation 2: A = 10,687.5 − 194.238 = 10,493.262 N', () => {
+    quoted(10687.5 - rollingN, 10493.262, 5e-4);
+  });
+  it('L3: α = F_eq / F_full = 0.02854 (2.854 %); the held motor gives 11.414 / 400 = 2.9 % of its torque', () => {
+    quoted(road / 10687.5, 0.02854, 5e-6);
+    quoted((100 * road) / 10687.5, 2.854, 5e-4);
+    quoted((100 * (road * 0.32)) / (9 * 0.95) / 400, 2.9, 0.05);
+    // Filippov's convex combination gives the same α from the one-sided accelerations.
+    const fIn = (10687.5 - road) / m;
+    const fOut = -road / m;
+    quoted(-fOut / (fIn - fOut), road / 10687.5, 1e-15);
+  });
+  it('check 1.2 and 4.2: at throttle 0.02, f_in = −0.0553 m/s² at +v_b: transversal inward', () => {
+    const b = P.getEvWheelBoundary({ velocityMps: vb, throttle: 0.02, fieldWeakening: false, gearSelector: 'D' });
+    const roadN = P.computeLongitudinalForces(0, vb, 0, V).netN;
+    const fIn = (b.insideWheelTorqueNm / 0.32 + roadN) / m;
+    const fOut = (b.outsideWheelTorqueNm / 0.32 + roadN) / m;
+    quoted(fIn, -0.0553, 5e-5);
+    quoted(fOut, -0.185, 5e-4);
+    assert.ok(fIn < 0 && fOut <= 0);
+  });
+  it('check 4.4: at 1/30 s from Example B\'s v₀ and a₀, t_c is still 10.5502 ms and the slide lasts 22.7831 ms', () => {
+    const v0 = 16.68876860276806;
+    const a0 = P.computeLongitudinalForces(WHEEL_TORQUE_FULL, v0, 0, V).accelerationMps2;
+    const res = P.integrateLongitudinalWithBoundary({ velocityMps: v0, distanceM: 0 }, WHEEL_TORQUE_FULL, 0, 1 / 30, {
+      speedMps: vb,
+      insideWheelTorqueNm: WHEEL_TORQUE_FULL,
+      outsideWheelTorqueNm: 0,
+    });
+    assert.equal(res.outcome, 'sliding');
+    quoted(res.crossingTimeS * 1000, 10.5502, 5e-5);
+    quoted((1 / 30 - (vb - v0) / a0) * 1000, 22.7831, 5e-5);
+  });
+});
+
 describe('Slice 11, lab stage 2: the two sabotages, applied to a copy of src/physics', async () => {
   // Each sabotage replaces one exact line of vehicleDynamics.ts in a temporary copy of
   // src/physics (the line must occur exactly once), then loads that copy like the
