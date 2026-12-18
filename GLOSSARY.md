@@ -335,3 +335,33 @@ $r = KE - \sum W$ for one car's Energy Ledger (J): the kinetic energy, assigned 
 A wrong way to keep an Energy Ledger, kept in Slice 10 as a worked diagnostic: book each whole step once, as the step's distance times the forces the telemetry shows at its *end*. It is right in steps nothing splits and wrong in steps an Event Split cuts (an upshift's onset and end), where the end-of-step forces describe only the last sub-interval. Its error does not shrink steadily with the step, because it depends on where the event falls inside the step. In code it appears only in course scripts, as `naiveWork` / `iceNaiveResidual`.
 
 *Code:* `scripts/lib/slice-10-ledger-data.mjs`; taught in Slice 10.
+
+## Event Location
+
+Finding *when* inside a step an event happens, after **event detection** has found *that* it happens. The store detects a threshold crossing with a strict sign change between the step's ends, $(v_0 - v_b)(v_1^u - v_b) < 0$, so a step that only touches the threshold is not a crossing, and locates it on the scheme's straight line, $t_c = (v_b - v_0)/a_0$. That is an **exact identity** of the scheme but only a first-order **numerical approximation** of the continuous model's event time (88.0 µs early at 60 Hz for the EV's Torque Cliff). Event location is what an Event Split cuts at.
+
+*Code:* `integrateLongitudinalWithBoundary` and `splitAtCrossing` in `src/physics/vehicleDynamics.ts`; taught in Slice 11.
+
+## Filippov Rule
+
+The rule the store applies at a Torque Cliff, where the force jumps: compare the one-sided accelerations $f_{in}$ and $f_{out}$ at the cliff speed with the outward direction $s = \operatorname{sign}(v_b)$. **Attracting** ($s f_{in} \ge 0$ and $s f_{out} \le 0$): hold $v_b$, a Sliding Equilibrium. **Transversal** (exactly one side pushes through): continue on the destination side. **Repelling** ($s f_{in} < 0$ and $s f_{out} > 0$): the model has more than one solution; the code picks the inside (a tie-break). A step that starts exactly on $v_b$ and leaves it is a *departure*. An **engineering assumption** (Filippov, 1988), not motor physics (ADR 0008).
+
+*Code:* `classifyBoundary` in `src/physics/vehicleDynamics.ts`; tested in `src/physics/__tests__/torqueCliff.test.ts`; taught in Slice 11.
+
+## Sliding Equilibrium
+
+The state in which both sides of a discontinuity push a quantity onto it, so it stays exactly there, held by the one average of the two sides that gives zero net rate (Filippov's convex combination). At the EV's Torque Cliff the speed holds $v_b$ = 16.755161 m/s with the Equilibrium Torque. It is the exact answer of the idealised model, the limit numerical chatter tends to as the step shrinks, and not a claim about real motors. It is not an oscillation: nothing moves.
+
+*Code:* `writeHeldForces` in `src/physics/vehicleDynamics.ts`; `ev.isBoundaryHeld`; taught in Slice 11.
+
+## Numerical Chatter
+
+A zig-zag about a discontinuity that the step creates: an explicit step evaluates the force at its start, so it overshoots a threshold with one side's force and comes back with the other's. Its band halves and its frequency doubles when the step halves (before B3, the EV's acceleration changed sign 2, 3.6, 6.8 and 13.6 times a second at 30, 60, 120 and 240 Hz), which tells it apart from a physical oscillation, whose frequency is set by the physics. Removed by Event Location plus the Filippov Rule, not by a smaller step.
+
+*Code:* the pre-B3 record in `scripts/historical/before-b3-torque-cliff.json`; taught in Slice 11.
+
+## Bounded Event Loop
+
+A loop that handles the events inside one step one at a time and stops after a fixed number of them, so a step always finishes, whatever the inputs (no Zeno hang, where events arrive ever faster). Past the cap the rest of the step runs unsplit, so the bound guarantees termination, not correctness. The ICE's loop allows 4 events a step; at the store's step sizes (at most 0.1 s, against a 0.3 s shift) it needs at most 2.
+
+*Code:* `stepIce` and `MAX_ICE_EVENTS_PER_STEP` in `src/physics/simulationStore.ts`; taught in Slice 11.

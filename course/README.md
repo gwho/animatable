@@ -81,9 +81,9 @@ Work, the discrete work–energy identity, and a conservation invariant as a tes
 
 ## Slice 11: Cliffs, Shifts and Events
 
-Why the EV chatters at a torque cliff: piecewise functions and locating a crossing.
+Why a fixed step chatters at the EV's torque cliff: piecewise functions, locating a crossing inside a step, and the Filippov sliding rule.
 
-Coming soon
+[Tutorial](tutorials/11-cliffs-shifts-and-events.md) · [Lesson](lessons/0011-cliffs-shifts-and-events.html) · [Lab](labs/11-cliffs-shifts-and-events-lab.md) · Issue #90
 
 ## Slice 12: First-Order Lags Done Right
 
