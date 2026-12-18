@@ -369,7 +369,7 @@ Slice 10's three questions apply to events too.
 - **"Delaying the crossing to the step end brings the chatter back."** It does not: the slide rule still holds the car. It introduces a timing and distance error instead. The chatter comes from integrating past $v_b$ without the rule.
 - **"If the energy ledger closes, the event handling is right."** Both sabotages leave the residual at round-off. Conservation is about bookkeeping; event timing is about accuracy. Read the headings too: the late event shows up as a kilojoule of constraint work.
 - **"The Equilibrium Torque is a brake."** It is 11.414 N·m of *drive*, between the two sides (0 and 400 N·m): exactly what road load needs. It never exceeds the envelope and never brakes.
-- **"Repelling means the car flies off."** Repelling means the continuous model has more than one solution; the code picks one (inside) by a documented tie-break. In the store it cannot be reached at all (B2).
+- **"Repelling means the car flies off."** Repelling means the continuous model has more than one solution; the code picks one (inside) by a documented tie-break. None of the slice's store scenarios reaches it, though a step ending exactly on $-v_b$ followed by more throttle could (see Equation 3).
 - **"A bounded loop makes the event handling correct."** It makes it *terminate*. Past the cap, events are handled late.
 
 ## Model Assumptions and Limitations
