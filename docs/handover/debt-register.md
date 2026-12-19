@@ -12,7 +12,7 @@
 
 | ID | Item | Source | Severity | Target |
 | --- | --- | --- | --- | --- |
-| TD-1 | No test covers the B9 upshift onset at exactly the step end (`s <= dt`); the `<` mutant survives. The event cap's mutant also survives (probably equivalent) | [Wave 3 retro](../retros/wave-3.md) W3-3 | High | Wave 4, before Slice 12 |
+| TD-1 | No test covers the B9 upshift onset at exactly the step end (`s <= dt`); the `<` mutant survives. The event cap's mutant (`MAX_ICE_EVENTS_PER_STEP` 4 → 1) also survives and is **not equivalent**: a shift ending inside a step can be followed by an upshift onset in the same step (scenario in the retro, W1) | [Wave 3 retro](../retros/wave-3.md) W3-3 | High | Wave 4, before Slice 12 |
 | TD-2 | `scripts/mutation-probe.mjs` has no mutants for Wave 3 code (event loop, crossing locator, classifier, energy ledger) | Retro W3-4 | Medium | Wave 4 |
 | TD-3 | `deploy.yml` skips `test:scripts` and `test:a11y` and does not wait for CI | Retro W3-5 | Medium | Wave 4 |
 | TD-4 | No timing trend for slow tests; correctness and performance checks are not separated (owner's 2026-12-17 rules) | Retro W3-6, #86 | Medium | Wave 4 |

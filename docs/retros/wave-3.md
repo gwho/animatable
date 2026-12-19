@@ -86,7 +86,7 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 
 | Mutant | Change | Result |
 | --- | --- | --- |
-| W1 | `MAX_ICE_EVENTS_PER_STEP` 4 → 1 | **Survived**. Probably equivalent for reachable states: a shift lasts 0.3 s, longer than the 0.1 s maximum step, so no step holds two events |
+| W1 | `MAX_ICE_EVENTS_PER_STEP` 4 → 1 | **Survived. Not equivalent** (corrected 2026-12-19). A shift already running can end inside a step and leave enough of it for the next upshift onset, so one step can hold two events. Reproduced on `9732d36` through the public store API: full throttle, `setVehicleSpeed(16)`, `step(0.1)`, `step(0.1)`, `step(0.05)`, `setVehicleSpeed(iceUpshiftSpeedMps(2) − 0.02)`, `step(0.1)`. With the cap at 4 the ICE ends that step shifting with 0.259144 s left; with the cap at 1 it is not shifting, so the onset is lost to that step. The first draft of this retro called the mutant "probably equivalent" because a shift (0.3 s) outlasts the largest step (0.1 s); that argument forgot that the shift can start in an earlier step |
 | W2 | Upshift onset `s <= dt` → `s < dt` | **Survived**. Not equivalent: in gears 2 and 4, rpm recomputed from $v^*$ is 9.1 × 10⁻¹³ below 6,200, so a step ending exactly on $v^*$ would start the shift a step late (Slice 11 finding) |
 | W3 | Repelling tie-break picks outside | 1 test fails |
 | W4 | On-boundary check removed | 26 fail |
@@ -97,7 +97,7 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 
 **Remaining weaknesses:**
 
-- **W2 has no test,** and W1 is guarded only by reasoning. The event loop's cap and the onset comparison are exactly the boundaries Slice 11 teaches, so a regression there would contradict the course while CI stayed green.
+- **Neither W1 nor W2 has a test.** W1 was first guarded only by reasoning, and the reasoning was wrong (see the table). The event loop's cap and the onset comparison are exactly the boundaries Slice 11 teaches, so a regression there would contradict the course while CI stayed green.
 - **The repelling tie-break is guarded by one test.**
 - **No energy-ledger test can see an event-timing bug.** Under S1 and S2 the ledger residual stays below 1e-6 J, and only the B3 and B9 tests catch them. This is by design, since conservation is not accuracy, but nothing in the suite says so.
 - **Each fingerprint guards a whole run in one hash.** All six fingerprint-only mutants now have dedicated tests, but a re-pin still needs R20.5's manual evidence.
@@ -133,7 +133,7 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 
 - **Numbers are well guarded; claims are not.** Every quoted number had a test, yet five Slice 11 sentences claimed more than the code guarantees. The reviews that caught them asked "what would make this false?". The prompts for the R13.5 and spec reviews should ask that explicitly.
 - **A validator that skips silently is a gap.** Lesson 0011 had no MathML at all, so `validate-mathml` had nothing to check and reported success. Phase 2 lessons should fail when they contain no `<math>`.
-- **Experiments beat reasoning,** for both the author and the owner. The sabotage result and the rpm round-off (W2) were found by running code, not by reading it.
+- **Experiments beat reasoning,** for both the author and the owner. The sabotage result and the rpm round-off (W2) were found by running code, not by reading it. The one mutant this retro judged by reasoning alone (W1) was wrong, and the owner's independent run found it.
 - **An external reviewer is worth its noise.** Wave 2 saw CodeRabbit rate-limited on three of five PRs. On #91 it ran twice and was then rate-limited again, but its first pass found real teaching defects.
 
 ## F. Findings
@@ -144,7 +144,7 @@ No P0 findings.
 | --- | --- | --- | --- | --- | --- | --- |
 | W3-1 | P3 | Slice 08 ends with one check and states no R1.3 exception | §A table | Contract drift in a merged slice | Record only (no retrospective rewrites) | – |
 | W3-2 | P2 | R12.1's effectiveness has no evidence | No learner answers | The rule's cost cannot be weighed | Owner completes one slice's checks; revisit R12.1 then | S (owner) |
-| W3-3 | P1 | No test covers the upshift onset at exactly the step end (W2), or the event cap (W1) | §C | A regression contradicting Slice 11 passes CI | Dedicated tests via a drivetrain probe seam, before Slice 12 | M |
+| W3-3 | P1 | No test covers the upshift onset at exactly the step end (W2), or the event cap (W1) | §C | A regression contradicting Slice 11 passes CI | Dedicated behavioural tests through the public store API (the W1 scenario above; a crossing landing on a step end for W2), independent of the fingerprint, before Slice 12 | M |
 | W3-4 | P2 | The mutation probe has no mutants for Wave 3 code | §C | Coverage of the newest, most subtle code is unmeasured | Add W1–W8 as M41–M48 (kept numbering, R20.7) | S |
 | W3-5 | P2 | `deploy.yml` skips `test:scripts` and `test:a11y` and does not wait for CI | §B | A direct push could deploy a broken course | Gate deploy on CI success (`workflow_run`) or add the two jobs | S |
 | W3-6 | P2 | No timing trend for slow tests; the 2026-12-17 rules are not implemented | §B; #86 | The next timeout surprise looks like #86 | Record per-test timings from CI as an artifact; separate perf checks from correctness | M |
