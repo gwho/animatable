@@ -1,0 +1,12 @@
+{
+  "comment": "Advisory slowdown warnings (Wave 4 W4-2; Wave 3 retro: separate correctness from performance monitoring, no global timeout increases). A test warns when it takes more than half its timeout: defaultBudgetMs is half of Vitest's default 5 s timeout; a test with its own timeout is listed here with half of that. Warnings never fail CI.",
+  "defaultBudgetMs": 2500,
+  "tests": [
+    {
+      "file": "shiftEvent.test.ts",
+      "title": "no event is skipped or applied twice: same shifts, same order, at every rate from 30 to 7,680 Hz",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    }
+  ]
+}
