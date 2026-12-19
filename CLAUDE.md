@@ -70,16 +70,18 @@ An interactive engineering learning application comparing the torque curves, dri
 - `npm run dev` — Dev server (opens `/workbench.html`)
 
 ## Continuous Integration
-`.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as four jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`):
+`.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as four jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`); its success on `master` is what triggers deployment (ADR 0012):
 - `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`, `test:scripts`
-- `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`
+- `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`; per-test timings uploaded as an artifact with an advisory warning for any test over half its timeout (`scripts/ci/test-timings.mjs`, budgets in `scripts/ci/test-timing-budgets.json`)
 - `production-build` — `needs: [static-checks, physics-unit-tests]`; builds with the Pages base
 - `course-accessibility` — `test:a11y` (axe at 320/1280 px under `/animatable/course/`); parallel, does not gate the build
+
+`.github/workflows/historical.yml` runs `verify:historical` with full history weekly, on demand, and when a fixture or its generator changes on `master`.
 
 Keep all of them green before pushing.
 
 ## Deployment (GitHub Pages)
-`.github/workflows/deploy.yml` deploys every push to `master`/`main` (or a manual run) to GitHub Pages at `https://gwho.github.io/animatable/`, with `concurrency: { group: pages, cancel-in-progress: true }`. It reruns typecheck + tests, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, copies the static `course/` (course map, shared `assets/`, lessons, tutorials, labs) to `dist/course/`, and publishes `dist/` with `actions/upload-pages-artifact@v5` + `actions/deploy-pages@v5`. Workflow actions target Node 24; checkout runs with `persist-credentials: false`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
+`.github/workflows/deploy.yml` deploys to GitHub Pages at `https://gwho.github.io/animatable/` only a commit whose CI push run on `master`/`main` succeeded and that is still the branch tip (`workflow_run` on CI completion, gate `scripts/ci/deploy-gate.mjs`, ADR 0012); a manual run needs the same CI success, and `dry_run` builds without publishing. Concurrency group `pages` (cancel-in-progress) holds only runs that can publish. It checks out the verified SHA, builds with `PAGES_BASE=/animatable/` (read by `vite.config.ts`; defaults to `/` everywhere else), copies `dist/workbench.html` to `dist/index.html` so the workbench is the site root, copies the static `course/` (course map, shared `assets/`, lessons, tutorials, labs) to `dist/course/`, and publishes `dist/` with `actions/upload-pages-artifact@v5` + `actions/deploy-pages@v5`. Workflow actions target Node 24; checkout runs with `persist-credentials: false`. Requires repo **Settings → Pages → Source: GitHub Actions**. Never hard-code absolute `/assets/...` or `/workbench.html` paths in app code — they break under the `/animatable/` base.
 
 ## Slices & Pull Requests
 - **One vertical slice, one branch, one PR.** Every slice ships on its own branch named `slice/0N-slug` (e.g. `slice/01-torque-tutorial`), cut from `master`, pushed to `origin`, and opened with `gh pr create` (where `gh` porcelain is unavailable, `gh api repos/gwho/animatable/pulls` with the same title/body). Never stack two slices on one branch.
