@@ -595,7 +595,7 @@
           }).join('');
           window.CourseKit.bindRange(rateEl, { format: function (v) { return rateLabel(Number(v)); }, onInput: renderChatter });
           rateEl.addEventListener('change', summariseChatter);
-          P.bindReset(document.getElementById('chatter-reset'), [rateEl], summariseChatter);
+          // planted: chatter Reset unbound
 
           // --- Section 4: the crossing locator, on the real full-throttle step.
           var v0El = document.getElementById('v0');
