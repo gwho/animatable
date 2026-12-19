@@ -68,6 +68,25 @@ function cliffRun(P, hz) {
   return { trace, min, max, mean: sum / n, flipsPerS: flips / (CLIFF_STATS_S[1] - CLIFF_STATS_S[0]) };
 }
 
+/** Pre-B10 free-rev: step rates (Hz) and the run length (s). 0.6 s is four time constants. */
+const LAG_RATES_HZ = [10, 30, 60, 120, 240, 480];
+const LAG_RUN_S = 0.6;
+
+/**
+ * ICE in Neutral, throttle 1 from idle, for LAG_RUN_S at `hz`: the engine speed
+ * after every step (index k − 1 holds t = k/hz).
+ */
+function freeRevRun(P, hz) {
+  const store = P.createSimulationStore({ initialControls: { throttle: 1, gearSelector: 'N' } });
+  const { ice } = store.getMutableState();
+  const rpm = [];
+  for (let k = 1; k <= Math.round(LAG_RUN_S * hz); k += 1) {
+    store.step(1 / hz);
+    rpm.push(ice.engineRpm);
+  }
+  return { startRpm: P.ICE_IDLE_RPM, rpm };
+}
+
 /** Every fixture: id, pinned commit, what it is, and how to regenerate its results from a physics module. */
 export const FIXTURES = [
   {
@@ -118,6 +137,28 @@ export const FIXTURES = [
           maxSpeed: { unit: 'm/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.max) },
           meanSpeed: { unit: 'm/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.mean) },
           accelerationSignFlips: { unit: '1/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.flipsPerS) },
+        },
+      };
+    },
+  },
+  {
+    id: 'before-b10-free-rev',
+    sourceCommit: 'c9526142f84e7a391607fb07f62a604372f23a1a',
+    description:
+      'Slice 12 "Before B10": the ICE free-revving in Neutral from the model before B10 (#80), when the first-order lag ' +
+      'used the explicit Euler factor min(1, dt/τ) and so revved faster at a bigger step.',
+    scenario:
+      "createSimulationStore({ initialControls: { throttle: 1, gearSelector: 'N' } }) with default params: engine at idle, " +
+      'throttle held at 1 (target 6,000 rpm, τ = 0.15 s); step(1 / hz) for 0.6 s at each rate. Result: engineRpm after every ' +
+      'step; entry k − 1 of each list is the speed at t = k / hz.',
+    generate(P) {
+      const runs = LAG_RATES_HZ.map((hz) => freeRevRun(P, hz));
+      return {
+        params: { vehicle: { ...P.VEHICLE_PARAMS }, iceFreeRevTauS: P.ICE_FREE_REV_TAU_S, iceFreeRevMaxRpm: P.ICE_FREE_REV_MAX_RPM, iceIdleRpm: P.ICE_IDLE_RPM },
+        stepsHz: LAG_RATES_HZ,
+        dtS: LAG_RATES_HZ.map((hz) => 1 / hz),
+        results: {
+          engineRpm: { unit: 'rpm', startRpm: runs[0].startRpm, runS: LAG_RUN_S, byRate: runs.map((r) => r.rpm) },
         },
       };
     },

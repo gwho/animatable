@@ -298,7 +298,7 @@ The rule that drives every display angle from the distance the car actually trav
 
 A quantity $n$ that moves towards a target $u$ at a rate proportional to the gap, $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$, with time constant $\tau$ (s). After one $\tau$ it has covered $1 - e^{-1} \approx 63.2\,\%$ of the gap. For a target held constant over a step the **exact** update is $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$, which gives the same curve at every frame rate and never overshoots. The shortcut $\alpha = \Delta t/\tau$ is only the first term of that factor's series: it runs ahead by an amount proportional to $\Delta t$, and with $\Delta t \ge \tau$ (clamped to 1) it jumps to the target in one step. The ICE free-rev in Neutral is one, with $\tau = 0.15$ s (B10, #80).
 
-*Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`.
+*Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`; taught in Slice 12.
 
 ## Energy Ledger
 
@@ -365,3 +365,21 @@ A zig-zag about a discontinuity that the step creates: an explicit step evaluate
 A loop that handles the events inside one step one at a time and stops after a fixed number of them, so a step always finishes, whatever the inputs (no Zeno hang, where events arrive ever faster). Past the cap the rest of the step runs unsplit, so the bound guarantees termination, not correctness. The ICE's loop allows 4 events a step; at the store's step sizes (at most 0.1 s, against a 0.3 s shift) it needs at most 2.
 
 *Code:* `stepIce` and `MAX_ICE_EVENTS_PER_STEP` in `src/physics/simulationStore.ts`; taught in Slice 11.
+
+## Time Constant
+
+The $\tau$ of a First-Order Lag, in seconds: the time the lag takes to cover $1 - e^{-1} \approx 63.2\,\%$ of a step change in its target (95 % after $3\tau$). It sets the speed of the response, not its shape. The ICE free-rev has $\tau = 0.15$ s (`ICE_FREE_REV_TAU_S`); the clutch cooling has $\tau = 30$ s (`CLUTCH_COOLING_TAU_S`).
+
+*Code:* `src/physics/drivetrain.ts`; taught in Slice 12.
+
+## Exact Discretisation
+
+An update over one step that lands exactly on the solution of the continuous equation at the step's end, for inputs held constant over the step (zero-order hold). For a First-Order Lag it is $n_1 = n_0 + (1 - e^{-\Delta t/\tau})(u - n_0)$; for a linear system $\dot{x} = Ax + Bu$ it uses the matrix exponential $e^{A\Delta t}$. Its only error is round-off, at every step size; it stops being exact when the input changes within the step.
+
+*Code:* the Neutral branch of `computeIceWheelTorque` in `src/physics/drivetrain.ts` (B10); taught in Slice 12.
+
+## Step-Size Independence
+
+The property that a simulated quantity at a given instant does not depend on the step size used to reach it, beyond round-off. A **step-size-independence test** runs the same scenario at several step sizes and compares the results at instants they share, for example two steps of $\Delta t$ against one of $2\Delta t$. It needs no reference data, only the claim; an update with discretisation error fails it by an amount that shrinks with the step.
+
+*Code:* `src/physics/__tests__/freeRevLag.test.ts`; taught in Slice 12.
