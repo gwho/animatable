@@ -80,15 +80,15 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 - **With the fingerprint:** 40 dedicated, 0 fingerprint-only, 0 survived, 0 equivalent, 0 invalid.
 - **With `--without-fingerprint`:** 40/40 dedicated.
 
-`src/physics` has not changed since `ff3f11f`, so this confirms the Wave 3 integration result. W3-4 moved M8, M12, M13, M27, M33 and M34 from survived or fingerprint-only to dedicated.
+`src/physics` has not changed since `ff3f11f`, so this confirms the Wave 3 integration result. W3-4 moved M8, M12, M13, M27, M33 and M34 from survived or fingerprint-only to dedicated. M34 is not the same patch across that history: B8 (#79) redefined it (it now substitutes speed for the new distance increment, because the rotor no longer integrates ω·dt), so Wave 2's fingerprint-only result belongs to the earlier patch.
 
-**The 40 mutants predate Wave 3.** None of them touches the code Wave 3 added: the store's event loop and `upshiftCrossingS` (B9), the crossing locator and classifier (B3), and `energyLedger.ts` (S2). To measure that gap, eight ad-hoc mutants of the new code were run against the full suite at `9732d36` (raw output in the project's retro notes):
+**The 40 mutants predate Wave 3.** None of them touches the code Wave 3 added: the store's event loop and `upshiftCrossingS` (B9), the crossing locator and classifier (B3), and `energyLedger.ts` (S2). To measure that gap, eight ad-hoc mutants of the new code were run against the Vitest suite (330 tests, the suite the probe uses) at `9732d36` (raw output in the project's retro notes):
 
 | Mutant | Change | Result |
 | --- | --- | --- |
-| W1 | `MAX_ICE_EVENTS_PER_STEP` 4 → 1 | **Survived. Not equivalent** (corrected 2026-12-19). A shift already running can end inside a step and leave enough of it for the next upshift onset, so one step can hold two events. Reproduced on `9732d36` through the public store API: full throttle, `setVehicleSpeed(16)`, `step(0.1)`, `step(0.1)`, `step(0.05)`, `setVehicleSpeed(iceUpshiftSpeedMps(2) − 0.02)`, `step(0.1)`. With the cap at 4 the ICE ends that step shifting with 0.259144 s left; with the cap at 1 it is not shifting, so the onset is lost to that step. The first draft of this retro called the mutant "probably equivalent" because a shift (0.3 s) outlasts the largest step (0.1 s); that argument forgot that the shift can start in an earlier step |
-| W2 | Upshift onset `s <= dt` → `s < dt` | **Survived**. Not equivalent: in gears 2 and 4, rpm recomputed from $v^*$ is 9.1 × 10⁻¹³ below 6,200, so a step ending exactly on $v^*$ would start the shift a step late (Slice 11 finding) |
-| W3 | Repelling tie-break picks outside | 1 test fails |
+| W1 | `MAX_ICE_EVENTS_PER_STEP` 4 → 1 | **Survived Vitest. Not equivalent** (corrected 2026-12-19). A shift already running can end inside a step and leave enough of it for the next upshift onset, so one step can hold two events. Reproduced on `9732d36` through the public store API: full throttle, `setVehicleSpeed(16)`, `step(0.1)`, `step(0.1)`, `step(0.05)`, `setVehicleSpeed(iceUpshiftSpeedMps(2) − 0.02)`, `step(0.1)`. With the cap at 4 the ICE ends that step shifting with 0.259144 s left; with the cap at 1 it is not shifting, so the onset is lost to that step. The first draft of this retro called the mutant "probably equivalent" because a shift (0.3 s) outlasts the largest step (0.1 s); that argument forgot that the shift can start in an earlier step |
+| W2 | Upshift onset `s <= dt` → `s < dt` | **Survived Vitest and `test:scripts`**. Not equivalent: in gears 2 and 4, rpm recomputed from $v^*$ is 9.1 × 10⁻¹³ below 6,200, so a step ending exactly on $v^*$ would start the shift a step late (Slice 11 finding) |
+| W3 | Repelling tie-break picks outside | 1 Vitest test fails |
 | W4 | On-boundary check removed | 26 fail |
 | W5 | Slide remainder distance halved | 8 fail |
 | W6 | Ledger rolling work drops Δx | 21 fail |
@@ -97,8 +97,8 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 
 **Remaining weaknesses:**
 
-- **Neither W1 nor W2 has a test.** W1 was first guarded only by reasoning, and the reasoning was wrong (see the table). The event loop's cap and the onset comparison are exactly the boundaries Slice 11 teaches, so a regression there would contradict the course while CI stayed green.
-- **The repelling tie-break is guarded by one test.**
+- **Neither W1 nor W2 has a behavioural test.** W2 has no guard at all: a regression would pass CI. W1 fails CI only through a source-text assertion in `test:scripts` (`slice-11-numbers.test.mjs` checks the line `const MAX_ICE_EVENTS_PER_STEP = 4;`), which catches an edit to the constant but not a change to how the loop uses it. W1 was first judged equivalent by reasoning alone, and the reasoning was wrong (see the table). The cap and the onset comparison are the boundaries Slice 11 teaches.
+- **The repelling tie-break is guarded by two tests, one per suite:** one Vitest test (`torqueCliff.test.ts`, the only one the probe runs, hence W3's "1 test fails") and one `test:scripts` test (`slice-11-numbers.test.mjs`).
 - **No energy-ledger test can see an event-timing bug.** Under S1 and S2 the ledger residual stays below 1e-6 J, and only the B3 and B9 tests catch them. This is by design, since conservation is not accuracy, but nothing in the suite says so.
 - **Each fingerprint guards a whole run in one hash.** All six fingerprint-only mutants now have dedicated tests, but a re-pin still needs R20.5's manual evidence.
 - **Lessons are not exercised by CI.** Lessons are checked by number tests and axe, but their interactive behaviour was verified only by Playwright scripts kept outside the repository (F-10 again). The CodeRabbit findings on Slice 11's crossing locator (a wrong path above $v_b$; a stale plot on invalid input) are bugs no test could have caught.

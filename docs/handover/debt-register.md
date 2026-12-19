@@ -12,7 +12,7 @@
 
 | ID | Item | Source | Severity | Target |
 | --- | --- | --- | --- | --- |
-| TD-1 | No test covers the B9 upshift onset at exactly the step end (`s <= dt`); the `<` mutant survives. The event cap's mutant (`MAX_ICE_EVENTS_PER_STEP` 4 → 1) also survives and is **not equivalent**: a shift ending inside a step can be followed by an upshift onset in the same step (scenario in the retro, W1) | [Wave 3 retro](../retros/wave-3.md) W3-3 | High | Wave 4, before Slice 12 |
+| TD-1 | No test covers the B9 upshift onset at exactly the step end (`s <= dt`); the `<` mutant survives. The event cap's mutant (`MAX_ICE_EVENTS_PER_STEP` 4 → 1) also survives Vitest (only a source-text assertion in `test:scripts` catches it) and is **not equivalent**: a shift ending inside a step can be followed by an upshift onset in the same step (scenario in the retro, W1) | [Wave 3 retro](../retros/wave-3.md) W3-3 | High | Wave 4, before Slice 12 |
 | TD-2 | `scripts/mutation-probe.mjs` has no mutants for Wave 3 code (event loop, crossing locator, classifier, energy ledger) | Retro W3-4 | Medium | Wave 4 |
 | TD-3 | `deploy.yml` skips `test:scripts` and `test:a11y` and does not wait for CI | Retro W3-5 | Medium | Wave 4 |
 | TD-4 | No timing trend for slow tests; correctness and performance checks are not separated (owner's 2026-12-17 rules) | Retro W3-6, #86 | Medium | Wave 4 |
@@ -28,7 +28,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 
 | ID | Item | Source | Severity | Target |
 | --- | --- | --- | --- | --- |
-| TD-10 | Motor constants inconsistent: 400 N·m at 600 A with 4 pole pairs implies about 209 V, not 800 V (F10); i_q scaled by 1/flux ratio (F11); no current circle (F12) | Audit F10–F12, R1 | High (telemetry) | Owner decision on Motor v2, then feat P8 before Slice 22 |
+| TD-10 | Motor constants inconsistent: 400 N·m at 600 A with 4 pole pairs implies a back-EMF of about 209 V phase peak at 4,500 rpm (about 363 V line-line peak), against the 800 V bus the readout compares it with (F10); i_q scaled by 1/flux ratio (F11); no current circle (F12) | Audit F10–F12, R1 | High (telemetry) | Owner decision on Motor v2, then feat P8 before Slice 22 |
 | TD-11 | EV phase order reversed twice in R | Audit F15 | Medium (latent) | B7, before Slice 21 |
 | TD-12 | Drivetrain efficiency multiplies when power flows from wheel to motor | Audit F19 | Medium (latent until regen) | B11, before Slice 18 |
 | TD-13 | No traction limit: launches exceed μN | Audit F21 | Taught as a limitation | feat P3, Slice 15 |

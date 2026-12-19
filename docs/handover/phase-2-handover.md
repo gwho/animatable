@@ -116,7 +116,6 @@ The full slice plan (objectives, time budgets, transfer tasks, mermaid dependenc
 | **Validation tolerances** per metric | R2's table: 0–100 ±10 %, trap speed ±5 %, coast-down 115→15 km/h ±10 %, quarter-mile ET report-only until the rollout convention is known | Slice 17 planning | [R2 §12](../research/R2-vehicle-parameter-provenance.md); retro F-4 |
 | ~~**B6 display behaviour**~~ **Decided 2026-12-14** | One decimal, through a pure formatter | B6 (#63) | Audit card F13 |
 | ~~**SimParams shape** (P1)~~ **Decided 2026-12-14** | Vehicle group only, groups added per slice; fail fast with a `RangeError`; wheel radius fixed. `DEFAULT_PARAMS`, `createSimulationStore({ params })`, `getParams()`, default bit-identical | feat P1 | [ADR 0007](../adr/0007-sim-params.md) |
-
 | **R12.1** six-skill check per increment: keep, or refine | A keep as written · B one full check per slice plus a one-question check per increment | Revisit after the owner has done one slice's checks | [Wave 3 retro §A](../retros/wave-3.md) |
 
 Settled decisions, which should not be reopened:
