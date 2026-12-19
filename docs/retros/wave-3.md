@@ -82,7 +82,7 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 
 `src/physics` has not changed since `ff3f11f`, so this confirms the Wave 3 integration result. W3-4 moved M8, M12, M13, M27, M33 and M34 from survived or fingerprint-only to dedicated. M34 is not the same patch across that history: B8 (#79) redefined it (it now substitutes speed for the new distance increment, because the rotor no longer integrates ω·dt), so Wave 2's fingerprint-only result belongs to the earlier patch.
 
-**The 40 mutants predate Wave 3.** None of them touches the code Wave 3 added: the store's event loop and `upshiftCrossingS` (B9), the crossing locator and classifier (B3), and `energyLedger.ts` (S2). To measure that gap, eight ad-hoc mutants of the new code were run against the Vitest suite (330 tests, the suite the probe uses) at `9732d36` (raw output in the project's retro notes):
+**The 40 mutants predate Wave 3, and the event code.** None of them touches the code Wave 3 added, the store's event loop and `upshiftCrossingS` (B9) and `energyLedger.ts` (S2), or the crossing locator and classifier that B3 added in Wave 1 (#57) and Slice 11 teaches. To measure that gap, eight ad-hoc mutants of the event and ledger code were run against the Vitest suite (330 tests, the suite the probe uses) at `9732d36` (raw output in the project's retro notes):
 
 | Mutant | Change | Result |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ No P0 findings.
 | W3-1 | P3 | Slice 08 ends with one check and states no R1.3 exception | §A table | Contract drift in a merged slice | Record only (no retrospective rewrites) | – |
 | W3-2 | P2 | R12.1's effectiveness has no evidence | No learner answers | The rule's cost cannot be weighed | Owner completes one slice's checks; revisit R12.1 then | S (owner) |
 | W3-3 | P1 | No test covers the upshift onset at exactly the step end (W2), or the event cap (W1) | §C | A regression contradicting Slice 11 passes CI | Dedicated behavioural tests through the public store API (the W1 scenario above; a crossing landing on a step end for W2), independent of the fingerprint, before Slice 12 | M |
-| W3-4 | P2 | The mutation probe has no mutants for Wave 3 code | §C | Coverage of the newest, most subtle code is unmeasured | Add W1–W8 as M41–M48 (kept numbering, R20.7) | S |
+| W3-4 | P2 | The mutation probe has no mutants for the event code (B9, Wave 3; B3, Wave 1) or the ledger (S2) | §C | Coverage of the newest, most subtle code is unmeasured | Add W1–W8 as M41–M48 (kept numbering, R20.7) | S |
 | W3-5 | P2 | `deploy.yml` skips `test:scripts` and `test:a11y` and does not wait for CI | §B | A direct push could deploy a broken course | Gate deploy on CI success (`workflow_run`) or add the two jobs | S |
 | W3-6 | P2 | No timing trend for slow tests; the 2026-12-17 rules are not implemented | §B; #86 | The next timeout surprise looks like #86 | Record per-test timings from CI as an artifact; separate perf checks from correctness | M |
 | W3-7 | P2 | `verify:historical` never runs in CI (depth-1 clone) | §D | Bundler or engine drift goes unnoticed | A weekly or manual workflow with `fetch-depth: 0` | S |
@@ -162,7 +162,7 @@ No P0 findings.
 | --- | --- |
 | F-5 axe in CI | **Closed** (#75) |
 | F-6 Research experiments in CI | Open |
-| F-7 Mutation survivors | 40/40 dedicated on the original set; Wave 3 code not covered (W3-4) |
+| F-7 Mutation survivors | 40/40 dedicated on the original set; event and ledger code not covered (W3-4) |
 | F-8 CodeRabbit advisory | Holding (R18.8). Useful on #91, rate-limited again |
 | F-10 Lost helper scripts | Recurred: lesson interaction checks (W3-9) |
 | F-11 Screen reader and Safari | Open (#60) |
