@@ -67,7 +67,9 @@ describe('W4-1: a step that ends exactly on the upshift speed starts the shift a
       const st = store.getMutableState();
       const vStar = iceUpshiftSpeedMps(gear);
       const v0 = st.ice.velocityMps;
-      // The store's own formula and operands, so the crossing lands exactly on the step end.
+      // The store's own formula and operands, so the crossing lands exactly on the step end
+      // (the coupled torque does not depend on dt). If upshiftCrossingS is ever rewritten,
+      // e.g. as (v* − v₀)·(1/a), rewrite this line the same way or the step may miss v* by an ulp.
       const s = (vStar - v0) / probeAcceleration(store, 1 / 60);
       expect(s).toBeGreaterThan(0);
       expect(s).toBeLessThan(1 / 60);
@@ -117,7 +119,8 @@ describe('W4-1: one step can hold two events, a shift end and a new onset (M41)'
     const st = store.getMutableState();
     const dt = 0.1;
 
-    // Independent prediction, sub-interval by sub-interval (explicit Euler in each):
+    // Prediction independent of the event loop (it reuses the force and drivetrain
+    // functions, which other tests cover), sub-interval by sub-interval, explicit Euler:
     // 1. zero torque until the running shift ends, h₁ = time left;
     const h1 = before.shiftTimerS;
     const vEnd = v0 + computeLongitudinalForces(0, v0, st.controls.gradePercent).accelerationMps2 * h1;
@@ -135,7 +138,9 @@ describe('W4-1: one step can hold two events, a shift end and a new onset (M41)'
     expect(st.ice.isShifting).toBe(true);
     expect(st.ice.gear).toBe(2);
     expect(st.ice.targetGear).toBe(3);
-    // Owner's figure, 6 decimals; then the split, to rounding (a few dozen doubles, ≪ 1e-9 s).
+    // Owner's figure, 6 decimals. Recomputed from the raw constants alone in the R13.5
+    // review: h₁ = 0.05 s, v_end = 24.700622 m/s, a₂ = 3.629432 m/s², s = 9.1437 ms,
+    // left = 0.3 − (0.1 − 0.05 − 0.0091437) = 0.2591437 s. Then the split, to rounding.
     expect(st.ice.shiftTimerS).toBeCloseTo(0.259144, 6);
     expect(Math.abs(st.ice.shiftTimerS - expectedLeft)).toBeLessThan(1e-9);
     expect(st.ice.wheelTorqueNm).toBe(0);
