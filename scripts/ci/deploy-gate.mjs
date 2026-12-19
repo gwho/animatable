@@ -67,7 +67,7 @@ async function api(path) {
   return res.json();
 }
 
-async function main() {
+export async function main() {
   const { readFileSync, appendFileSync } = await import('node:fs');
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const repository = process.env.GITHUB_REPOSITORY;
