@@ -65,7 +65,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `npm run verify` — typecheck + tests + build in one go; must exit 0 before pushing
 - `npm test` — Run Vitest physics unit tests (must pass 100% before UI integration); `npm run test:coverage` adds v8 coverage
 - `npm run typecheck` — Run `tsc --noEmit` with zero errors
-- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`, then `validate-mathml.mjs` for the MathML inside them (html-validate stops at `<math>`); `npm run test:scripts` — `node --test` for `scripts/__tests__/`; `npm run test:a11y` — axe-core over every `course/` page at 320 and 1280 px (Playwright Chromium)
+- `npm run lint` — oxlint over `src/` (warnings fail); `npm run lint:docs` — markdownlint (glossary, ADRs, tutorials, lessons); `npm run lint:html` — html-validate for `tutorials/`, `lessons/`, `course/`, then `validate-mathml.mjs` for the MathML inside them (html-validate stops at `<math>`; a Phase 2 lesson, `0008` on, with no `<math>` also fails); `npm run test:scripts` — `node --test` for `scripts/__tests__/`; `npm run test:a11y` — axe-core over every `course/` page at 320 and 1280 px (Playwright Chromium); `npm run test:smoke` — every Phase 2 lesson in Chromium at 320 and 1280 px: no console errors, every quiz, preset and Reset (`scripts/lesson-smoke.mjs`)
 - `npm run build` — Verify production bundle builds cleanly
 - `npm run dev` — Dev server (opens `/workbench.html`)
 
@@ -74,7 +74,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`, `test:scripts`
 - `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`
 - `production-build` — `needs: [static-checks, physics-unit-tests]`; builds with the Pages base
-- `course-accessibility` — `test:a11y` (axe at 320/1280 px under `/animatable/course/`); parallel, does not gate the build
+- `course-accessibility` — `test:a11y` (axe at 320/1280 px under `/animatable/course/`), then `test:smoke` (Phase 2 lesson interactions); parallel, does not gate the build
 
 Keep all of them green before pushing.
 
