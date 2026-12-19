@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0011 · Cliffs, Shifts and Events</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <style>
+      /* Slice 11 widget layout only; shared styles live in ../assets/course.css. */
+      fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0.75rem 0; padding: 0.5rem 1rem 0.75rem; }
+      legend { font-weight: 600; padding: 0 0.25rem; }
+      fieldset label { display: inline-block; font-weight: 400; margin: 0.4rem 1.25rem 0 0; }
+      .phase, .force { display: block; width: 100%; max-width: 40rem; height: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+      .ph-axis { stroke: var(--muted); stroke-width: 1; }
+      .ph-zero { stroke: var(--border-strong); stroke-width: 1; }
+      .ph-cliff { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .ph-in { fill: none; stroke: var(--ev); stroke-width: 2.5; }
+      .ph-out { fill: none; stroke: var(--ice); stroke-width: 2.5; stroke-dasharray: 10 4; }
+      .ph-arrow { fill: var(--text); }
+      .ph-dot { fill: var(--text); }
+      .ph-ring { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+      .ph-text { fill: var(--muted); font: 12px var(--mono); }
+      .ph-label { fill: var(--text); font: 13px var(--mono); }
+      .fd-car { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
+      .fd-push { stroke: var(--ev); stroke-width: 3; }
+      .fd-pull { stroke: var(--ice); stroke-width: 3; }
+      .fd-head-push { fill: var(--ev); }
+      .fd-head-pull { fill: var(--ice); }
+      .fd-text { fill: var(--text); font: 13px var(--mono); }
+      .fd-note { fill: var(--muted); font: 12px var(--mono); }
+      .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+      .presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+      .controls-row > div { min-width: 14rem; }
+      .locator input[type="number"] { width: 10rem; }
+      .verdict { font-weight: 600; }
+      .mono { font-family: var(--mono); }
+    </style>
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/11-cliffs-shifts-and-events.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 11 · Lesson 0011</p>
+        <h1>Cliffs, Shifts and Events</h1>
+        <p>
+          Purpose: explore and predict. With field weakening off, the EV's motor torque drops from 400 N·m to nothing at
+          4,500 rpm, a road speed of 16.755 m/s (60.32 km/h). Here you see which way each side of that cliff pushes the car,
+          watch the old fixed-step simulator chatter at it and today's store hold it, find the exact instant of a crossing
+          inside a step, and follow one step from its force diagram to the TypeScript that runs it.
+        </p>
+      </header>
+
+      <main>
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">1. Predict before you explore</h2>
+          <p>Answer all three before you touch the controls. Each is about the EV at full throttle with field weakening off.</p>
+          <div class="question" data-answer="b">
+            <p>Just below 16.755 m/s the car accelerates at +6.292 m/s²; just above it, at −0.185 m/s². In the continuous model, what does it do once it gets there?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">It zig-zags above and below 16.755 m/s for ever</button>
+              <button type="button" data-choice="b">It stays at exactly 16.755 m/s, with just enough torque to cancel road load</button>
+              <button type="button" data-choice="c">It overshoots once and settles slightly above 16.755 m/s</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Both sides push the car onto the cliff speed, so it slides along it: a sliding equilibrium. The motor gives the Equilibrium Torque, 11.414 N·m, which exactly cancels the 304.974 N of road load.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Before B3, a fixed 1/60 s step made the speed zig-zag in a band 0.381 km/h wide. At 1/120 s the band was about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">0.381 km/h: the car's own oscillation does not depend on the step</button>
+              <button type="button" data-choice="b">0.19 km/h: half, because the step causes it</button>
+              <button type="button" data-choice="c">0 km/h: a fine enough step removes it</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>It was 0.194 km/h, and 0.097 km/h at 1/240 s: it halves with the step and never reaches zero. That scaling is the fingerprint of numerical chatter. Section 3 shows it.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>A colleague detects the crossing but books it at the end of the step instead of at its own instant. What happens at the cliff?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The chatter comes back</button>
+              <button type="button" data-choice="b">Nothing: the car ends on the cliff speed either way</button>
+              <button type="button" data-choice="c">The car still holds the cliff speed, but the crossing step moves it 0.203 mm short at 60 Hz, and every crossing is late</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The sliding rule still holds the car, so there is no chatter. What breaks is the event's time and the distance in the crossing step: an accuracy bug, the same class as the late gear shifts B9 fixed. Section 4 lets you switch it on.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="phase-title">
+          <h2 id="phase-title">2. Which way does each side push?</h2>
+          <p>
+            The plot shows the car's acceleration against its speed, near the cliff. The solid line is the inside of the cliff
+            (the motor gives its torque), the dashed line the outside (it gives nothing). Arrows on the zero line show which way
+            the speed moves on each side. The Filippov rule (tutorial §3, Equation 3) reads the two accelerations at the cliff
+            speed, f<sub>in</sub> and f<sub>out</sub>, and compares them with the outward direction s.
+          </p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variables (same table in the tutorial and lab)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>v</td><td>Speed of the car, signed (forward positive)</td><td>m/s</td><td><code>velocityMps</code></td></tr>
+                <tr><td>v<sub>b</sub></td><td>Cliff speed, signed in the rule: ±16.755161 m/s</td><td>m/s</td><td><code>boundary.speedMps</code>, <code>vb</code></td></tr>
+                <tr><td>s</td><td>Outward direction at the cliff, sign(v<sub>b</sub>)</td><td>1</td><td><code>s</code> in <code>classifyBoundary</code></td></tr>
+                <tr><td>h</td><td>Length of the step</td><td>s</td><td><code>step</code>, <code>dt</code></td></tr>
+                <tr><td>v<sub>0</sub>, a<sub>0</sub></td><td>Speed and acceleration at the start of the step</td><td>m/s, m/s²</td><td><code>v0</code>, <code>a0</code></td></tr>
+                <tr><td>t<sub>c</sub></td><td>Time from the step's start to the crossing, in the scheme</td><td>s</td><td><code>tc</code>, <code>crossingTimeS</code></td></tr>
+                <tr><td>t*</td><td>Time of the crossing in the continuous model</td><td>s</td><td>none (closed form)</td></tr>
+                <tr><td>f<sub>in</sub>, f<sub>out</sub></td><td>One-sided accelerations at v<sub>b</sub>: inside torque, outside torque</td><td>m/s²</td><td><code>fIn</code>, <code>fOut</code></td></tr>
+                <tr><td>F<sub>road</sub></td><td>Road load: aero + grade + rolling, signed</td><td>N</td><td><code>roadLoadN(…)</code></td></tr>
+                <tr><td>F<sub>eq</sub></td><td>Tractive force that holds v<sub>b</sub>: <math><mo>−</mo><msub><mi>F</mi><mtext>road</mtext></msub><mo>(</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo></math></td><td>N</td><td><code>eqN</code> in <code>writeHeldForces</code></td></tr>
+                <tr><td>τ<sub>eq</sub></td><td>Equilibrium Torque at the motor</td><td>N·m</td><td><code>ev.motorTorqueNm</code> with <code>ev.isBoundaryHeld</code></td></tr>
+                <tr><td>Δx<sub>1</sub>, Δx<sub>2</sub></td><td>Distance in the sub-intervals before and after the crossing</td><td>m</td><td><code>dx1</code>, <code>dx2</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="presets" role="group" aria-label="Scenario presets">
+            <button type="button" data-preset="attract">Full throttle</button>
+            <button type="button" data-preset="inward">Lift to 2 %</button>
+            <button type="button" data-preset="outward">Roll back down 15 % in D</button>
+            <button type="button" data-preset="repel">Full throttle in D at −v<sub>b</sub> on 15 %</button>
+          </div>
+          <fieldset>
+            <legend>Which cliff speed</legend>
+            <label><input type="radio" name="side" value="1" checked> +v<sub>b</sub>, driving forwards</label>
+            <label><input type="radio" name="side" value="-1"> −v<sub>b</sub>, moving backwards in D</label>
+          </fieldset>
+          <div class="controls-row">
+            <div>
+              <label for="throttle">Throttle</label>
+              <input id="throttle" type="range" min="0" max="100" step="1" value="100">
+              <p class="muted"><output for="throttle">100 %</output></p>
+            </div>
+            <div>
+              <label for="grade">Road grade (uphill)</label>
+              <input id="grade" type="range" min="0" max="15" step="1" value="0">
+              <p class="muted"><output for="grade">0 %</output></p>
+            </div>
+          </div>
+          <p><button type="button" id="phase-reset">Reset</button></p>
+          <svg id="phase" class="phase" viewBox="0 0 560 300" role="img" aria-labelledby="phase-svg-title phase-svg-desc">
+            <title id="phase-svg-title">Acceleration against speed near the cliff, inside and outside, with the direction of motion on each side</title>
+            <desc id="phase-svg-desc">The numbers and the classification are in the text below the plot.</desc>
+          </svg>
+          <p id="phase-numbers" class="mono"></p>
+          <p id="phase-verdict" class="verdict"></p>
+          <p id="phase-store" class="muted" aria-live="polite"></p>
+          <p class="muted">
+            The formulas behind this plot are hand-ported from <code>src/physics/vehicleDynamics.ts</code> (see the source
+            comment in this page's script, <code>PORT-BEGIN</code>), and the slice's number tests check them against the real
+            functions on a grid of speeds, grades and torques. What the store did in each preset is measured on the store
+            itself, not on this page.
+          </p>
+        </section>
+
+        <section aria-labelledby="chatter-title">
+          <h2 id="chatter-title">3. Chatter, sliding, and a real oscillation</h2>
+          <p>
+            The EV's speed between 15 s and 16 s after a full-throttle launch, before B3 (the model at <code>0b0612e</code>,
+            frozen in a historical fixture) and now (the current store). Change the step rate and watch which one moves.
+          </p>
+          <div>
+            <label for="rate">Step rate</label>
+            <input id="rate" type="range" min="0" max="3" step="1" value="1">
+            <p class="muted"><output for="rate">60 Hz (Δt = 1/60 s)</output></p>
+          </div>
+          <p><button type="button" id="chatter-reset">Reset</button></p>
+          <svg id="chatter-plot" width="560" height="280" role="img" aria-labelledby="chatter-svg-title chatter-svg-desc">
+            <title id="chatter-svg-title">EV speed in km/h against time from 15 to 16 s, before B3 and now, at the selected step rate</title>
+            <desc id="chatter-svg-desc">Before B3 the speed zig-zags across the cliff speed, mostly above it and sometimes dipping below; now it is a flat line on it. The numbers are in the table below.</desc>
+          </svg>
+          <p id="chatter-summary" class="muted" aria-live="polite"></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Chatter table, scrolls sideways">
+            <table>
+              <caption>Speed over 15–20 s, at every step rate</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Step</th>
+                  <th scope="col" class="num">Before B3: band (km/h)</th>
+                  <th scope="col" class="num">Before B3: sign flips per second</th>
+                  <th scope="col" class="num">Before B3: mean above v<sub>b</sub> (km/h)</th>
+                  <th scope="col" class="num">Now: band (km/h)</th>
+                </tr>
+              </thead>
+              <tbody id="chatter-body"></tbody>
+            </table>
+          </div>
+          <p>
+            For contrast, a physical oscillation: a 400 kg quarter-car on a 40,000 N/m spring bounces at 1.59 Hz, and its
+            acceleration changes sign 3.2 times a second at 30, 60, 120 and 240 Hz alike. Its frequency belongs to the physics.
+            The chatter's frequency belongs to the step: it roughly doubles when the step halves (2, 3.6, 6.8, 13.6 flips a second).
+          </p>
+        </section>
+
+        <section aria-labelledby="locate-title">
+          <h2 id="locate-title">4. Find the crossing inside a step</h2>
+          <p>
+            One full-throttle step of the EV below the cliff. Inside an Euler step the acceleration a<sub>0</sub> is constant,
+            so the speed is a straight line, and it reaches v<sub>b</sub> at <math><msub><mi>t</mi><mi>c</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>v</mi><mi>b</mi></msub><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><msub><mi>a</mi><mn>0</mn></msub></mfrac></math>. The defaults are tutorial Example B: step 159 at 60 Hz, with v<sub>0</sub> to the store's full precision.
+          </p>
+          <div class="controls-row locator">
+            <div>
+              <label for="v0">Start speed v<sub>0</sub> (m/s)</label>
+              <input id="v0" type="number" min="16" max="17" step="any" value="16.68876860276806" inputmode="decimal">
+            </div>
+            <div>
+              <label for="lrate">Step rate</label>
+              <input id="lrate" type="range" min="0" max="4" step="1" value="2">
+              <p class="muted"><output for="lrate">60 Hz (h = 16.6667 ms)</output></p>
+            </div>
+            <div>
+              <label><input id="late" type="checkbox"> Book the event at the step's end (the late-event bug)</label>
+            </div>
+          </div>
+          <p><button type="button" id="locate-reset">Reset</button></p>
+          <svg id="locate-plot" width="560" height="280" role="img" aria-labelledby="locate-svg-title locate-svg-desc">
+            <title id="locate-svg-title">Speed against time within one step: the straight Euler line, the cliff speed and the path the step takes</title>
+            <desc id="locate-svg-desc">The numbers are in the text below the plot.</desc>
+          </svg>
+          <p id="locate-summary" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="worked-title">
+          <h2 id="worked-title">5. One step, four views</h2>
+          <p>Tutorial Example B again, step 159 at 60 Hz, followed from the forces to the code that runs it.</p>
+          <svg class="force" viewBox="0 0 560 170" role="img" aria-labelledby="fd-title fd-desc">
+            <title id="fd-title">Force diagram at the start of step 159</title>
+            <desc id="fd-desc">Tractive force 10,687.5 N forwards; drag 109.860 N and rolling resistance 194.238 N backwards. The same numbers are in the table below.</desc>
+            <defs>
+              <marker id="fd-push" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="fd-head-push" d="M0,0 L10,5 L0,10 z"/></marker>
+              <marker id="fd-pull" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="fd-head-pull" d="M0,0 L10,5 L0,10 z"/></marker>
+            </defs>
+            <g aria-hidden="true">
+              <rect class="fd-car" x="200" y="55" width="150" height="60" rx="8"/>
+              <text class="fd-text" x="275" y="82" text-anchor="middle">EV, 1,650 kg</text>
+              <text class="fd-note" x="275" y="100" text-anchor="middle">v₀ = 16.688769 m/s</text>
+              <line class="fd-push" x1="350" y1="70" x2="520" y2="70" marker-end="url(#fd-push)"/>
+              <text class="fd-text" x="360" y="60">F_t = +10,687.5 N</text>
+              <line class="fd-pull" x1="200" y1="72" x2="110" y2="72" marker-end="url(#fd-pull)"/>
+              <text class="fd-text" x="12" y="62">drag −109.860 N</text>
+              <line class="fd-pull" x1="200" y1="100" x2="60" y2="100" marker-end="url(#fd-pull)"/>
+              <text class="fd-text" x="12" y="128">rolling −194.238 N</text>
+              <text class="fd-note" x="275" y="150" text-anchor="middle">a₀ = ΣF / m = 6.292971 m/s² (arrows not to scale)</text>
+            </g>
+          </svg>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Worked step table, scrolls sideways">
+            <table>
+              <caption>Step 159 at 60 Hz: the maths and the code, line by line (vehicleDynamics.ts at a5e4bad)</caption>
+              <thead>
+                <tr><th scope="col">Stage</th><th scope="col">Maths</th><th scope="col" class="num">Value</th><th scope="col">Code</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Forces</th><td><math><msub><mi>a</mi><mn>0</mn></msub><mo>=</mo><mfrac><mrow><msub><mi>F</mi><mi>t</mi></msub><mo>+</mo><msub><mi>F</mi><mtext>aero</mtext></msub><mo>+</mo><msub><mi>F</mi><mtext>roll</mtext></msub></mrow><mi>m</mi></mfrac></math></td><td class="num">6.292971 m/s²</td><td>L268 <code>computeLongitudinalForces</code>, L287 <code>a0</code></td></tr>
+                <tr><th scope="row">Detect</th><td><math><msubsup><mi>v</mi><mn>1</mn><mi>u</mi></msubsup><mo>=</mo><msub><mi>v</mi><mn>0</mn></msub><mo>+</mo><msub><mi>a</mi><mn>0</mn></msub><mi>h</mi></math>; <math><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>−</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo><mo>(</mo><msubsup><mi>v</mi><mn>1</mn><mi>u</mi></msubsup><mo>−</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo><mo>&lt;</mo><mn>0</mn></math></td><td class="num">16.793651 m/s</td><td>L289–292, strict <code>&lt; 0</code></td></tr>
+                <tr><th scope="row">Locate</th><td><math><msub><mi>t</mi><mi>c</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>v</mi><mi>b</mi></msub><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><msub><mi>a</mi><mn>0</mn></msub></mfrac></math></td><td class="num">10.5502 ms</td><td>L362 <code>clamp((vb - v0) / a0, 0, step)</code></td></tr>
+                <tr><th scope="row">Sub-interval 1</th><td><math><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>+</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo><msub><mi>t</mi><mi>c</mi></msub></math></td><td class="num">0.176420 m</td><td>L364 ledger, L365 <code>dx1</code></td></tr>
+                <tr><th scope="row">Classify</th><td><math><msub><mi>f</mi><mtext>in</mtext></msub><mo>=</mo><mo>+</mo><mn>6.292</mn></math>, <math><msub><mi>f</mi><mtext>out</mtext></msub><mo>=</mo><mo>−</mo><mn>0.185</mn></math> m/s²: attracting</td><td class="num">slide</td><td>L369, <code>classifyBoundary</code> L205–213</td></tr>
+                <tr><th scope="row">Sub-interval 2</th><td><math><msub><mi>F</mi><mtext>eq</mtext></msub><mo>=</mo><mo>−</mo><msub><mi>F</mi><mtext>road</mtext></msub><mo>(</mo><msub><mi>v</mi><mi>b</mi></msub><mo>)</mo></math>; <math><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>2</mn></msub><mo>=</mo><msub><mi>v</mi><mi>b</mi></msub><mo>(</mo><mi>h</mi><mo>−</mo><msub><mi>t</mi><mi>c</mi></msub><mo>)</mo></math></td><td class="num">304.974 N, 0.102482 m</td><td>L371 <code>writeHeldForces</code>, L373 <code>dx2</code></td></tr>
+                <tr><th scope="row">End of step</th><td><math><msub><mi>v</mi><mn>1</mn></msub><mo>=</mo><msub><mi>v</mi><mi>b</mi></msub></math>; <math><mi mathvariant="normal">Δ</mi><mi>x</mi><mo>=</mo><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mn>2</mn></msub></math></td><td class="num">0.278902 m</td><td>L374–375</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The next step starts with <code>v0 === vbAbs</code> (L284): exactly equal, because L374 wrote v<sub>b</sub> itself.
+            It goes straight to the rule and slides again, with no crossing to locate.
+          </p>
+        </section>
+
+        <section aria-labelledby="events-title">
+          <h2 id="events-title">6. Three events, one idea</h2>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Event table, scrolls sideways">
+            <table>
+              <caption>The events the store locates inside a step (simulationStore.ts and vehicleDynamics.ts at a5e4bad)</caption>
+              <thead>
+                <tr><th scope="col">Aspect</th><th scope="col">Quarter mile</th><th scope="col">B9 upshift</th><th scope="col">B3 torque cliff</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Detects</th><td>x passes 400 m</td><td>v reaches the gear's 6,200 rpm speed v*</td><td>v crosses ±v<sub>b</sub></td></tr>
+                <tr><th scope="row">Locates with</th><td>Linear interpolation in x</td><td><math><msup><mi>s</mi><mo>*</mo></msup><mo>=</mo><mfrac><mrow><msup><mi>v</mi><mo>*</mo></msup><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><mi>a</mi></mfrac></math></td><td><math><msub><mi>t</mi><mi>c</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>v</mi><mi>b</mi></msub><mo>−</mo><msub><mi>v</mi><mn>0</mn></msub></mrow><msub><mi>a</mi><mn>0</mn></msub></mfrac></math></td></tr>
+                <tr><th scope="row">Then</th><td>Records the time; the motion is unchanged</td><td>Splits the step; the shift runs exactly 0.3 s</td><td>Splits the step; slides or continues</td></tr>
+                <tr><th scope="row">Comparison</th><td><code>distanceM &lt; 400</code> returns early: a step ending exactly on 400 m counts</td><td><code>s &lt;= input.dt</code> (a crossing at the step's end counts)</td><td>Strict <code>&lt; 0</code> (a step ending on v<sub>b</sub> does not)</td></tr>
+                <tr><th scope="row">Exact in the scheme?</th><td>No: x is quadratic in a step; 1.12 µs off at 60 Hz (default settings, field weakening on)</td><td>Yes</td><td>Yes</td></tr>
+                <tr><th scope="row">Code</th><td><code>recordQuarterMile</code>, L192–200</td><td><code>upshiftCrossingS</code>, L450–461</td><td><code>splitAtCrossing</code>, L346–404</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The ICE's step loops over its events, at most <code>MAX_ICE_EVENTS_PER_STEP</code> = 4 of them
+            (<code>simulationStore.ts</code> L189). One step of at most 0.1 s holds at most one shift's end and one new onset,
+            so the cap is never reached; it exists so that the loop always ends, whatever a future bug does. Past the cap, the
+            rest of the step would run unsplit: events late, but the page never hangs.
+          </p>
+        </section>
+
+        <section data-quiz aria-labelledby="check-title">
+          <h2 id="check-title">7. Check 2: check yourself</h2>
+          <div class="question" data-answer="a">
+            <p>Explain: why is today's trace in section 3 exactly on v<sub>b</sub> at every step rate?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The step stops at the crossing and holds v<sub>b</sub> with a net force of exactly zero, so the step size has nothing left to change</button>
+              <button type="button" data-choice="b">The step is now small enough that the chatter is invisible</button>
+              <button type="button" data-choice="c">A tolerance band snaps any speed near v<sub>b</sub> onto it</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Locating the crossing and applying the sliding rule gives the model's exact answer, independent of the step. There is no tolerance band: "on the cliff" is exact equality, which the integrator makes reachable by writing v<sub>b</sub> itself.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Hand-calculate: a step starts at v<sub>0</sub> = 16.688769 m/s with a<sub>0</sub> = 6.292971 m/s². When does it reach v<sub>b</sub> = 16.755161 m/s?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">After 16.6667 ms, at the end of the step</button>
+              <button type="button" data-choice="b">After 10.5502 ms</button>
+              <button type="button" data-choice="c">After 6.1164 ms</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden><math><mfrac><mrow><mn>16.755161</mn><mo>−</mo><mn>16.688769</mn></mrow><mn>6.292971</mn></mfrac><mo>=</mo><mn>10.5502</mn><mtext>&#160;ms</mtext></math>. The other 6.1164 ms of the step are spent sliding at v<sub>b</sub>.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Read code: L284 tests <code>v0 === vbAbs</code> with exact equality. Why is that safe here, when comparing floats with === is usually a bug?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Because speeds are always whole numbers of mm/s</button>
+              <button type="button" data-choice="b">It is not safe; it should use a tolerance</button>
+              <button type="button" data-choice="c">Because the integrator itself wrote v<sub>b</sub> into the state, so the same bits come back</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Exact equality is a problem when two different calculations should agree. Here the value was copied, not recomputed. A step that only gets near v<sub>b</sub> is a crossing, located by the strict sign-change test instead.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Predict a change: full throttle up a 15 % grade, forwards. f<sub>in</sub> = +4.839 and f<sub>out</sub> = −1.639 m/s². What does the car do at v<sub>b</sub>?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">It still slides: both sides still push onto v<sub>b</sub>, with a larger Equilibrium Torque</button>
+              <button type="button" data-choice="b">It passes through v<sub>b</sub> and keeps accelerating</button>
+              <button type="button" data-choice="c">It stops below v<sub>b</sub></button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden><math><mi>s</mi><mo>=</mo><mo>+</mo><mn>1</mn></math>, <math><mi>s</mi><mo>·</mo><msub><mi>f</mi><mtext>in</mtext></msub><mo>≥</mo><mn>0</mn></math> and <math><mi>s</mi><mo>·</mo><msub><mi>f</mi><mtext>out</mtext></msub><mo>≤</mo><mn>0</mn></math>: attracting. The grade adds to the road load, so the motor must give more torque to hold v<sub>b</sub>, but still less than its 400 N·m. Try it in section 2.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Spot the bug: a version decides "the car is on the cliff" with <code>Math.abs(v0 - vb) &lt; 1e-6</code>. What goes wrong?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Nothing: 1e-6 m/s is far too small to matter</button>
+              <button type="button" data-choice="b">A car up to 1e-6 m/s away is treated as on v<sub>b</sub> and held there without integrating: a hidden jump, set by an unexplained number</button>
+              <button type="button" data-choice="c">It makes the chatter come back</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>ADR 0008 rejected tolerance bands for this reason: they add a parameter nobody can justify, and they can hold the car where the physics says it should still move. Exact equality plus a strict sign change leaves no gap and no overlap.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Where the model stops being reliable: what does the flat line in section 3 tell you about a real electric car?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">A real car also holds 60.32 km/h exactly with field weakening off</button>
+              <button type="button" data-choice="b">A real car chatters, but the store hides it</button>
+              <button type="button" data-choice="c">Nothing directly: the slide is the exact answer of an idealised cliff; a real motor fades gradually and settles where its fade meets road load</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The 0 N·m cliff is the model's limit with zero resistance and inductance. The slice claims the model's behaviour exactly (accuracy) and that the books balance (conservation), not that real motors behave this way (fidelity). No measured data for this car exists in the repository.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-10">← Previous: Slice 10 · Where Does Every Joule Go?</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 11 widgets.
+      // CLIFF_DATA is printed by `node scripts/lib/slice-11-cliff-data.mjs`: the EV at full throttle, field weakening off,
+      // at [30, 60, 120, 240 Hz]. `before` is the historical fixture scripts/historical/before-b3-torque-cliff.json (the
+      // model at 0b0612e, contract R20.6); `now` is today's store. trace = speed (m/s) after every step with 15 s < t ≤ 16 s;
+      // min/max/mean over 15–20 s; flipsPerS = acceleration sign changes per second over 15–20 s.
+      // scripts/__tests__/slice-11-numbers.test.mjs rebuilds it and compares it exactly.
+      (function () {
+        'use strict';
+
+        var CLIFF_DATA = {"rates":[30,60,120,240],"boundaryMps":16.755160819145566,"traceWindowS":[15,16],"before":{"sourceCommit":"0b0612e2145a0683a70edfd6152342ffff35fc96","trace":[[16.762440267001654,16.756277230116982,16.75011583938047,16.95986518465642,16.953649095255763,16.947434685729498,16.941221955008075,16.93501090202274,16.928801525705516,16.92259382498922,16.916387798807456,16.910183446094603,16.903980765785835,16.897779756817105,16.891580418125145,16.885382748647473,16.87918674732239,16.87299241308897,16.86679974488707,16.860608741657334,16.854419402341172,16.848231725880773,16.842045711219107,16.83586135729992,16.829678663067728,16.823497627467827,16.817318249446277,16.811140527949924,16.804964461926374,16.798790050324012],[16.769937113729206,16.766854593674353,16.76377248551229,16.760690789112278,16.75760950434362,16.754528631075676,16.85940271463239,16.85630820700658,16.853214115081364,16.850120438724606,16.847027177804218,16.843934332188162,16.840841901744447,16.837749886341133,16.834658285846324,16.831567100128176,16.82847632905489,16.825385972494722,16.822296030315968,16.81920650238698,16.81611738857615,16.813028688751924,16.809940402782797,16.80685253053731,16.803765071884047,16.800678026691653,16.797591394828807,16.794505176164247,16.79141937056675,16.78833397790515,16.785248998048324,16.782164430865194,16.779080276224736,16.775996533995972,16.77291320404797,16.76983028624985,16.766747780470773,16.76366568657996,16.760584004446663,16.757502733940196,16.754421874929914,16.859295972739766,16.856201479454395,16.85310740186506,16.850013739839625,16.846920493246007,16.843827661952165,16.840735245826114,16.83764324473591,16.834551658549668,16.831460487135537,16.82836973036173,16.82527938809649,16.822189460208126,16.819099946564986,16.816010847035468,16.812922161488018,16.80983388979113,16.806746031813347,16.80365858742326],[16.773611494195205,16.77206998862911,16.770528586079916,16.768987286531274,16.767446089966835,16.765904996370253,16.764364005725184,16.76282311801529,16.761282333224237,16.75974165133569,16.75820107233332,16.7566605962008,16.7551202229218,16.807557225207276,16.80601344869029,16.804469775550764,16.802926205772277,16.80138273933842,16.799839376232775,16.798296116438937,16.796752959940502,16.795209906721066,16.79366695676423,16.7921241100536,16.790581366572777,16.789038726305375,16.787496189235007,16.78595375534529,16.784411424619837,16.782869197042274,16.781327072596227,16.77978505126532,16.77824313303319,16.776701317883465,16.775159605799782,16.773617996765783,16.77207649076511,16.770535087781404,16.76899378779832,16.767452590799508,16.76591149676862,16.764370505689318,16.76282961754526,16.761288832320112,16.759748149997538,16.758207570561208,16.756667093994796,16.755126720281975,16.8075637221337,16.806019945181635,16.804476271607097,16.80293270139367,16.801389234524937,16.799845870984488,16.798302610755915,16.796759453822812,16.79521640016878,16.793673449777415,16.792130602632323,16.79058785871711,16.78904521801539,16.78750268051077,16.785960246186868,16.7844179150273,16.782875687015693,16.781333562135668,16.779791540370855,16.778249621704884,16.776707806121387,16.775166093604003,16.77362448413637,16.77208297770213,16.77054157428493,16.76900027386842,16.767459076436253,16.76591798197208,16.76437699045956,16.762836101882353,16.76129531622412,16.759754633468535,16.75821405359926,16.756673576599972,16.755133202454346,16.807570203873333,16.806026426487204,16.80448275247867,16.802939181831317,16.801395714528727,16.79985235055449,16.7983090898922,16.79676593252545,16.795222878437833,16.793679927612956,16.792137080034422,16.790594335685835,16.789051694550807,16.78750915661295,16.78596672185588,16.784424390263215,16.782882161818577,16.78134003650559,16.779798014307882,16.778256095209088,16.776714279192834,16.775172566242762,16.77363095634251,16.772089449475725,16.770548045626047,16.769006744777126,16.767465546912614,16.765924452016165,16.764383460071436,16.76284257106209,16.761301784971792,16.759761101784203,16.758220521482997,16.756680044051844,16.75513966947442,16.80757667046168,16.8060328926425],[16.775565270977484,16.774794452903397,16.774023660589307,16.773252894033174,16.77248215323295,16.771711438186593,16.77094074889206,16.770170085347303,16.76939944755028,16.76862883549895,16.76785824919127,16.767087688625196,16.76631715379868,16.765546644709687,16.76477616135617,16.76400570373609,16.763235271847403,16.762464865688067,16.76169448525604,16.760924130549284,16.760153801565753,16.75938349830341,16.75861322076021,16.757842968934117,16.757072742823087,16.75630254242508,16.755532367738056,16.754762218759975,16.780980731852434,16.780209732765478,16.779438759452887,16.77866781191262,16.777896890142625,16.77712599414086,16.77635512390528,16.775584279433836,16.774813460724488,16.77404266777519,16.7732719005839,16.772501159148568,16.771730443467153,16.77095975353761,16.770189089357896,16.76941845092597,16.768647838239783,16.767877251297296,16.767106690096465,16.766336154635248,16.7655656449116,16.76479516092348,16.764024702668845,16.763254270145655,16.762483863351868,16.76171348228544,16.76094312694433,16.760172797326497,16.759402493429903,16.758632215252504,16.75786196279226,16.757091736047126,16.75632153501507,16.755551359694042,16.75478121008201,16.78099972254057,16.780228722818745,16.779457748871334,16.778686800696295,16.77791587829158,16.777144981655145,16.776374110784946,16.775603265678935,16.77483244633507,16.774061652751303,16.773290884925594,16.772520142855896,16.771749426540165,16.770978735976357,16.77020807116243,16.769437432096336,16.768666818776033,16.767896231199483,16.76712566936464,16.766355133269457,16.765584622911895,16.76481413828991,16.764043679401464,16.763273246244513,16.762502838817014,16.761732457116924,16.7609621011422,16.76019177089081,16.759421466360703,16.75865118754984,16.757880934456185,16.757110707077693,16.756340505412325,16.755570329458042,16.7548001792128,16.7810186910382,16.78024769068224,16.779476716100753,16.778705767291687,16.777934844252993,16.777163946982633,16.776393075478556,16.77562222973872,16.774851409761077,16.774080615543586,16.7733098470842,16.772539104380876,16.771768387431568,16.770997696234232,16.770227030786828,16.76945639108731,16.768685777133634,16.76791518892376,16.76714462645564,16.766374089727233,16.7656035787365,16.764833093481393,16.764062633959874,16.7632922001699,16.76252179210943,16.761751409776416,16.760981053168823,16.760210722284608,16.75944041712173,16.75867013767815,16.757899883951822,16.75712965594071,16.75635945364277,16.755589277055964,16.75481912617825,16.78103763737123,16.780266636381885,16.779495661167058,16.778724711724703,16.777953788052773,16.777182890149223,16.77641201801201,16.775641171639087,16.774870351028408,16.77409955617793,16.773328787085607,16.772558043749395,16.771787326167253,16.771016634337133,16.770245968256994,16.76947532792479,16.76870471333848,16.76793412449602,16.767163561395364,16.766393024034475,16.765622512411305,16.764852026523815,16.76408156636996,16.7633111319477,16.762540723254993,16.761770340289797,16.76099998305007,16.76022965153377,16.759459345738858,16.75868906566329,16.75791881130503,16.757148582662033,16.75637837973226,16.755608202513674,16.75483805100423,16.781056561565528,16.780285559943533,16.779514584096106,16.7787436340212,16.77797270971677,16.777201811180774,16.77643093841116,16.775660091405886,16.77488927016291,16.774118474680183,16.77334770495566,16.7725769609873,16.77180624277306,16.77103555031089,16.770264883598752,16.7694942426346,16.768723627416392,16.767953037942085,16.767182474209633,16.766411936216997,16.76564142396213,16.764870937442993,16.764100476657543,16.763330041603737,16.762559632279533,16.76178924868289,16.76101889081177,16.760248558664124,16.759478252237916,16.758707971531106,16.75793771654165,16.75716748726751,16.75639728370664,16.755627105857005,16.754856953716565,16.781075463646918,16.780304461393012,16.779533484913724,16.778762534207008,16.777991609270817,16.77722071010311,16.776449836701836,16.775678989064954,16.774908167190414,16.77413737107618,16.7733666007202,16.77259585612043,16.771825137274828,16.771054444181352,16.770283776837957,16.769513135242597,16.768742519393232,16.767971929287814,16.767201364924304,16.76643082630066,16.765660313414834,16.76488982626479,16.76411936484848,16.763348929163865,16.762578519208905,16.761808134981553,16.76103777647977,16.76026744370152,16.759497136644754,16.758726855307433,16.757956599687517,16.757186369782968,16.75641616559174,16.755645987111798,16.7548758343411,16.781094343641243,16.780323340756166]],"min":[16.749454190727523,16.7536884315991,16.7536251132819,16.754404804292996],"max":[16.96470782508977,16.85940271463239,16.80759597967269,16.78137491056919],"mean":[16.85981876611846,16.807110157881706,16.78040307103415,16.76794292043248],"flipsPerS":[2,3.6,6.8,13.6]},"now":{"trace":[[16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566],[16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566],[16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566],[16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566,16.755160819145566]],"allHeld":[true,true,true,true]}};
+
+        // PORT-BEGIN  Hand port (contract R16.3), all at a5e4bad. vehicleDynamics.ts: roadLoadN = computeLongitudinalForces(0, v, grade).netN
+        // (L55–89, moving car only; clamp from math.ts L11–14, grade clamp L36–40); classify = classifyBoundary (L205–213);
+        // crossingTime = the t_c line of splitAtCrossing (L362); crossingStep = detection L289–292 plus L362, L365 and L373 (a slide).
+        // Vehicle values = DEFAULT_PARAMS (params.ts); FULL_WHEEL_TORQUE_NM = EV_STALL_TORQUE_NM (powertrains.ts L59) ×
+        // EV_REDUCTION_RATIO × EV_DRIVETRAIN_EFFICIENCY (drivetrain.ts L346–347). The slice's number tests run this block and
+        // compare it with the real functions.
+        var PORT = (function () {
+          var MASS_KG = 1650;
+          var WHEEL_RADIUS_M = 0.32;
+          var G = 9.81;
+          var CRR = 0.012;
+          function clamp(x, lo, hi) { return !isFinite(x) ? lo : x < lo ? lo : x > hi ? hi : x; }
+          function roadLoadN(v, gradePercent) {
+            var theta = Math.atan(clamp(gradePercent, 0, 15) / 100);
+            var aeroN = -0.5 * 1.225 * 0.28 * 2.3 * v * Math.abs(v);
+            var gradeN = -MASS_KG * G * Math.sin(theta);
+            var rollingN = -Math.sign(v) * (CRR * MASS_KG * G * Math.cos(theta));
+            return 0 + aeroN + gradeN + rollingN;
+          }
+          function classify(vb, insideWheelTorqueNm, outsideWheelTorqueNm, gradePercent) {
+            var roadN = roadLoadN(vb, gradePercent);
+            var s = Math.sign(vb);
+            var fIn = (insideWheelTorqueNm / WHEEL_RADIUS_M + roadN) / MASS_KG;
+            var fOut = (outsideWheelTorqueNm / WHEEL_RADIUS_M + roadN) / MASS_KG;
+            if (s * fIn >= 0 && s * fOut <= 0) return 'slide';
+            if (s * fIn < 0 && s * fOut > 0) return 'inside';
+            if (s * fOut > 0) return 'outside';
+            return 'inside';
+          }
+          function crossingTime(v0, a0, vb, h) { return clamp((vb - v0) / a0, 0, h); }
+          var FULL_WHEEL_TORQUE_NM = 400 * 9 * 0.95;
+          // One step below +vb that crosses it and slides (the attracting case): null when the strict sign change fails.
+          function crossingStep(v0, a0, vb, h) {
+            var v1u = v0 + a0 * h;
+            if (!((v0 - vb) * (v1u - vb) < 0)) return { v1u: v1u, crossing: null };
+            var tc = crossingTime(v0, a0, vb, h);
+            return { v1u: v1u, crossing: { tc: tc, dx1: 0.5 * (v0 + vb) * tc, dx2: vb * (h - tc) } };
+          }
+          return {
+            MASS_KG: MASS_KG, WHEEL_RADIUS_M: WHEEL_RADIUS_M, FULL_WHEEL_TORQUE_NM: FULL_WHEEL_TORQUE_NM,
+            roadLoadN: roadLoadN, classify: classify, crossingTime: crossingTime, crossingStep: crossingStep,
+          };
+        })();
+        // PORT-END
+
+        var FULL_WHEEL_TORQUE_NM = PORT.FULL_WHEEL_TORQUE_NM; // D, throttle 1
+        var SVGNS = 'http://www.w3.org/2000/svg';
+        var VB = CLIFF_DATA.boundaryMps;
+        var LOCATE_RATES = [30, 45, 60, 120, 240];
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          function fmt(x, d) { return P.formatNumber(x, d); }
+          function svgEl(name, attrs, text) {
+            var node = document.createElementNS(SVGNS, name);
+            Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+            if (text !== undefined) node.textContent = text;
+            return node;
+          }
+          function clearSvg(svg) {
+            while (svg.lastChild && svg.lastChild.nodeName !== 'title' && svg.lastChild.nodeName !== 'desc') svg.removeChild(svg.lastChild);
+          }
+
+          // --- Section 2: the phase line.
+          var PRESETS = {
+            attract: { side: 1, throttle: 100, grade: 0, store: 'In the store at 60 Hz: the launch reaches v_b in step 159 and slides from then on (outcome "sliding").' },
+            inward: { side: 1, throttle: 2, grade: 0, store: 'In the store at 60 Hz: coasting down from 20 m/s, the car crosses v_b inwards in step 982 (outcome "transversal", side inside); lifting to 2 % while held, it leaves v_b in the next step (outcome "departure", side inside).' },
+            outward: { side: -1, throttle: 15, grade: 15, store: 'In the store at 60 Hz: in D at 15 % throttle the car rolls back down the hill and crosses −v_b outwards in step 2,926 (outcome "transversal", side outside).' },
+            repel: { side: -1, throttle: 100, grade: 15, store: 'None of the lesson\'s store scenarios reaches this. The usual ways in pass through −v_b (transversal), and setting the speed to −v_b while in D is a direction change that B2 refuses (latched neutral). A step that happened to end exactly on −v_b, followed by more throttle, could reach it. The integrator\'s tie-break picks inside.' },
+          };
+          var NAMES = {
+            slide: 'Attracting: both sides push onto the cliff speed, so the car slides along it (outcome "sliding").',
+            inside: 'Transversal inward: the car passes through the cliff speed into the inside.',
+            outside: 'Transversal outward: the car passes through the cliff speed into the outside.',
+            repel: 'Repelling: both sides push away. The model has more than one answer; the code picks inside (a tie-break).',
+          };
+          var phase = document.getElementById('phase');
+          var throttleEl = document.getElementById('throttle');
+          var gradeEl = document.getElementById('grade');
+          var phaseStore = document.getElementById('phase-store');
+          var lastPreset = 'attract';
+          function side() { return Number(document.querySelector('input[name="side"]:checked').value); }
+          function accel(v, wheelTorqueNm, grade) { return (wheelTorqueNm / PORT.WHEEL_RADIUS_M + PORT.roadLoadN(v, grade)) / PORT.MASS_KG; }
+          function renderPhase() {
+            var s = side();
+            var grade = Number(gradeEl.value);
+            var tIn = (Number(throttleEl.value) / 100) * FULL_WHEEL_TORQUE_NM; // D: the motor always pushes forwards
+            var vb = s * VB;
+            var vLo = vb - 4;
+            var vHi = vb + 4;
+            var fIn = accel(vb, tIn, grade);
+            var fOut = accel(vb, 0, grade);
+            var inside = function (v) { return Math.abs(v) <= VB; };
+            var pts = [];
+            for (var i = 0; i <= 80; i += 1) {
+              var v = vLo + (i / 80) * (vHi - vLo);
+              pts.push([v, accel(v, inside(v) ? tIn : 0, grade)]);
+            }
+            var ys = pts.map(function (p) { return p[1]; }).concat([fIn, fOut, 0]);
+            var yMax = Math.max.apply(null, ys.map(Math.abs)) * 1.15;
+            var sx = P.linearScale([vLo, vHi], [60, 540]);
+            var sy = P.linearScale([-yMax, yMax], [260, 20]);
+            clearSvg(phase);
+            var g = svgEl('g', { 'aria-hidden': 'true' });
+            g.appendChild(svgEl('line', { class: 'ph-zero', x1: 60, x2: 540, y1: sy(0), y2: sy(0) }));
+            g.appendChild(svgEl('line', { class: 'ph-cliff', x1: sx(vb), x2: sx(vb), y1: 20, y2: 260 }));
+            g.appendChild(svgEl('line', { class: 'ph-axis', x1: 60, x2: 60, y1: 20, y2: 260 }));
+            g.appendChild(svgEl('text', { class: 'ph-text', x: 64, y: 16 }, 'acceleration (m/s²)'));
+            g.appendChild(svgEl('text', { class: 'ph-text', x: 540, y: 290, 'text-anchor': 'end' }, 'speed v (m/s)'));
+            [-yMax / 1.15, yMax / 1.15].forEach(function (y) {
+              g.appendChild(svgEl('text', { class: 'ph-text', x: 56, y: sy(y) + 4, 'text-anchor': 'end' }, fmt(y, 2)));
+            });
+            [vLo, vb, vHi].forEach(function (v) {
+              g.appendChild(svgEl('text', { class: 'ph-text', x: sx(v), y: 276, 'text-anchor': 'middle' }, fmt(v, 3)));
+            });
+            var inPts = pts.filter(function (p) { return inside(p[0]); });
+            var outPts = pts.filter(function (p) { return !inside(p[0]); });
+            var path = function (list) { return list.map(function (p) { return sx(p[0]).toFixed(1) + ',' + sy(p[1]).toFixed(1); }).join(' '); };
+            g.appendChild(svgEl('polyline', { class: 'ph-in', points: path(inPts.concat([[vb, fIn]])) }));
+            g.appendChild(svgEl('polyline', { class: 'ph-out', points: path([[vb, fOut]].concat(outPts)) }));
+            // Arrows on the zero line: the direction the speed moves on each side, 2 m/s from the cliff.
+            [vb - 2, vb + 2].map(function (v) { return [v, accel(v, inside(v) ? tIn : 0, grade)]; }).forEach(function (pair) {
+              var x = sx(pair[0]);
+              var y = sy(0);
+              var d = pair[1] > 0 ? 1 : -1;
+              g.appendChild(svgEl('path', { class: 'ph-arrow', d: 'M' + (x + d * 9) + ',' + y + ' L' + (x - d * 7) + ',' + (y - 7) + ' L' + (x - d * 7) + ',' + (y + 7) + ' z' }));
+            });
+            var rule = PORT.classify(vb, tIn, 0, grade);
+            var repelling = s * fIn < 0 && s * fOut > 0;
+            g.appendChild(svgEl('circle', { class: rule === 'slide' ? 'ph-dot' : 'ph-ring', cx: sx(vb), cy: sy(0), r: 6 }));
+            g.appendChild(svgEl('text', { class: 'ph-label', x: sx(vb) + 8, y: 34 }, (s > 0 ? '+' : '−') + 'v_b'));
+            g.appendChild(svgEl('text', { class: 'ph-label', x: s > 0 ? 66 : 534, y: 34, 'text-anchor': s > 0 ? 'start' : 'end' }, 'inside'));
+            g.appendChild(svgEl('text', { class: 'ph-label', x: s > 0 ? 534 : 66, y: 34, 'text-anchor': s > 0 ? 'end' : 'start' }, 'outside'));
+            phase.appendChild(g);
+            document.getElementById('phase-numbers').textContent = 'At ' + (s > 0 ? '+' : '−') + fmt(VB, 3) + ' m/s: f_in = ' + fmt(fIn, 3) +
+              ' m/s², f_out = ' + fmt(fOut, 3) + ' m/s², s = ' + (s > 0 ? '+1' : '−1') + ', so s·f_in = ' + fmt(s * fIn, 3) + ' and s·f_out = ' + fmt(s * fOut, 3) + '.';
+            document.getElementById('phase-verdict').textContent = repelling ? NAMES.repel : NAMES[rule];
+          }
+          function storeNote() {
+            var p = PRESETS[lastPreset];
+            var matches = p && side() === p.side && Number(throttleEl.value) === p.throttle && Number(gradeEl.value) === p.grade;
+            phaseStore.textContent = matches ? p.store : 'Your own setting: the classification above comes from the ported rule. The store was measured for the four presets only.';
+          }
+          function applyPreset(name) {
+            var p = PRESETS[name];
+            lastPreset = name;
+            document.querySelector('input[name="side"][value="' + p.side + '"]').checked = true;
+            throttleEl.value = p.throttle;
+            gradeEl.value = p.grade;
+            throttleEl.dispatchEvent(new Event('input'));
+            gradeEl.dispatchEvent(new Event('input'));
+            storeNote();
+          }
+          window.CourseKit.bindRange(throttleEl, { format: function (v) { return v + ' %'; }, onInput: renderPhase });
+          window.CourseKit.bindRange(gradeEl, { format: function (v) { return v + ' %'; }, onInput: renderPhase });
+          throttleEl.addEventListener('change', storeNote);
+          gradeEl.addEventListener('change', storeNote);
+          document.querySelectorAll('input[name="side"]').forEach(function (el) {
+            el.addEventListener('change', function () { renderPhase(); storeNote(); });
+          });
+          document.querySelectorAll('[data-preset]').forEach(function (btn) {
+            btn.addEventListener('click', function () { applyPreset(btn.getAttribute('data-preset')); });
+          });
+          var phaseReset = document.getElementById('phase-reset');
+          phaseReset.addEventListener('click', function () {
+            document.querySelector('input[name="side"][value="1"]').checked = true;
+            lastPreset = 'attract';
+          });
+          P.bindReset(phaseReset, [throttleEl, gradeEl], storeNote);
+          renderPhase();
+          storeNote();
+
+          // --- Section 3: chatter before B3, sliding now.
+          var rateEl = document.getElementById('rate');
+          var chatterChart = P.plot(document.getElementById('chatter-plot'), { series: [] });
+          var chatterAnnounce = P.announcer(document.getElementById('chatter-summary'));
+          var kmh = function (v) { return v * 3.6; };
+          function rateLabel(i) { return CLIFF_DATA.rates[i] + ' Hz (Δt = 1/' + CLIFF_DATA.rates[i] + ' s)'; }
+          function renderChatter() {
+            var i = Number(rateEl.value);
+            var hz = CLIFF_DATA.rates[i];
+            var t0 = CLIFF_DATA.traceWindowS[0];
+            var pts = function (trace) { return trace.map(function (v, k) { return [t0 + (k + 1) / hz, kmh(v)]; }); };
+            chatterChart.update({
+              xLabel: 'time (s), ' + hz + ' Hz',
+              yLabel: 'EV speed (km/h)',
+              x: [15, 16],
+              y: [60.2, 61.1],
+              series: [
+                { label: 'now', className: 'p2-series-0', points: pts(CLIFF_DATA.now.trace[i]) },
+                { label: 'before B3', className: 'p2-series-1', points: pts(CLIFF_DATA.before.trace[i]) },
+              ],
+            });
+          }
+          function summariseChatter() {
+            var i = Number(rateEl.value);
+            var b = CLIFF_DATA.before;
+            chatterAnnounce('At ' + CLIFF_DATA.rates[i] + ' Hz, before B3 the speed ranged from ' + fmt(kmh(b.min[i]), 3) + ' to ' + fmt(kmh(b.max[i]), 3) +
+              ' km/h with ' + fmt(b.flipsPerS[i], 1) + ' acceleration sign flips per second; now it is ' + fmt(kmh(VB), 4) + ' km/h at every step.');
+          }
+          document.getElementById('chatter-body').innerHTML = CLIFF_DATA.rates.map(function (hz, i) {
+            var b = CLIFF_DATA.before;
+            var nowBand = Math.max.apply(null, CLIFF_DATA.now.trace[i]) - Math.min.apply(null, CLIFF_DATA.now.trace[i]);
+            return '<tr><th scope="row">1/' + hz + ' s</th><td class="num">' + fmt(kmh(b.max[i] - b.min[i]), 3) + '</td><td class="num">' + fmt(b.flipsPerS[i], 1) +
+              '</td><td class="num">' + fmt(kmh(b.mean[i] - VB), 3) + '</td><td class="num">' + fmt(kmh(nowBand), 3) + '</td></tr>';
+          }).join('');
+          window.CourseKit.bindRange(rateEl, { format: function (v) { return rateLabel(Number(v)); }, onInput: renderChatter });
+          rateEl.addEventListener('change', summariseChatter);
+          P.bindReset(document.getElementById('chatter-reset'), [rateEl], summariseChatter);
+
+          // --- Section 4: the crossing locator, on the real full-throttle step.
+          var v0El = document.getElementById('v0');
+          var lrateEl = document.getElementById('lrate');
+          var lateEl = document.getElementById('late');
+          var locateChart = P.plot(document.getElementById('locate-plot'), { series: [] });
+          var locateSummary = document.getElementById('locate-summary');
+          function renderLocate() {
+            var hz = LOCATE_RATES[Number(lrateEl.value)];
+            var h = 1 / hz;
+            var hMs = 1000 * h;
+            var v0 = Number(v0El.value);
+            if (v0El.value === '' || !isFinite(v0) || v0 < 16 || v0 > 17) {
+              locateSummary.textContent = 'Type a start speed between 16 and 17 m/s.';
+              locateChart.update({ xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: [16, 17], series: [] });
+              return;
+            }
+            var cliff = { label: 'v_b', className: 'p2-series-1', points: [[0, VB], [hMs, VB]] };
+            var text;
+            if (v0 >= VB) {
+              // Above v_b the motor gives the outside torque, 0 N·m (field weakening off); on v_b the rule decides first (L284).
+              var aOut = PORT.roadLoadN(v0, 0) / PORT.MASS_KG;
+              var down = PORT.crossingStep(v0, aOut, VB, h).crossing;
+              var path0 = v0 === VB ? [[0, VB], [hMs, VB]] : down ? [[0, v0], [1000 * down.tc, VB], [hMs, VB]] : [[0, v0], [hMs, v0 + aOut * h]];
+              var yAbove = [VB - 0.01, v0 + 0.02];
+              if (v0 === VB) {
+                text = 'The step starts exactly on v_b, so there is nothing to locate: it goes straight to the rule (L284), which at full throttle on the flat says slide. The car stays on v_b.';
+              } else if (down) {
+                text = 'The step starts above v_b, where the motor gives 0 N·m (field weakening off), so the car slows at ' + fmt(aOut, 6) +
+                  ' m/s² and crosses v_b from above at t_c = ' + fmt(1000 * down.tc, 4) + ' ms. The rule says slide, so it holds v_b for the rest of the step; the step moves ' +
+                  fmt(down.dx1 + down.dx2, 6) + ' m.';
+              } else {
+                text = 'The step starts above v_b, where the motor gives 0 N·m (field weakening off), so the car slows at ' + fmt(aOut, 6) +
+                  ' m/s² and ends at ' + fmt(v0 + aOut * h, 6) + ' m/s, still above v_b: no crossing in this step.';
+              }
+              locateChart.update({
+                xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: yAbove,
+                series: [{ label: v0 === VB ? 'held (slide)' : down ? 'the store' : 'Euler, outside torque', className: 'p2-series-2', points: path0 }, cliff],
+              });
+              locateSummary.textContent = text;
+              return;
+            }
+            var a0 = (FULL_WHEEL_TORQUE_NM / PORT.WHEEL_RADIUS_M + PORT.roadLoadN(v0, 0)) / PORT.MASS_KG;
+            var v1u = v0 + a0 * h;
+            var euler = { label: 'Euler, unsplit', className: 'p2-series-2', points: [[0, v0], [hMs, v1u]] };
+            var y = [Math.min(v0, VB) - 0.01, Math.max(v1u, VB) + 0.5 * Math.abs(v1u - v0) + 0.01]; // headroom for the legend
+            if (PORT.crossingStep(v0, a0, VB, h).crossing === null) {
+              text = 'No crossing: the Euler line ends at ' + fmt(v1u, 6) + ' m/s, ' + (v1u === VB ? 'exactly on v_b (not a crossing: the next step starts on it).' : 'still below v_b.') +
+                ' The step is a plain Euler step, a₀ = ' + fmt(a0, 6) + ' m/s².';
+              locateChart.update({ xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: y, series: [euler, cliff] });
+            } else {
+              var c = PORT.crossingStep(v0, a0, VB, h).crossing;
+              var tc = c.tc;
+              var dx1 = c.dx1;
+              var dx2 = c.dx2;
+              var late = lateEl.checked;
+              var lateDx = 0.5 * (v0 + VB) * h;
+              var path = late ? [[0, v0], [hMs, VB]] : [[0, v0], [1000 * tc, VB], [hMs, VB]];
+              locateChart.update({
+                xLabel: 'time in the step (ms)', yLabel: 'speed (m/s)', x: [0, hMs], y: y,
+                series: [{ label: late ? 'late event (bug)' : 'the store', className: 'p2-series-0', points: path }, euler, cliff],
+              });
+              text = 'a₀ = ' + fmt(a0, 6) + ' m/s²; the Euler line would end at ' + fmt(v1u, 6) + ' m/s, past v_b, so the step crosses. t_c = ' + fmt(1000 * tc, 4) +
+                ' ms; Δx₁ = ' + fmt(dx1, 6) + ' m; the car then slides for ' + fmt(1000 * (h - tc), 4) + ' ms: Δx₂ = ' + fmt(dx2, 6) + ' m; the step moves ' + fmt(dx1 + dx2, 6) + ' m.';
+              if (late) {
+                text += ' With the bug the event is booked at ' + fmt(hMs, 4) + ' ms, ' + fmt(1000 * (h - tc), 4) + ' ms late, and the step moves only ' + fmt(lateDx, 6) +
+                  ' m: ' + fmt(1000 * (dx1 + dx2 - lateDx), 3) + ' mm short. The car still ends on v_b, so nothing chatters.';
+              }
+            }
+            locateSummary.textContent = text;
+          }
+          window.CourseKit.bindRange(lrateEl, {
+            format: function (v) { var hz = LOCATE_RATES[Number(v)]; return hz + ' Hz (h = ' + fmt(1000 / hz, 4) + ' ms)'; },
+            onInput: renderLocate,
+          });
+          v0El.addEventListener('change', renderLocate);
+          lateEl.addEventListener('change', renderLocate);
+          var locateReset = document.getElementById('locate-reset');
+          locateReset.addEventListener('click', function () { lateEl.checked = false; });
+          P.bindReset(locateReset, [v0El, lrateEl], renderLocate);
+          renderLocate();
+        });
+      })();
+    </script>
+  </body>
+</html>

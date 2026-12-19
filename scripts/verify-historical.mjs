@@ -29,6 +29,45 @@ export const FIXTURE_DIR = fileURLToPath(new URL('./historical/', import.meta.ur
 /** Quarter-mile sweep: FIXED_DT / 1, 2, 4 … 128 (60 to 7,680 Hz), full throttle from rest. */
 const SUBDIVISIONS = [1, 2, 4, 8, 16, 32, 64, 128];
 
+/** Pre-B3 torque-cliff chatter: step rates, the trace window and the statistics window (s). */
+const CLIFF_RATES_HZ = [30, 60, 120, 240];
+const CLIFF_TRACE_S = [15, 16];
+const CLIFF_STATS_S = [15, 20];
+
+/**
+ * EV at full throttle, field weakening off, for 20 s at `hz`: the speed after
+ * every step in the trace window, and min, max, mean and acceleration sign
+ * flips per second over the statistics window. A flip is a change of sign of
+ * Δv between consecutive non-zero steps.
+ */
+function cliffRun(P, hz) {
+  const store = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } });
+  const { ev } = store.getMutableState();
+  const trace = [];
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  let n = 0;
+  let flips = 0;
+  let lastDv = 0;
+  for (let k = 1; k <= CLIFF_STATS_S[1] * hz; k += 1) {
+    const v0 = ev.velocityMps;
+    store.step(1 / hz);
+    const v = ev.velocityMps;
+    const dv = v - v0;
+    if (k > CLIFF_TRACE_S[0] * hz && k <= CLIFF_TRACE_S[1] * hz) trace.push(v);
+    if (k > CLIFF_STATS_S[0] * hz) {
+      min = Math.min(min, v);
+      max = Math.max(max, v);
+      sum += v;
+      n += 1;
+      if (dv !== 0 && lastDv !== 0 && Math.sign(dv) !== Math.sign(lastDv)) flips += 1;
+    }
+    if (dv !== 0) lastDv = dv;
+  }
+  return { trace, min, max, mean: sum / n, flipsPerS: flips / (CLIFF_STATS_S[1] - CLIFF_STATS_S[0]) };
+}
+
 /** Every fixture: id, pinned commit, what it is, and how to regenerate its results from a physics module. */
 export const FIXTURES = [
   {
@@ -53,6 +92,32 @@ export const FIXTURES = [
         dtS: SUBDIVISIONS.map((n) => P.FIXED_DT / n),
         results: {
           quarterMileTimeS: { unit: 's', ev: runs.map((r) => r.ev), ice: runs.map((r) => r.ice) },
+        },
+      };
+    },
+  },
+  {
+    id: 'before-b3-torque-cliff',
+    sourceCommit: '0b0612e2145a0683a70edfd6152342ffff35fc96',
+    description:
+      'Slice 11 "Before B3": the EV at its 4,500 rpm torque cliff (field weakening off) from the model before B3 (#40), ' +
+      'when the explicit Euler step chattered across the cliff speed instead of sliding on it.',
+    scenario:
+      'createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false } }) with default params: flat road, gear ' +
+      'selector D; step(1 / hz) for 20 s at each rate. Trace: the EV speed after every step with 15 s < t ≤ 16 s. Statistics ' +
+      'over 15 s < t ≤ 20 s; a flip is a change of sign of Δv between consecutive steps with Δv ≠ 0.',
+    generate(P) {
+      const runs = CLIFF_RATES_HZ.map((hz) => cliffRun(P, hz));
+      return {
+        params: { vehicle: { ...P.VEHICLE_PARAMS } },
+        stepsHz: CLIFF_RATES_HZ,
+        dtS: CLIFF_RATES_HZ.map((hz) => 1 / hz),
+        results: {
+          speedTrace: { unit: 'm/s', windowS: CLIFF_TRACE_S, byRate: runs.map((r) => r.trace) },
+          minSpeed: { unit: 'm/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.min) },
+          maxSpeed: { unit: 'm/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.max) },
+          meanSpeed: { unit: 'm/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.mean) },
+          accelerationSignFlips: { unit: '1/s', windowS: CLIFF_STATS_S, byRate: runs.map((r) => r.flipsPerS) },
         },
       };
     },
@@ -98,8 +163,8 @@ export async function buildRecord(fixture) {
     ...generated,
     generation: `node scripts/verify-historical.mjs --write ${fixture.id} (git archive ${fixture.sourceCommit.slice(0, 7)} src/physics, bundled by scripts/lib/physics-bundle.mjs, Node ${process.versions.node})`,
     verification: [
-      'npm run verify:historical regenerates this file from sourceCommit and fails on any difference (needs the commit locally: git fetch origin <sourceCommit>).',
-      'CI checks the course quotes against this file in scripts/__tests__/historical-fixtures.test.mjs, without the commit or the network.',
+      'npm run verify:historical regenerates this file from sourceCommit and fails on any difference in results, params, dtS or sourceCommit; descriptive text (description, scenario) is not compared (needs the commit locally: git fetch origin <sourceCommit>).',
+      "CI checks this file's structure in scripts/__tests__/historical-fixtures.test.mjs and the course quotes in the slice's number tests, without the commit or the network.",
     ],
   };
 }

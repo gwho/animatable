@@ -22,6 +22,14 @@ No entries yet.
 - **In code:** `integrateLongitudinal`, [`vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126).
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Slice 01 units.
 
+### Piecewise function and one-sided limits (Slice 11)
+
+- **Used for:** describing a force that jumps at a threshold, such as the EV's motor torque at its Torque Cliff, and reading which way each side pushes.
+- **Statement:** with field weakening off, $F_t(v) = F_{full}$ for $|v| \le v_b$ and $0$ for $|v| > v_b$, with $v_b > 0$ the cliff speed (an **engineering assumption**: the idealised cliff; with field weakening on, the torque decays above $v_b$ instead and the cliff moves to 18,000 rpm). At $v_b$ the function has two one-sided values; the accelerations $f_{in}$ and $f_{out}$ just inside and just outside are what decide the motion there. Measured: at $v_b$ = 16.755161 m/s, $f_{in}$ = +6.292 m/s² and $f_{out}$ = −0.185 m/s² at full throttle.
+- **Units:** N / kg = m/s².
+- **In code:** `getEvWheelBoundary` describes the two sides; `classifyBoundary` evaluates them, [`vehicleDynamics.ts` L205–213](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L205-L213); reproduced by *Slice 11, worked example A* in `scripts/__tests__/slice-11-numbers.test.mjs`.
+- **Taught in:** [Slice 11](../index.html#slice-11). **Builds on:** Rate of change as change over time.
+
 ## Trigonometry and radians
 
 No entries yet.
@@ -57,6 +65,22 @@ No entries yet.
 - **Units:** (m/s²)·s = m/s; (m/s)·s = m.
 - **In code:** [`vehicleDynamics.ts` L117 and L123](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126), called once per 1/60 s by the store's fixed-timestep loop.
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Initial value problem for longitudinal motion.
+
+### Locating an event inside a step (Slice 11)
+
+- **Used for:** finding the instant inside a fixed step at which a quantity crosses a threshold, so the event happens at its own time instead of at the next step boundary.
+- **Statement:** detect with a strict sign change, $(v_0 - v_b)(v_0 + a_0 h - v_b) < 0$; locate on the scheme's straight line, $t_c = (v_b - v_0)/a_0$ (an **exact identity** of the scheme; the code comment at L237–239 calls it an engineering assumption in the sense of the next sentence). As the continuous model's event time it is a **numerical approximation**, first order: the EV reaches $v_b$ at $t^*$ = 2.6439715 s, and the scheme's crossing is 175.1, 88.0, 44.1, 22.1 µs early at 30, 60, 120, 240 Hz.
+- **Units:** (m/s) / (m/s²) = s.
+- **In code:** detection [`vehicleDynamics.ts` L282–294](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L282-L294), location [L362](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L362); reproduced by *Slice 11, worked example B* and *discrete event time vs the continuous model* in `scripts/__tests__/slice-11-numbers.test.mjs`.
+- **Taught in:** [Slice 11](../index.html#slice-11). **Builds on:** Explicit Euler step with a trapezoidal distance update; First-order global error.
+
+### Filippov sliding rule at a discontinuity (Slice 11)
+
+- **Used for:** deciding what a car does at a speed where its force jumps: slide along it, pass through it, or leave it.
+- **Statement:** with $s = \operatorname{sign}(v_b)$ the outward direction, the point is attracting if $s f_{in} \ge 0$ and $s f_{out} \le 0$ (the car holds $v_b$ with $F_{eq} = -F_{road}(v_b)$), transversal inward if $s f_{in} < 0$ and $s f_{out} \le 0$, transversal outward if $s f_{in} \ge 0$ and $s f_{out} > 0$, and repelling if $s f_{in} < 0$ and $s f_{out} > 0$ (an **engineering assumption**: Filippov's convex-hull solution, with a tie-break to the inside when repelling). The sliding force is the average $\alpha F_{full}$ with $\alpha = -f_{out}/(f_{in} - f_{out})$ = 0.02854 for the EV: an Equilibrium Torque of 11.414 N·m at the motor (**exact identity** of the model).
+- **Units:** both sides of each comparison are m/s²; $\alpha$ is dimensionless.
+- **In code:** `classifyBoundary` [L205–213](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L205-L213) and `writeHeldForces` [L225–231](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L225-L231); reproduced by *Slice 11, worked example A*, *every lesson scenario produces its intended classification* and *check answers and the maths section* in `scripts/__tests__/slice-11-numbers.test.mjs`.
+- **Taught in:** [Slice 11](../index.html#slice-11). **Builds on:** Piecewise function and one-sided limits; Locating an event inside a step.
 
 ## Numerical error
 
