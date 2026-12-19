@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { validateMathml } from '../validate-mathml.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { missingMathProblem, validateMathml } from '../validate-mathml.mjs';
+import { phase2LessonNumber } from '../lib/course-pages.mjs';
 
 const wrap = (inner, attrs = 'display="block"') => `<p>x</p>\n<math ${attrs}>${inner}</math>`;
 const messages = (html) => validateMathml(html).map((p) => p.message);
@@ -56,4 +57,30 @@ test('attributes MathML Core ignores are rejected with the alternative', () => {
 test('problems carry the line number in the page', () => {
   const [problem] = validateMathml('<p>a</p>\n<p>b</p>\n<math><mfrac><mi>a</mi></mfrac></math>');
   assert.equal(problem.line, 3);
+});
+
+// W4-3 (Wave 3 retro W3-8): a Phase 2 lesson with no <math> must fail, not be skipped.
+
+test('phase2LessonNumber: lessons 0008 on, any separator; everything else is null', () => {
+  assert.equal(phase2LessonNumber('course/lessons/0008-stepping-time-forward.html'), 8);
+  assert.equal(phase2LessonNumber('/abs/course/lessons/0012-first-order-lags.html'), 12);
+  assert.equal(phase2LessonNumber('course\\lessons\\0011-x.html'), 11);
+  assert.equal(phase2LessonNumber('course/lessons/0007-ci-cd-review-gates.html'), null);
+  assert.equal(phase2LessonNumber('course/tutorials/0008-x.html'), null);
+  assert.equal(phase2LessonNumber('course/lessons/0008-x.md'), null);
+  assert.equal(phase2LessonNumber('course/lessons/notes.html'), null);
+});
+
+test('missingMathProblem: a Phase 2 lesson with no <math> is a problem; with <math>, or Phase 1, it is not', () => {
+  assert.match(missingMathProblem('course/lessons/0009-how-wrong.html', '<p>no maths</p>'), /0009 has no <math> element.*R17\.2/);
+  assert.equal(missingMathProblem('course/lessons/0009-how-wrong.html', '<math display="block"><mi>x</mi></math>'), null);
+  assert.equal(missingMathProblem('course/lessons/0003-seam.html', '<p>no maths</p>'), null);
+  assert.equal(missingMathProblem('course/index.html', '<p>no maths</p>'), null);
+});
+
+test('every Phase 2 lesson on disk passes the presence rule', () => {
+  const dir = new URL('../../course/lessons/', import.meta.url);
+  const lessons = readdirSync(dir).filter((f) => phase2LessonNumber(`lessons/${f}`) !== null);
+  assert.ok(lessons.length >= 4, `found ${lessons.length}`);
+  for (const f of lessons) assert.equal(missingMathProblem(`lessons/${f}`, readFileSync(new URL(f, dir), 'utf8')), null, f);
 });
