@@ -69,6 +69,11 @@ test('phase2LessonNumber: lessons 0008 on, any separator; everything else is nul
   assert.equal(phase2LessonNumber('course/tutorials/0008-x.html'), null);
   assert.equal(phase2LessonNumber('course/lessons/0008-x.md'), null);
   assert.equal(phase2LessonNumber('course/lessons/notes.html'), null);
+  // A slice split under contract R3.4 keeps its number with a letter suffix (13a, 13b).
+  assert.equal(phase2LessonNumber('course/lessons/0013a-which-parameter-matters-most.html'), 13);
+  assert.equal(phase2LessonNumber('course/lessons/0013b-x.html'), 13);
+  assert.equal(phase2LessonNumber('course/lessons/0013ab-x.html'), null);
+  assert.equal(phase2LessonNumber('course/lessons/0013A-x.html'), null);
 });
 
 test('missingMathProblem: a Phase 2 lesson with no <math> is a problem; with <math>, or Phase 1, it is not', () => {
