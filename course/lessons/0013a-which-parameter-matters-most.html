@@ -369,6 +369,29 @@
             return tr;
           }
 
+          // §3 ladder. One note per road-load setting: each names only the forces that are switched on.
+          // e(car, metric, config?) reads the same grid cell as the table (h = 1 %, 60 Hz).
+          var LADDER_NOTES = {
+            noRoadLoad: function (e) {
+              return 'The EV\'s 0–100 km/h time is the theory\'s 1 (the last digits are the 60 Hz step error); its ET lies between ⅓ and ½.';
+            },
+            noRolling: function (e) {
+              return 'Drag does not depend on mass, so the 0–100 km/h value stays at the theory\'s 1 (step error aside). Drag sets a ' +
+                'mass-independent top speed and pulls the distance metrics towards 0: EV ET ' + e('ev', 'et') + ' against ' +
+                e('ev', 'et', 'noRoadLoad') + ' with no road load.';
+            },
+            noDrag: function (e) {
+              return 'Rolling resistance grows with mass: it pushes the 0–100 km/h value above 1 and the distance metrics away from 0 ' +
+                '(EV ET ' + e('ev', 'et') + ' against ' + e('ev', 'et', 'noRoadLoad') + ' with no road load). With drag off, the ICE\'s ' +
+                'fourth upshift starts near the line, so its trap value here is not a reliable elasticity (tutorial, limitations).';
+            },
+            default: function (e) {
+              return 'Both act: rolling resistance (grows with mass) pushes the 0–100 km/h value above 1; drag (does not) sets a ' +
+                'mass-independent top speed and pulls the distance metrics towards 0, and for ET it wins: EV ' + e('ev', 'et') +
+                ' against ' + e('ev', 'et', 'noRoadLoad') + ' with no road load.';
+            },
+          };
+
           // §3 ladder
           var ladderConfig = document.getElementById('ladder-config');
           var ladderBody = document.getElementById('ladder-body');
@@ -383,8 +406,7 @@
             });
             ladderSummary.textContent = 'With ' + CONFIG_NAMES[cfg] + ': EV 0–100 km/h E = ' + fmt(g.ev.t100[H_INDEX][RATE_INDEX], 3) +
               ', ET E = ' + fmt(g.ev.et[H_INDEX][RATE_INDEX], 3) + ', trap E = ' + fmt(g.ev.trap[H_INDEX][RATE_INDEX], 3) +
-              '. ' + (cfg === 'noRoadLoad' ? 'The EV\'s 0–100 km/h time is the theory\'s 1 (the last digits are the 60 Hz step error); its ET lies between ½ and ⅓.' :
-                'Rolling resistance grows with mass and pushes the 0–100 km/h value above 1; drag sets a mass-independent top speed and pulls the distance metrics towards 0.');
+              '. ' + LADDER_NOTES[cfg](function (car, m, c) { return fmt(D.grid[c || cfg][car][m][H_INDEX][RATE_INDEX], 3); });
           }
           ladderConfig.addEventListener('change', renderLadder);
           P.bindReset(document.getElementById('ladder-reset'), [], function () { resetSelects([ladderConfig]); renderLadder(); });

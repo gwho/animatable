@@ -286,6 +286,21 @@ describe('Slice 13a, choosing h (tutorial Equation 2, Why Not, lesson §4)', () 
       }
   });
 
+  it('lesson §3 notes: drag only keeps 0–100 at 1.001 (as no road load) and lowers ET (0.371 vs 0.389); rolling only raises ET (0.397) and 0–100 (1.023); default ET 0.379', () => {
+    const g = (c, car, m) => LESSON_DATA.grid[c][car][m][2][0];
+    quoted(g('noRolling', 'ev', 't100'), 1.001, 5e-4);
+    quoted(g('noRoadLoad', 'ev', 't100'), 1.001, 5e-4);
+    quoted(g('noRolling', 'ev', 'et'), 0.371, 5e-4);
+    quoted(g('noRoadLoad', 'ev', 'et'), 0.389, 5e-4);
+    quoted(g('noDrag', 'ev', 'et'), 0.397, 5e-4);
+    quoted(g('noDrag', 'ev', 't100'), 1.023, 5e-4);
+    quoted(g('default', 'ev', 'et'), 0.379, 5e-4);
+    for (const car of ['ev', 'ice']) {
+      assert.ok(Math.abs(g('noRolling', car, 'trap')) < Math.abs(g('noRoadLoad', car, 'trap')), `${car}: drag pulls the trap towards 0`);
+      assert.ok(g('noRolling', car, 'et') < g('noRoadLoad', car, 'et'), `${car}: drag pulls ET towards 0`);
+    }
+  });
+
   it('lesson prediction 1: rolling resistance adds 0.022 and step error the last 0.001 to the EV\'s 1.023', () => {
     quoted(E1.e.ev.t100 - E1_NO_LOAD.e.ev.t100, 0.022, 5e-4);
     quoted(E1_NO_LOAD.e.ev.t100 - 1, 0.001, 5e-4);
