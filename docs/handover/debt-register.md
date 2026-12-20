@@ -1,6 +1,6 @@
 # Outstanding technical and educational debt
 
-- **Updated:** 2026-12-20, at `master` [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) (end of Wave 4). Previous update 2026-12-19 at `9732d36` (end of Wave 3).
+- **Updated:** 2026-12-20, at `master` [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) (end of Wave 4; final state `3ff58c7`). Previous update 2026-12-19 at `9732d36` (end of Wave 3).
 - **Purpose:** one list of everything known to be unfinished, wrong or unverified, with where it came from and when it should be paid. The [handover](phase-2-handover.md) links here. Retros add to it; a PR that pays an item deletes its row and says so.
 - **Severity:**
   - **High:** a learner or user can be misled, or CI can pass a real regression.
@@ -13,8 +13,7 @@
 | ID | Item | Source | Severity | Target |
 | --- | --- | --- | --- | --- |
 | TD-8 | Research experiments in `docs/research/experiments/` are not run against production in CI | Wave 0 retro F-6 | Low | When a slice next cites one |
-| TD-9 | Firefox, WebKit and screen readers never verified | F-11, #60 | Medium | Owner or a one-off CI step |
-| TD-19 | Lesson-gate false passes and false failures found in #98's second review: unlabelled preset sections share a group; text inputs not disturbed before a run reset; `"<!--"` in a script string hides MathML; `title="<math>"` or `<math-x>` counts as MathML. No current lesson is affected | [Wave 4 retro](../retros/wave-4.md) §E, #107 | Medium | Wave 5: merge #108 |
+| TD-9 | Firefox, WebKit and screen readers never verified; all accessibility and smoke evidence is Chromium only | F-11, #60 | Medium | Owner or a one-off CI step |
 | TD-20 | Live manual redeploy (`workflow_dispatch`, `dry_run: false`) has never been run; the recovery path is regression-tested only. **Stays open until a successful live manual redeploy is evidenced** (gate log + deployment SHA = CI-passed SHA). A dry run does not close it | Retro W4-2a | Medium | Owner: one live manual redeploy of the `master` tip |
 | TD-24 | Dry run (`dry_run: true`) has never been run; the gate and build path without publication is regression-tested only | Retro W4-2b | Low | Owner: one dry run (separate from TD-20) |
 | TD-21 | No workflow linter; workflow YAML is checked by text-based tests only | Retro W4-4 | Low | Wave 5, a pinned `actionlint` step (owner approval) |
@@ -58,7 +57,8 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 - TD-5 `verify:historical` in CI (`historical.yml`, #100);
 - TD-6 MathML presence for Phase 2 lessons (#98);
 - TD-7 committed lesson smoke test in CI (#98);
-- ED-5 Slice 12 built: Track A complete (#102).
+- ED-5 Slice 12 built: Track A complete (#102);
+- TD-19 lesson-gate hardening from #98's second review, plus the `</scripture>` end-tag case; the tokenizer is checked against Chromium in CI (#108).
 
 ## 5. Paid in Wave 3
 

@@ -1,6 +1,6 @@
 # Phase 2 handover (after Wave 4)
 
-- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7).
+- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) and finally at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c7) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7).
 - **Purpose:** a fresh agent or contributor can continue Phase 2 from this file and the files it links, without the conversation history.
 - **Status words:** *Done* means merged to `master` with its issue closed. *Decided* means the owner chose and the choice is recorded in the linked file. *Open* means nobody has decided yet.
 
@@ -64,19 +64,30 @@ Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is fiv
 | Slice 12 #101 | #102 | `ea7b3d5` | Course slice "First-order lags done right" (closes Track A; pre-B10 fixture) |
 | Slice 13a #103 | #105 | `5d5a6bc` | Course slice "Which parameter matters most?" (elasticity; pre-B9 mass-elasticity fixture) |
 | Slice 13b #104 | #106 | `a99ae8f` | Course slice "Building and interpreting a tornado chart" |
+| W4-7 #109 | #110 | `14f9bed` | Wave 4 retro, debt register, handover; ADR 0004 points at ADR 0012's deploy concurrency |
+| #107 | #108 | `3ff58c7` | Lesson gates hardened: the `<math>` presence tokenizer follows the browser's end-tag rules (`</scripture>` no longer ends a script), checked against Chromium on 160 cases in `test:smoke`; preset sections keyed by position; text inputs disturbed before a run reset |
 
 Slice 13 was split into 13a and 13b by the owner (R3.4). Later slice numbers are unchanged.
 
-**State of `master` at `a99ae8f`:**
+**Final state of `master` at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c73de208892b50604f9a052d04341882a7c)** (end of Wave 4, verified 2026-12-20):
 
-- `npm run verify` passes (338 Vitest tests), and 387 script tests pass.
+- `npm run verify` passes (338 Vitest tests), `lint` and `lint:docs` pass, and 389 script tests pass.
+- `lint:html` reports 0 MathML problems; every Phase 2 lesson has native MathML.
 - `verify:historical` reproduces 4/4 fixtures.
-- `test:a11y` reports 0 violations on 17 pages, and `test:smoke` reports 0 problems on 7 lessons at 320 and 1280 px.
-- The mutation probe kills 48/48 with dedicated tests, with the fingerprint tests on and off.
-- `src/` changed only by one test file, and the fingerprint is still `4dec5206…`.
-- Every gated deploy published exactly the CI-passed SHA.
-
-Open follow-up: #108 (issue #107, gate hardening from #98's second review) awaits approval.
+- `test:a11y` reports 0 violations on 17 pages at 320 and 1280 px (Chromium).
+- `test:smoke`:
+  - the `<math>` tokenizer agrees with Chromium on 160/160 cases;
+  - the self-test catches every planted defect (10 fixtures);
+  - 7 lessons × 2 widths, 0 problems.
+- The mutation probe kills 48/48 with dedicated tests, with the fingerprint tests on and off. It was run at `a99ae8f`; `src/` is unchanged since.
+- Production physics is unchanged across Wave 4: `src/` changed only by one test file, and the fingerprint is still `4dec5206…`.
+- **Deployment, observed live:**
+  - all six automatic deploys of Wave 4's gated era (`2ef5bb6`, `ea7b3d5`, `5d5a6bc`, `a99ae8f`, `14f9bed`, `3ff58c7`) published exactly the CI-passed SHA;
+  - the live course files equal `master` byte for byte (54/54);
+  - navigation 08 → 13b and the workbench load with no console errors.
+- **Not yet verified (owner actions):**
+  - a live manual redeploy (TD-20, open until evidenced) and, separately, a dry run (TD-24). The refused, stale and manual deploy paths are regression-tested only;
+  - Firefox, WebKit and screen readers (TD-9, #60). All accessibility and smoke evidence is Chromium only.
 
 ### Wave 3: Track A physics fixes, energy ledger and Slices 10–11 (closed 2026-12-19; retro in [`docs/retros/wave-3.md`](../retros/wave-3.md))
 
@@ -216,7 +227,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 **Wave 5, after the owner approves its roadmap** (proposed 2026-12-20, in the owner's planning notes at `phase-2-planning/wave-5/wave-5-roadmap.md`). The proposal:
 
-1. Merge the Wave 4 closure docs and #108 (gate hardening, TD-19).
+1. ~~Merge the Wave 4 closure docs and #108~~ Done (#110, #108).
 2. The owner runs one live manual redeploy of the `master` tip (closes TD-20) and, separately, one dry run (TD-24).
 3. **feat P2 equivalent mass**, opt-in with `J` = 0 by default. Design, hand example and ADR 0013 go to the owner before any code (rules below).
 4. **Slice 14** "Why does first gear make the car feel heavier?", after P2 merges.
