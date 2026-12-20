@@ -188,7 +188,7 @@ describe('lab 13a: elasticity', () => {
 
 **Green.** Write the body from Equation 2: check `h`, run the base case once and check it, then the two perturbed runs. Throw a `RangeError` with a message that names the bad value. The central difference with both guards passes **6 of 6**.
 
-**Break it on purpose.** Try each wrong body below, predict first which tests it fails, then run:
+**Break it on purpose.** Try the forward difference and the raw derivative (required); the other two rows are optional. Predict first which tests each fails, then run:
 
 | Body (after the guards) | Tests failed (measured) |
 | --- | --- |
@@ -228,18 +228,16 @@ Reproduced by: *Slice 13a, lab check 3* in `scripts/__tests__/slice-13a-numbers.
 
 A delivery van's route takes 120 min of driving, proportional to the distance, plus 60 min of stops that do not depend on the distance (8 stops of 7.5 min). This is the ICE's 0–100 km/h time in another costume: the driving time scales with the parameter, the stops do not, like the fixed 0.3 s shifts (tutorial Example C).
 
-1. **Elasticity to distance.** What is the elasticity of the total route time to the route distance?
-2. **More stops.** The company adds 8 more stops of 7.5 min each on the same route. What is the elasticity now?
-3. **A batch job.** A nightly job takes 2 s to start plus 4 ms per record. What is the elasticity of its run time to the number of records at 1,000 records, and at 10,000?
-4. **A warning sign.** A colleague measures the job's elasticity at 1,000 records by running it at 990 and 1,010 records and gets 0.62; at 999 and 1,001 records they get 1.4. What do you suspect, and how would you check?
+1. **Elasticity to distance.** What is the elasticity of the total route time to the route distance? What does it become if the company adds 8 more stops of 7.5 min each?
+2. **A batch job.** A nightly job takes 2 s to start plus 4 ms per record. What is the elasticity of its run time to the number of records at 1,000 records, and at 10,000?
+3. **A warning sign.** A colleague measures the job's elasticity at 1,000 records by running it at 990 and 1,010 records and gets 0.62; at 999 and 1,001 records they get 1.4. What do you suspect, and how would you check?
 
 <details>
 <summary>Answer</summary>
 
-1. $T = 120 + 60$ min; only the 120 min scale with distance, so $E = 120/180$ = **0.667**. In general, for $T = a\,p + b$, $E = a p_0/(a p_0 + b)$: the share of the output that scales with the parameter.
-2. $T = 120 + 120$: $E = 120/240$ = **0.5**. More fixed time dilutes the sensitivity.
-3. At 1,000 records: 4 s of the 6 s scales, so $E = 4/6$ = **0.667**. At 10,000: $40/42$ = **0.952**. The same job has a different elasticity at a different base point: an elasticity is **local**, a property of the function *at* $p_0$, not of the job.
-4. A quantised or noisy measurement: the formula gives 0.667 for any $h$, so the two estimates should agree, and both are wrong (0.62 and 1.4). The ±0.1 % estimate (1.4) is dividing a few milliseconds of timer resolution or run-to-run noise by a tiny $2h$, the same symptom as stage 2. Check by measuring at several $h$, repeating each run, and comparing the change in time with the timer's resolution.
+1. $T = 120 + 60$ min; only the 120 min scale with distance, so $E = 120/180$ = **0.667**. In general, for $T = a\,p + b$, $E = a p_0/(a p_0 + b)$: the share of the output that scales with the parameter. With 16 stops, $T = 120 + 120$ and $E = 120/240$ = **0.5**: more fixed time dilutes the sensitivity.
+2. At 1,000 records: 4 s of the 6 s scales, so $E = 4/6$ = **0.667**. At 10,000: $40/42$ = **0.952**. The same job has a different elasticity at a different base point: an elasticity is **local**, a property of the function *at* $p_0$, not of the job.
+3. A quantised or noisy measurement: the formula gives 0.667 for any $h$, so the two estimates should agree, and both are wrong (0.62 and 1.4). The ±0.1 % estimate (1.4) is dividing a few milliseconds of timer resolution or run-to-run noise by a tiny $2h$, the same symptom as stage 2. Check by measuring at several $h$, repeating each run, and comparing the change in time with the timer's resolution.
 
 Reproduced by: *Slice 13a, lab stage 4* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
 

@@ -376,7 +376,7 @@ describe('Slice 13a, tutorial §4, Why Not and limitations', () => {
   });
 });
 
-describe('Slice 13a, before and after B9 (tutorial §4 table, lesson §6)', () => {
+describe('Slice 13a, before and after B9 (tutorial §4, lesson §6)', () => {
   it('before B9 (fixture from a656374): ICE 0.937, 0.865, 0.955, 0.910, 0.919, 0.921; EV 1.023 at every h', () => {
     const z = FIXTURE.results.zeroTo100S;
     const e = (c) => FIXTURE.params.massPerturbations.map((h, i) => central(z[c].up[i], z[c].down[i], z[c].base, h));

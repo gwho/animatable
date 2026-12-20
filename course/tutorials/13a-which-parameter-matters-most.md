@@ -198,12 +198,7 @@ So one elasticity needs three stores, one per mass: `createSimulationStore({ par
 
 ### Why 0.955 was wrong: a quantised event
 
-Research report R2 (at `960fbb1`) gave the ICE's 0–100 km/h mass elasticity as **0.955**, at $h$ = 1 %. Before B9 the ICE upshift started at the next **step boundary** after the engine reached 6,200 rpm: the shift's onset could only fall on the 60 Hz grid. A 1 % change of mass moves the true crossing by a few milliseconds, but the simulated onset moves by 0 or by a whole step (16.7 ms), depending on where the grid falls. The historical fixture (model at `a656374`) shows it:
-
-| $h$ | 0.1 % | 0.5 % | 1 % | 2 % | 5 % | 10 % |
-| --- | --- | --- | --- | --- | --- | --- |
-| ICE $E$ before B9 | 0.937 | 0.865 | 0.955 | 0.910 | 0.919 | 0.921 |
-| ICE $E$ now | 0.920 | 0.921 | 0.921 | 0.921 | 0.921 | 0.921 |
+Research report R2 (at `960fbb1`) gave the ICE's 0–100 km/h mass elasticity as **0.955**, at $h$ = 1 %. Before B9 the ICE upshift started at the next **step boundary** after the engine reached 6,200 rpm: the shift's onset could only fall on the 60 Hz grid. A 1 % change of mass moves the true crossing by a few milliseconds, but the simulated onset moves by 0 or by a whole step (16.7 ms), depending on where the grid falls. The historical fixture (model at `a656374`) shows the estimate jumping between 0.865 and 0.955 as $h$ goes from 0.1 % to 10 %, where today's model gives 0.920–0.921 (the full table is in the lesson's §6; the lab's stage 2 has you compute it).
 
 B9 locates the onset inside the step ($s^* = (v^* - v_0)/a$, Slice 11), so the time varies smoothly with mass and the elasticity is the same at every $h$. The EV, which never shifts, gives 1.023 at every $h$ before and after. **Lesson:** an elasticity that changes with $h$ is a symptom, not a result.
 
