@@ -1,6 +1,6 @@
 # Outstanding technical and educational debt
 
-- **Updated:** 2026-12-19, at `master` [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3).
+- **Updated:** 2026-12-20, at `master` [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) (end of Wave 4). Previous update 2026-12-19 at `9732d36` (end of Wave 3).
 - **Purpose:** one list of everything known to be unfinished, wrong or unverified, with where it came from and when it should be paid. The [handover](phase-2-handover.md) links here. Retros add to it; a PR that pays an item deletes its row and says so.
 - **Severity:**
   - **High:** a learner or user can be misled, or CI can pass a real regression.
@@ -12,15 +12,14 @@
 
 | ID | Item | Source | Severity | Target |
 | --- | --- | --- | --- | --- |
-| TD-1 | No test covers the B9 upshift onset at exactly the step end (`s <= dt`); the `<` mutant survives. The event cap's mutant (`MAX_ICE_EVENTS_PER_STEP` 4 → 1) also survives Vitest (only a source-text assertion in `test:scripts` catches it) and is **not equivalent**: a shift ending inside a step can be followed by an upshift onset in the same step (scenario in the retro, W1) | [Wave 3 retro](../retros/wave-3.md) W3-3 | High | Wave 4, before Slice 12 |
-| TD-2 | `scripts/mutation-probe.mjs` has no mutants for the event loop (B9) and energy ledger (S2) added in Wave 3, or for B3's crossing locator and classifier (Wave 1) | Retro W3-4 | Medium | Wave 4 |
-| TD-3 | `deploy.yml` skips `test:scripts` and `test:a11y` and does not wait for CI | Retro W3-5 | Medium | Wave 4 |
-| TD-4 | No timing trend for slow tests; correctness and performance checks are not separated (owner's 2026-12-17 rules) | Retro W3-6, #86 | Medium | Wave 4 |
-| TD-5 | `verify:historical` never runs in CI (depth-1 clone) | Retro W3-7 | Medium | Wave 4 |
-| TD-6 | `validate-mathml` passes a Phase 2 lesson that has no MathML | Retro W3-8 | Medium | Wave 4 |
-| TD-7 | Lesson interactions are checked by Playwright scripts outside the repository | Retro W3-9, F-10 | Medium | Wave 4 |
 | TD-8 | Research experiments in `docs/research/experiments/` are not run against production in CI | Wave 0 retro F-6 | Low | When a slice next cites one |
 | TD-9 | Firefox, WebKit and screen readers never verified | F-11, #60 | Medium | Owner or a one-off CI step |
+| TD-19 | Lesson-gate false passes and false failures found in #98's second review: unlabelled preset sections share a group; text inputs not disturbed before a run reset; `"<!--"` in a script string hides MathML; `title="<math>"` or `<math-x>` counts as MathML. No current lesson is affected | [Wave 4 retro](../retros/wave-4.md) §E, #107 | Medium | Wave 5: merge #108 |
+| TD-20 | Live manual redeploy (`workflow_dispatch`, `dry_run: false`) has never been run; the recovery path is regression-tested only. **Stays open until a successful live manual redeploy is evidenced** (gate log + deployment SHA = CI-passed SHA). A dry run does not close it | Retro W4-2a | Medium | Owner: one live manual redeploy of the `master` tip |
+| TD-24 | Dry run (`dry_run: true`) has never been run; the gate and build path without publication is regression-tested only | Retro W4-2b | Low | Owner: one dry run (separate from TD-20) |
+| TD-21 | No workflow linter; workflow YAML is checked by text-based tests only | Retro W4-4 | Low | Wave 5, a pinned `actionlint` step (owner approval) |
+| TD-22 | Per-test timing artifacts are collected but no trend is read | Retro W4-5, W3-6 | Low | Read in each retro |
+| TD-23 | Course gates have no mutation measure beyond the smoke self-test fixtures | Retro §C | Low | Add a fixture with each new gate rule |
 
 ## 2. Technical debt: physics model
 
@@ -42,16 +41,26 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 
 | ID | Item | Source | Severity | Target |
 | --- | --- | --- | --- | --- |
-| ED-1 | No learner evidence for any slice: every competency is "introduced" only | Learning record; retro W3-2 | High (for judging the course) | Owner: one slice's checks + the Track A assessment |
-| ED-2 | Slice time budgets (75 min) are author estimates | F-12 | Medium | Owner's timed walkthrough |
+| ED-1 | No learner evidence for any slice: every competency is "introduced" only. The Track A assessment (Slices 08–12) is released but not attempted | Learning record; retros W3-2, W4 §A | High (for judging the course) | Owner, non-blocking: one slice's checks + the Track A assessment |
+| ED-2 | Slice time budgets are author or reading-rate estimates, not learner times. 13a is 80 min (top of the range); 13b is 75–80 min (accepted) | F-12; Wave 4 retro §A | Medium | Owner's timed attempt; actual times go in the learning record only from attempts |
 | ED-3 | Slices 08 and 09 end with one check and state no R1.3 exception | Retro W3-1 | Low | Record only (no retrospective rewrites) |
 | ED-4 | R12.1's value per increment is unmeasured | Retro W3-2 | Medium | Revisit after ED-1 |
-| ED-5 | Track A is 4 of 5 slices: Slice 12 (exact first-order lag) not built | Slice plan v2 | Planned | Wave 4 |
-| ED-6 | Review prompts check numbers more than claims about code behaviour | Retro W3-10 | Medium | Wave 4 review prompts |
+| ED-6 | Review prompts check numbers more than claims about code behaviour; two confident claims (event-cap equivalence, deploy concurrency) reached the owner in Wave 4 | Retros W3-10, W4 §E | Medium | Add a counterexample search and a run-interaction list to the review prompts |
 | ED-7 | Companion lessons 1–3 exist only as thread messages, not in the learning workspace | Learning workspace notes | Low | Owner's choice |
 | ED-8 | The `/teach` skill is user-invocable only; Claude applies its methods by hand | Skills policy | Low | Owner |
 
-## 4. Paid in Wave 3
+## 4. Paid in Wave 4
+
+- TD-1 boundary tests and the non-equivalent event cap (#96);
+- TD-2 mutants M41–M48 for the event loop, locator, classifier and ledger (#96; 48/48 dedicated);
+- TD-3 deploy only the CI-verified commit (#100, ADR 0012);
+- TD-4 per-test timing artifacts with advisory warnings (#100; trend reading stays as TD-22);
+- TD-5 `verify:historical` in CI (`historical.yml`, #100);
+- TD-6 MathML presence for Phase 2 lessons (#98);
+- TD-7 committed lesson smoke test in CI (#98);
+- ED-5 Slice 12 built: Track A complete (#102).
+
+## 5. Paid in Wave 3
 
 For reference, the debt that Wave 3 retired:
 
