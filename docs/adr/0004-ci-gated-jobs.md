@@ -20,7 +20,7 @@ The naive approach is one `verify` job running typecheck → test → build in s
 | `production-build` | `npm run build` (after `needs: [static-checks, physics-unit-tests]`) | Building is the slowest step and pointless if either gate is red. |
 | `course-accessibility` (added W3-7, #49, 2026-12-15; lesson smoke added W4-3) | `npm run test:a11y`: axe-core (WCAG 2.1 AA + best practice) over every `course/**/*.html` at 320 and 1280 px, served under `/animatable/course/` by Playwright request interception; then `npm run test:smoke`: every Phase 2 lesson's quizzes, presets and Reset buttons, and no console errors, at the same widths (first a self-test: each planted-defect fixture must be reported, and a valid fixture must pass) | It downloads Chromium, which would slow the cheap static gate. It runs in parallel and does not gate `production-build`. Chromium only; other engines are tracked in #60. |
 
-The first two run in parallel. `.github/workflows/deploy.yml` deploys to GitHub Pages, publishing the workbench and the static `course/` directory (see ADR 0005). It uses `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survives. Since Wave 4 (W4-2, ADR 0012) it runs only after CI succeeds on a default-branch push, for that exact commit, instead of on every push.
+The first two run in parallel. `.github/workflows/deploy.yml` deploys to GitHub Pages, publishing the workbench and the static `course/` directory (see ADR 0005). Until Wave 4 it used `concurrency: { group: pages, cancel-in-progress: true }` so only the newest commit's deployment survived. Since Wave 4 (W4-2, ADR 0012) it runs only after CI succeeds on a default-branch push, for that exact commit, instead of on every push, and only its deploy job joins group `pages`, with `cancel-in-progress: false` (ADR 0012, Concurrency).
 
 Linting uses **oxlint** rather than ESLint with typescript-eslint, because typescript-eslint does not yet support the TypeScript 7 compiler this project uses. Type-level correctness stays with `tsc`.
 
@@ -34,4 +34,4 @@ Linting uses **oxlint** rather than ESLint with typescript-eslint, because types
 
 - Branch protection can require the job names individually (four since W3-7).
 - `npm run verify` reproduces typecheck + test + build locally; `npm run lint`, `lint:docs` and `lint:html` reproduce the rest of `static-checks`; `npm run test:a11y` and `npm run test:smoke` reproduce `course-accessibility`.
-- `cancel-in-progress: true` on deploys means a superseded deployment can be cut off mid-flight. The next run redeploys the newer commit, so the site converges on the latest default-branch commit.
+- *(Superseded by ADR 0012, Concurrency.)* `cancel-in-progress: true` on deploys meant a superseded deployment could be cut off mid-flight. Deployments now queue and are never cancelled; a stale one stops at its tip check.
