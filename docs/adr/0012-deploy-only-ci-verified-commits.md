@@ -30,13 +30,16 @@ Owner decision (Wave 4 roadmap D4-2, 2026-12-19): gate deployment on CI through 
 
   Any other conclusion publishes nothing. That includes `failure`, `cancelled`, `skipped`, `timed_out`, `neutral` and `action_required`.
 - **Exact commit.** The build job checks out `ref: <verified sha>` and asserts `git rev-parse HEAD` equals it. It never builds a moving ref.
-- **No stale overwrite.** Three layers prevent it:
+- **No stale overwrite.** Two checks prevent it:
   1. The gate refuses a commit that is no longer the tip.
-  2. The deploy job re-reads the tip immediately before `deploy-pages` and stops if it moved.
-  3. Concurrency group `pages` with `cancel-in-progress` cancels an older in-flight run.
-
-  Pull-request completions and dry runs are kept out of that group, so they cannot cancel a real deployment.
-- **Manual redeploy** (`workflow_dispatch` from the default branch) publishes the tip only if a CI *push* run for that exact SHA succeeded.
+  2. The deploy job re-reads the tip immediately before `deploy-pages` and stops if it moved. This is the final default-branch SHA check.
+- **Concurrency** (revised 2026-12-20, after review of the first design). There is no workflow-level group. The first design put every push completion in a workflow-level `pages` group with `cancel-in-progress: true`. A failed CI completion, or a late one for an older commit, entered that group before its gate ran, so it could cancel an eligible deployment that was in progress. Now:
+  - The gate and build jobs join no group. Each completion and each dry run is judged on its own, in parallel.
+  - Only the deploy job joins `pages`, and it runs only when the gate returned `publish=true`. A refused run (failed, cancelled, skipped, pull-request, fork, other branch, stale) and a dry run never reach it.
+  - The group uses `cancel-in-progress: false`, so a deployment in progress is never interrupted. A newer eligible run waits for it. The older run's tip check then publishes nothing if the branch has moved.
+  - The cases are regression-tested in `ci-gates.test.mjs`. The tests read `deploy.yml` itself and check that a refused, stale or dry run cannot enter the group or interrupt it.
+  - **Residual case.** GitHub keeps at most one *pending* job per group, and a newly queued job replaces the pending one. This would cost a deployment only if an older eligible run reached the deploy queue after a newer one. For that, the older run's build would have to outlast the newer commit's whole CI run, which itself includes a build. Even then nothing stale is published: the older run's tip check stops it. The site stays on the previous verified commit until the next push or a manual redeploy.
+- **Manual redeploy** (`workflow_dispatch` from the default branch) publishes the tip only if CI already succeeded for that exact SHA in a run that the gate checks field by field: the run's head repository is this repository, its head branch is the default branch, and its event is `push`. A dry run from another branch still requires the run to come from this repository.
 - **Dry run.** `dry_run: true` runs the gate and the build but uploads nothing, so it cannot publish. It may target another branch, and then accepts that branch's successful pull-request CI run.
 - **Permissions.** The workflow default is `{}`.
 

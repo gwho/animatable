@@ -12,7 +12,8 @@
 //    finishes late (or is re-run) for an older commit cannot overwrite a newer
 //    deployment. The newer commit deploys after its own CI.
 //  - A manual run (workflow_dispatch) from the default branch publishes its tip
-//    only if CI already succeeded for that exact commit on a push run.
+//    only if CI already succeeded for that exact commit on a push run of this
+//    repository's default branch (repository, branch, event and SHA all checked).
 //  - A manual dry run builds but never publishes. It may target another branch,
 //    and then accepts a successful CI run of any event for that commit (branches
 //    other than the default only get pull_request CI), so the gate can be
@@ -27,7 +28,7 @@ import { fileURLToPath } from 'node:url';
  * @param {string} f.defaultBranch
  * @param {string|null} f.tipSha       current head of the branch being deployed (default branch, or the dry-run branch)
  * @param {object} [f.run]             workflow_run: { conclusion, event, headBranch, headSha, headRepository }
- * @param {object} [f.dispatch]        workflow_dispatch: { ref, sha, dryRun, ciRuns: [{ headSha, event, conclusion }] }
+ * @param {object} [f.dispatch]        workflow_dispatch: { ref, sha, dryRun, ciRuns: [{ headSha, event, conclusion, headBranch, headRepository }] }
  * @returns {{ build: boolean, publish: boolean, sha: string, reason: string }}
  */
 export function decideDeploy(f) {
@@ -48,8 +49,12 @@ export function decideDeploy(f) {
     if (!isSha(d.sha)) return no('the manual run has no commit SHA');
     if (!onDefault && !d.dryRun) return no(`a manual deploy must run from ${f.defaultBranch}, not ${d.ref}; use dry_run to test another branch`);
     if (d.sha !== f.tipSha) return no(`stale: the run is for ${short(d.sha)} but ${d.ref} is now at ${short(f.tipSha)}`, d.sha);
-    const passed = (d.ciRuns ?? []).filter((c) => c.headSha === d.sha && c.conclusion === 'success' && (d.dryRun || c.event === 'push'));
-    if (passed.length === 0) return no(`no successful CI ${d.dryRun ? '' : 'push '}run for ${short(d.sha)}: a manual run keeps the same requirement as an automatic one`, d.sha);
+    // Production needs exactly what an automatic deploy needs: a successful push run
+    // of CI for this SHA, in this repository, on the default branch. A dry run of
+    // another branch accepts any successful run of this repository for the SHA.
+    const passed = (d.ciRuns ?? []).filter((c) => c.headSha === d.sha && c.conclusion === 'success' && c.headRepository === f.repository
+      && (d.dryRun || (c.event === 'push' && c.headBranch === f.defaultBranch)));
+    if (passed.length === 0) return no(`no successful CI ${d.dryRun ? '' : `push run on ${f.defaultBranch} of ${f.repository} `}for ${short(d.sha)}: a manual run keeps the same requirement as an automatic one`, d.sha);
     if (d.dryRun) return { build: true, publish: false, sha: d.sha, reason: `dry run: CI passed for ${short(d.sha)}; building it, publishing nothing` };
     return { build: true, publish: true, sha: d.sha, reason: `manual redeploy: CI passed for ${short(d.sha)}, the tip of ${f.defaultBranch}` };
   }
@@ -84,7 +89,7 @@ export async function main() {
     const dryRun = String(event.inputs?.dry_run) === 'true';
     const sha = process.env.GITHUB_SHA;
     const runs = await api(`/repos/${repository}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=100`);
-    facts.dispatch = { ref, sha, dryRun, ciRuns: runs.workflow_runs.map((r) => ({ headSha: r.head_sha, event: r.event, conclusion: r.conclusion })) };
+    facts.dispatch = { ref, sha, dryRun, ciRuns: runs.workflow_runs.map((r) => ({ headSha: r.head_sha, event: r.event, conclusion: r.conclusion, headBranch: r.head_branch, headRepository: r.head_repository?.full_name })) };
     facts.tipSha = (await api(`/repos/${repository}/branches/${encodeURIComponent(branch)}`)).commit.sha;
   }
   const d = decideDeploy(facts);

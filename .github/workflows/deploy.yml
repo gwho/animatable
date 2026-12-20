@@ -25,13 +25,14 @@ on:
 # Nothing by default; each job asks only for what it needs.
 permissions: {}
 
-# One deployment at a time. A newer run cancels an in-progress older one; the gate
-# and the final tip check stop an older run that starts after a newer one finished.
-# Only runs that can publish share the "pages" group: a pull-request CI completion
-# (refused anyway) or a dry run must never cancel a real deployment.
-concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && 'pages-dry-run' || 'pages') || (github.event.workflow_run.event == 'push' && 'pages' || format('pages-ignored-{0}', github.run_id)) }}
-  cancel-in-progress: true
+# Concurrency (revised 2026-12-20, ADR 0012 "Concurrency"): there is no workflow-level
+# group. Every completion runs its own gate, in parallel, and nothing a gate refuses
+# (failed, cancelled, skipped, pull-request, fork, other-branch or stale CI) can touch
+# another run. Only the deploy job, which runs only after the gate said publish=true,
+# joins the "pages" group, and it queues instead of cancelling: an eligible deployment
+# in progress is never interrupted. The last-moment tip check inside that job is the
+# final word, so a run that has become stale while queued publishes nothing. Dry runs
+# never reach the deploy job, so they never enter the group.
 
 jobs:
   gate:
@@ -136,6 +137,10 @@ jobs:
       contents: read # the last-moment tip check below
       pages: write
       id-token: write
+    # Serialise publishing without cancelling it (see the note above `jobs:`).
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

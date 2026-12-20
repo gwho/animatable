@@ -10,11 +10,13 @@ const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const base = { repository: 'gwho/animatable', defaultBranch: 'master', tipSha: A };
 const run = (over = {}) => ({ ...base, eventName: 'workflow_run', run: { conclusion: 'success', event: 'push', headBranch: 'master', headSha: A, headRepository: 'gwho/animatable', ...over } });
+// One CI run as the gate reads it from the REST API (a successful push run of master here).
+const ci = (over = {}) => ({ headSha: A, event: 'push', conclusion: 'success', headBranch: 'master', headRepository: 'gwho/animatable', ...over });
 const dispatch = (over = {}, facts = {}) => ({
   ...base,
   ...facts,
   eventName: 'workflow_dispatch',
-  dispatch: { ref: 'refs/heads/master', sha: A, dryRun: false, ciRuns: [{ headSha: A, event: 'push', conclusion: 'success' }], ...over },
+  dispatch: { ref: 'refs/heads/master', sha: A, dryRun: false, ciRuns: [ci()], ...over },
 });
 
 test('deploy gate: a successful CI push run for the tip of master publishes exactly that commit', () => {
@@ -48,23 +50,23 @@ test('deploy gate: a late CI completion for an older commit is stale and cannot 
 test('deploy gate: a manual redeploy from master needs a successful CI push run for that exact commit', () => {
   assert.deepEqual(decideDeploy(dispatch()), { build: true, publish: true, sha: A, reason: 'manual redeploy: CI passed for aaaaaaa, the tip of master' });
   assert.equal(decideDeploy(dispatch({ ciRuns: [] })).publish, false);
-  assert.equal(decideDeploy(dispatch({ ciRuns: [{ headSha: A, event: 'push', conclusion: 'failure' }] })).publish, false);
-  assert.equal(decideDeploy(dispatch({ ciRuns: [{ headSha: B, event: 'push', conclusion: 'success' }] })).publish, false);
+  assert.equal(decideDeploy(dispatch({ ciRuns: [ci({ conclusion: 'failure' })] })).publish, false);
+  assert.equal(decideDeploy(dispatch({ ciRuns: [ci({ headSha: B })] })).publish, false);
   // A PR run's success is not enough for production: master's own push CI must pass.
-  assert.equal(decideDeploy(dispatch({ ciRuns: [{ headSha: A, event: 'pull_request', conclusion: 'success' }] })).publish, false);
+  assert.equal(decideDeploy(dispatch({ ciRuns: [ci({ event: 'pull_request', headBranch: 'ci/w4-gating' })] })).publish, false);
 });
 
 test('deploy gate: a manual run from another branch is refused unless it is a dry run', () => {
   const ref = 'refs/heads/ci/w4-gating';
   assert.match(decideDeploy(dispatch({ ref })).reason, /must run from master/);
-  const dry = decideDeploy(dispatch({ ref, dryRun: true, ciRuns: [{ headSha: A, event: 'pull_request', conclusion: 'success' }] }));
+  const dry = decideDeploy(dispatch({ ref, dryRun: true, ciRuns: [ci({ event: 'pull_request', headBranch: 'ci/w4-gating' })] }));
   assert.deepEqual([dry.build, dry.publish, dry.sha], [true, false, A]);
 });
 
 test('deploy gate: a dry run never publishes, and still needs CI success for its commit', () => {
   assert.equal(decideDeploy(dispatch({ dryRun: true })).publish, false);
   assert.equal(decideDeploy(dispatch({ dryRun: true })).build, true);
-  assert.equal(decideDeploy(dispatch({ dryRun: true, ciRuns: [{ headSha: A, event: 'push', conclusion: 'cancelled' }] })).build, false);
+  assert.equal(decideDeploy(dispatch({ dryRun: true, ciRuns: [ci({ conclusion: 'cancelled' })] })).build, false);
 });
 
 test('deploy gate: a manual run whose commit is no longer the tip is stale', () => {
@@ -73,6 +75,116 @@ test('deploy gate: a manual run whose commit is no longer the tip is stale', () 
 
 test('deploy gate: any other event never deploys', () => {
   for (const eventName of ['push', 'pull_request', 'schedule', 'pull_request_target']) assert.equal(decideDeploy({ ...base, eventName }).publish, false);
+});
+
+test('deploy gate: a manual deploy checks the CI run\'s repository, branch, event and exact SHA', () => {
+  assert.equal(decideDeploy(dispatch()).publish, true);
+  const refused = {
+    'another repository (a fork)': ci({ headRepository: 'someone/animatable' }),
+    'another branch': ci({ headBranch: 'feature' }),
+    'a pull-request event': ci({ event: 'pull_request' }),
+    'a scheduled event': ci({ event: 'schedule' }),
+    'another commit': ci({ headSha: B }),
+    'an unsuccessful run': ci({ conclusion: 'failure' }),
+  };
+  for (const [why, run] of Object.entries(refused)) {
+    const d = decideDeploy(dispatch({ ciRuns: [run] }));
+    assert.equal(d.publish, false, why);
+    assert.equal(d.build, false, why);
+    assert.match(d.reason, /no successful CI push run on master of gwho\/animatable for aaaaaaa/, why);
+  }
+  // One good run among bad ones is enough; the gate does not depend on list order.
+  assert.equal(decideDeploy(dispatch({ ciRuns: [ci({ headRepository: 'someone/animatable' }), ci()] })).publish, true);
+  // A dry run from another branch still refuses another repository's run.
+  assert.equal(decideDeploy(dispatch({ ref: 'refs/heads/x', dryRun: true, ciRuns: [ci({ headRepository: 'someone/animatable' })] })).build, false);
+});
+
+// --- deploy.yml concurrency (revised 2026-12-20, ADR 0012 "Concurrency")
+//
+// GitHub's rule (docs: "Control the concurrency of workflows and jobs"): a run or job
+// that enters a concurrency group cancels the group's in-progress member only when
+// `cancel-in-progress` is true; otherwise it waits. So what matters is which runs can
+// enter a group and with what setting. These tests read the workflow file itself.
+
+const DEPLOY_YML = readFileSync(new URL('../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+/** The workflow's top-level keys, and each job's own block of lines. */
+function workflowShape(text) {
+  const lines = text.split('\n');
+  const topLevel = lines.filter((l) => /^[a-z_-]+:/i.test(l)).map((l) => l.split(':')[0]);
+  const jobs = {};
+  let current = null;
+  let inJobs = false;
+  for (const l of lines) {
+    if (/^jobs:/.test(l)) { inJobs = true; continue; }
+    if (inJobs && /^[^\s#]/.test(l)) inJobs = false;
+    if (!inJobs) continue;
+    const m = l.match(/^ {2}([a-z_-]+):\s*$/i);
+    if (m) { current = m[1]; jobs[current] = []; continue; }
+    if (current) jobs[current].push(l);
+  }
+  return { topLevel, jobs };
+}
+/** A job's own concurrency setting (4-space key), or null. */
+function jobConcurrency(block) {
+  const i = block.findIndex((l) => /^ {4}concurrency:/.test(l));
+  if (i < 0) return null;
+  const group = block.slice(i + 1, i + 3).join('\n').match(/group:\s*(\S+)/)?.[1];
+  const cancel = block.slice(i + 1, i + 3).join('\n').match(/cancel-in-progress:\s*(\S+)/)?.[1];
+  return { group, cancelInProgress: cancel === 'true' };
+}
+const jobIf = (block) => block.find((l) => /^ {4}if:/.test(l))?.replace(/^ {4}if:\s*/, '') ?? '';
+const SHAPE = workflowShape(DEPLOY_YML);
+
+test('deploy.yml: no workflow-level concurrency, so no run (rejected, stale, dry) can cancel another run', () => {
+  assert.deepEqual(SHAPE.topLevel.filter((k) => k === 'concurrency'), []);
+  assert.deepEqual(Object.keys(SHAPE.jobs), ['gate', 'build', 'deploy']);
+  // The gate and the build run for every completion and dry run; they join no group.
+  assert.equal(jobConcurrency(SHAPE.jobs.gate), null);
+  assert.equal(jobConcurrency(SHAPE.jobs.build), null);
+});
+
+test('deploy.yml: only the deploy job joins "pages", only when the gate said publish, and it queues instead of cancelling', () => {
+  assert.deepEqual(jobConcurrency(SHAPE.jobs.deploy), { group: 'pages', cancelInProgress: false });
+  assert.match(jobIf(SHAPE.jobs.deploy), /needs\.gate\.outputs\.publish == 'true'/);
+  // Nothing else in the file names the group.
+  assert.equal((DEPLOY_YML.match(/group:/g) ?? []).length, 1);
+});
+
+test('deploy.yml: the cases the owner listed, from the gate decision and the concurrency rule above', () => {
+  const deploy = jobConcurrency(SHAPE.jobs.deploy);
+  // Which runs can enter the "pages" group at all: exactly those the gate lets publish.
+  const enters = (decision) => decision.publish;
+  const interrupts = (incomingDecision) => enters(incomingDecision) && deploy.cancelInProgress;
+  const cases = {
+    'a failed push CI completion': run({ conclusion: 'failure' }),
+    'a cancelled push CI completion': run({ conclusion: 'cancelled' }),
+    'a pull-request CI completion': run({ event: 'pull_request', headBranch: 'feature' }),
+    'a late completion for an older commit (stale)': { ...run({ headSha: B }), tipSha: A },
+    'a manual dry run': dispatch({ dryRun: true }),
+    'a manual dry run from another branch': dispatch({ ref: 'refs/heads/x', dryRun: true }),
+  };
+  for (const [why, facts] of Object.entries(cases)) {
+    const d = decideDeploy(facts);
+    assert.equal(enters(d), false, `${why} must not enter the pages group`);
+    assert.equal(interrupts(d), false, `${why} must not interrupt an eligible deployment`);
+  }
+  // Even an eligible newer run waits for the one in progress rather than cancelling it;
+  // the in-progress run's last-moment tip check then stops it if it has become stale.
+  assert.equal(interrupts(decideDeploy(run())), false);
+});
+
+test('deploy.yml: the deploy job re-verifies the default-branch tip before publishing, and builds the verified SHA', () => {
+  const steps = SHAPE.jobs.deploy.join('\n');
+  const tip = steps.indexOf('Still the tip of the default branch?');
+  const publish = steps.indexOf('actions/deploy-pages@');
+  assert.ok(tip > 0 && publish > tip, 'tip check comes before deploy-pages');
+  assert.match(steps, /test "\$\{tip\}" = "\$\{SHA\}"/);
+  assert.match(steps, /BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}/);
+  const build = SHAPE.jobs.build.join('\n');
+  assert.match(build, /ref: \$\{\{ needs\.gate\.outputs\.sha \}\}/);
+  assert.match(build, /test "\$\(git rev-parse HEAD\)" = "\$\{\{ needs\.gate\.outputs\.sha \}\}"/);
+  // A dry run uploads nothing, so it cannot be published even by mistake.
+  assert.match(build, /if: \$\{\{ needs\.gate\.outputs\.publish == 'true' \}\}\n\s+uses: actions\/upload-pages-artifact/);
 });
 
 // --- test timings
