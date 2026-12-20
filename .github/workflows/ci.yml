@@ -136,6 +136,13 @@ jobs:
       - name: axe (WCAG 2.1 AA + best practice), 320 and 1280 px
         run: npm run test:a11y
 
+      # Phase 2 lessons in a browser: load without errors, every quiz, preset and
+      # Reset at 320 and 1280 px (Wave 4 W4-3, Wave 3 retro W3-9, audit TA-3).
+      # `if: !cancelled()` so an axe failure does not hide a smoke failure.
+      - name: Lesson smoke (quizzes, presets, resets), 320 and 1280 px
+        if: ${{ !cancelled() }}
+        run: npm run test:smoke
+
   production-build:
     name: Production build
     # The slowest gate; only spend it once the cheaper gates pass (ADR 0004).

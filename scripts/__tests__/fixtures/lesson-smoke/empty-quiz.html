@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lesson-smoke fixture: empty-quiz.html</title>
+<!-- Planted-defect fixture for scripts/lesson-smoke.mjs --self-test. Defect: a quiz with no questions would score "Score: 0 / 0". -->
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body>
+<main>
+<section data-quiz aria-label="Check">
+  <p class="score" data-score aria-live="polite"></p>
+  <button type="button" data-quiz-reset>Try again</button>
+</section>
+<section id="run-sec" aria-label="Run">
+  <label><input type="radio" name="ex" value="A" checked> A</label>
+  <label><input type="radio" name="ex" value="B"> B</label>
+  <button type="button" id="step">Step</button>
+  <p id="count">0</p>
+  <button type="button" id="run-reset">Back to rest</button>
+</section>
+</main>
+<script>
+var count = document.getElementById('count');
+document.getElementById('step').addEventListener('click', function () { count.textContent = String(Number(count.textContent) + 1); });
+document.querySelectorAll('input[name="ex"]').forEach(function (r) { r.addEventListener('change', function () { count.textContent = '0'; }); });
+document.getElementById('run-reset').addEventListener('click', function () { count.textContent = '0'; });
+</script>
+</body>
+</html>
