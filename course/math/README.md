@@ -160,4 +160,10 @@ No entries yet.
 
 ## Probability, uncertainty and optimisation
 
-No entries yet.
+### First-order contribution, ranges and interactions (Slice 13b)
+
+- **Used for:** asking which parameter's uncertainty makes a prediction most uncertain, and checking whether one-at-a-time changes add up.
+- **Statement:** to first order, a relative parameter change $\Delta_k$ changes the output by $\Delta y/y_0 \approx E_k\,\Delta_k$ (a **first-order approximation**: the linearisation of $\ln y$ against $\ln p$ at $p_0$). Two parameters changed together give the sum of the separate changes plus an interaction term $I$ (a **definition**); for a product $y = a\,b$, $I = \Delta_a \Delta_b$ exactly. For the EV's 400 m time, $C_{rr}$ over its R2 range gives $0.01047 \times (-55.8\,\%)$ = −0.584 % by the formula and −0.580 % by the run; mass at +30.6 % gives 11.6 % by the formula and 10.9 % by the run.
+- **Units:** $E_k$ and $\Delta_k$ are dimensionless; so is the result, a fraction of $y_0$.
+- **In code:** `buildTornadoData` in `scripts/lib/slice-13b-tornado-data.mjs`; reproduced by *Slice 13b, the maths* and *sensitivity against uncertainty* in `scripts/__tests__/slice-13b-numbers.test.mjs`.
+- **Taught in:** [Slice 13b](../index.html#slice-13b). **Builds on:** Elasticity as a logarithmic derivative; Central difference for a derivative.

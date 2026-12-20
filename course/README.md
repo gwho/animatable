@@ -99,9 +99,9 @@ A heavier car is how much slower? Elasticity as a dimensionless sensitivity, the
 
 ## Slice 13b: Building and Interpreting a Tornado Chart
 
-Ranking every parameter by its elasticity, and what a ranking cannot tell you. Follows Slice 13a.
+Ranking every parameter by its elasticity, and what a ranking cannot tell you: ties and identifiability, rankings that change with the question, and sensitivity against uncertainty. Follows Slice 13a.
 
-Coming soon
+[Tutorial](tutorials/13b-building-and-interpreting-a-tornado-chart.md) · [Lesson](lessons/0013b-building-and-interpreting-a-tornado-chart.html) · [Lab](labs/13b-building-and-interpreting-a-tornado-chart-lab.md) · Issue #104
 
 ## Slice 14: Equivalent Mass: Why First Gear Feels Heavier
 
