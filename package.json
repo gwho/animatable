@@ -16,6 +16,7 @@
     "lint:html": "node scripts/validate-html.mjs && node scripts/validate-mathml.mjs",
     "test:scripts": "node --test scripts/__tests__/*.test.mjs",
     "test:a11y": "node scripts/axe-course.mjs",
+    "test:smoke": "node scripts/lesson-smoke.mjs --self-test && node scripts/lesson-smoke.mjs",
     "verify:historical": "node scripts/verify-historical.mjs",
     "verify": "npm run typecheck && npm test && npm run build"
   },
