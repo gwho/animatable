@@ -85,7 +85,20 @@ Priorities and effort use the Wave 0 scale:
 
   **Lesson:** the author's tests covered the gate's decision but not how runs interact. Concurrency is part of the design and needs its own cases.
 - **Residual case** (ADR 0012, Concurrency): an older eligible run can replace a newer pending deploy job only if the older build outlasts the newer commit's whole CI run. The tip check still stops the older one from publishing, so the cost is a skipped deploy, never stale content.
-- **Not exercised:** `workflow_dispatch` (manual redeploy and dry run) has never been run, because this session's token cannot dispatch workflows (HTTP 403). It is covered by unit tests only.
+- **Observed versus regression-tested.** Keep the two kinds of evidence apart:
+
+  | Behaviour | Observed live | Regression-tested only |
+  | --- | --- | --- |
+  | Automatic deploy publishes exactly the CI-passed SHA | ✓ 4 of 4 (`2ef5bb6`, `ea7b3d5`, `5d5a6bc`, `a99ae8f`) | ✓ |
+  | Pull-request CI never starts a deploy | ✓ 3 PR runs, 0 deploy runs | ✓ |
+  | A failed, cancelled or skipped CI push run never publishes | – (no red push on `master` happened) | ✓ |
+  | A stale completion cannot cancel or overwrite a newer deploy | – (no overlap happened) | ✓ |
+  | Live manual redeploy (`workflow_dispatch`, `dry_run: false`) checks repository, branch, event and SHA, then publishes | – (never run) | ✓ |
+  | Dry run (`dry_run: true`) runs the gate and build and publishes nothing | – (never run) | ✓ |
+
+- **Two separate manual-path checks are outstanding.** Neither has been run, because this session's token cannot dispatch workflows (HTTP 403):
+  - a **live manual redeploy** of the `master` tip, the recovery path. Only this exercises the push, default-branch and repository checks and publication;
+  - a **dry run**. It skips the push and default-branch checks and never uploads or deploys, so it verifies the gate and build only and does not stand in for the live redeploy.
 - **Timing.** Per-test timings are uploaded on every CI run (`scripts/ci/test-timings.mjs`), with advisory warnings at half a test's timeout. No warning has fired. The data exists, but nothing reads it as a trend yet.
 
 ## C. Mutation coverage
@@ -148,7 +161,8 @@ It ran green for `ea7b3d5` and `5d5a6bc`. The weekly run has not fired yet.
 | ID | P | Finding | Evidence | Impact | Action | Effort |
 | --- | --- | --- | --- | --- | --- | --- |
 | W4-1 | P2 | Gate hardening from #98's round-2 review is unmerged | #107, #108 | Two false-pass paths remain in the gates (no current lesson affected) | Owner approves #108 | S |
-| W4-2 | P2 | `workflow_dispatch` (manual redeploy, dry run) never exercised | §B | Recovery path untested live | Owner runs one live manual redeploy of the `master` tip; a dry run alone skips the push and branch checks and publishes nothing | S (owner) |
+| W4-2a | P2 | Live manual redeploy never exercised | §B | The recovery path is regression-tested only | Owner runs one live manual redeploy of the `master` tip; open until its gate log and deployment SHA are recorded (TD-20) | S (owner) |
+| W4-2b | P3 | Dry run never exercised | §B | The dry-run gate and build are regression-tested only | Owner runs one dry run; tracked on its own (TD-24); does not close W4-2a | S (owner) |
 | W4-3 | P2 | Concurrency was designed without interaction tests | §B | Owner caught it in review | For any workflow change, list run interactions and test them; add this to the spec review prompt | S |
 | W4-4 | P2 | No workflow linter in CI | §E | YAML mistakes are caught only at run time | A pinned `actionlint` step in `static-checks`, owner-approved (needs a download from GitHub releases) | S |
 | W4-5 | P3 | Timing artifacts are collected but no one reads a trend | §B | Slow drift still invisible until a warning | A small script that compares the last N artifacts, run in the retro | S |
@@ -182,6 +196,6 @@ It ran green for `ea7b3d5` and `5d5a6bc`. The weekly run has not fired yet.
 1. **Get one learner data point before adding course rules** (F-12, W3-2). An attempt at 13a or 13b with times per increment settles more than another estimate.
 2. **Treat equivalence and safety claims as hypotheses.** Both owner catches this wave (§E) were confident claims without a counterexample search.
 3. **Test interactions, not only decisions,** for workflows and for anything concurrent (W4-3).
-4. **Merge #108 and exercise the manual deploy path once** (W4-1, W4-2) before Wave 5 adds pages.
+4. **Merge #108, and run one live manual redeploy and, separately, one dry run** (W4-1, W4-2a, W4-2b) before Wave 5 adds pages.
 5. **Keep stacked course PRs to one level where possible.** The 12 → 13a → 13b stack retargeted cleanly, but it serialised three merges behind #100.
 6. **Wave 5 is the first wave since Wave 3 to change production physics** (feat P2). Restore the full `feat(physics)` checklist (handover §6) and the fingerprint policy (R20.5) for it.

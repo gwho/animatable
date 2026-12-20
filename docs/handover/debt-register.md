@@ -15,7 +15,8 @@
 | TD-8 | Research experiments in `docs/research/experiments/` are not run against production in CI | Wave 0 retro F-6 | Low | When a slice next cites one |
 | TD-9 | Firefox, WebKit and screen readers never verified | F-11, #60 | Medium | Owner or a one-off CI step |
 | TD-19 | Lesson-gate false passes and false failures found in #98's second review: unlabelled preset sections share a group; text inputs not disturbed before a run reset; `"<!--"` in a script string hides MathML; `title="<math>"` or `<math-x>` counts as MathML. No current lesson is affected | [Wave 4 retro](../retros/wave-4.md) §E, #107 | Medium | Wave 5: merge #108 |
-| TD-20 | `workflow_dispatch` (manual redeploy and dry run) has never been run; covered by unit tests only | Retro W4-2 | Medium | Owner: one live manual redeploy of the `master` tip (a dry run checks the gate and build only and does not close this) |
+| TD-20 | Live manual redeploy (`workflow_dispatch`, `dry_run: false`) has never been run; the recovery path is regression-tested only. **Stays open until a successful live manual redeploy is evidenced** (gate log + deployment SHA = CI-passed SHA). A dry run does not close it | Retro W4-2a | Medium | Owner: one live manual redeploy of the `master` tip |
+| TD-24 | Dry run (`dry_run: true`) has never been run; the gate and build path without publication is regression-tested only | Retro W4-2b | Low | Owner: one dry run (separate from TD-20) |
 | TD-21 | No workflow linter; workflow YAML is checked by text-based tests only | Retro W4-4 | Low | Wave 5, a pinned `actionlint` step (owner approval) |
 | TD-22 | Per-test timing artifacts are collected but no trend is read | Retro W4-5, W3-6 | Low | Read in each retro |
 | TD-23 | Course gates have no mutation measure beyond the smoke self-test fixtures | Retro §C | Low | Add a fixture with each new gate rule |

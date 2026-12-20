@@ -189,7 +189,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
   - Run `/code-review` before commits, and give the PR an independent reviewer. CodeRabbit is advisory only (R18.8).
   - Write the PR body per CLAUDE.md: Summary, bottom-up Merge Danger, Blast Radius, tiered Evidence, what was not verified. Add a commit-reading learning guide.
   - Mark ready only when CI is green on the head SHA.
-- **Deployment:** a merge to `master` normally deploys itself once its CI push run succeeds (ADR 0012). CI success alone is not proof of publication: in the rare case in ADR 0012's Concurrency section an automatic deploy is skipped and the site stays on the previous commit. Check the deploy run's gate log and the Pages deployment SHA. **Manual recovery:** Actions → "Deploy to GitHub Pages" → Run workflow on `master`; it publishes the tip only if a successful CI push run on `master` of this repository exists for that exact SHA (`dry_run` builds without publishing). The agent's token cannot dispatch workflows, so the owner runs it.
+- **Deployment:** a merge to `master` normally deploys itself once its CI push run succeeds (ADR 0012). CI success alone is not proof of publication: in the rare case in ADR 0012's Concurrency section an automatic deploy is skipped and the site stays on the previous commit. Check the deploy run's gate log and the Pages deployment SHA. **Manual recovery:** Actions → "Deploy to GitHub Pages" → Run workflow on `master` with `dry_run` off; it publishes the tip only if a successful CI push run on `master` of this repository exists for that exact SHA. A **dry run** (`dry_run` on) is a separate check: it runs the gate and build, skips the push and branch checks and publishes nothing. The agent's token cannot dispatch workflows, so the owner runs both. **Evidence so far:** automatic deploys are observed live (4 of 4 published the CI-passed SHA); the refused, stale, live-manual and dry-run paths are regression-tested only. Neither manual path has been run (debt TD-20 live redeploy, open until evidenced; TD-24 dry run).
 - **Merging:** the owner approves every merge. Merge with a merge commit and the `sha` precondition. Never rebase or force-push a PR branch. In a glossary conflict, keep `master`'s entries first (R18.7).
 
 ## 5. Files to read first
@@ -217,7 +217,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 **Wave 5, after the owner approves its roadmap** (proposed 2026-12-20, in the owner's planning notes at `phase-2-planning/wave-5/wave-5-roadmap.md`). The proposal:
 
 1. Merge the Wave 4 closure docs and #108 (gate hardening, TD-19).
-2. The owner runs one `deploy.yml` dry run and one live manual redeploy of the `master` tip; only the live one closes TD-20.
+2. The owner runs one live manual redeploy of the `master` tip (closes TD-20) and, separately, one dry run (TD-24).
 3. **feat P2 equivalent mass**, opt-in with `J` = 0 by default. Design, hand example and ADR 0013 go to the owner before any code (rules below).
 4. **Slice 14** "Why does first gear make the car feel heavier?", after P2 merges.
 5. A pinned `actionlint` step and a timing-trend script (TD-21, TD-22).
