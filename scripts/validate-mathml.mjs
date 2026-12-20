@@ -142,16 +142,63 @@ function checkAttributes(name, attrs, index, report) {
  * lost its MathML would pass (Wave 3 retro W3-8). Every Phase 2 lesson must contain
  * at least one <math> element (contract R17.2). Returns the problem, or null.
  */
-/** The HTML with comments and the contents of raw-text elements (script, style, textarea, title) removed. */
-export function withoutCommentsAndRawText(html) {
-  return html
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-    .replace(/<(script|style|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '<$1></$1>');
+/**
+ * True when `html` has a real <math> start tag, found the way an HTML tokenizer
+ * would: comments (including the abbreviated `<!-->` and `<!--->`) and the text of
+ * raw-text elements (script, style, textarea, title) are skipped, attribute values
+ * are skipped (so `title="<math>"` is not a tag), and the tag name must be exactly
+ * `math` (so `<math-x>` is not one).
+ */
+export function hasMathStartTag(html) {
+  const RAW = new Set(['script', 'style', 'textarea', 'title']);
+  const lower = html.toLowerCase();
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) return false;
+    if (html.startsWith('<!--', lt)) {
+      // Comment: `<!-->` and `<!--->` close at once; otherwise the first `-->` or `--!>`.
+      if (html.startsWith('<!-->', lt)) { i = lt + 5; continue; }
+      if (html.startsWith('<!--->', lt)) { i = lt + 6; continue; }
+      const m = /--!?>/g;
+      m.lastIndex = lt + 4;
+      const close = m.exec(html);
+      if (!close) return false;
+      i = close.index + close[0].length;
+      continue;
+    }
+    if (html[lt + 1] === '!' || html[lt + 1] === '?' || html[lt + 1] === '/') {
+      // Doctype, processing instruction or end tag: skip to its `>`.
+      const gt = html.indexOf('>', lt);
+      if (gt < 0) return false;
+      i = gt + 1;
+      continue;
+    }
+    const name = /^[a-z][^\s/>]*/i.exec(html.slice(lt + 1, lt + 64))?.[0]?.toLowerCase();
+    if (!name) { i = lt + 1; continue; }
+    if (name === 'math') return true;
+    // Skip the rest of the start tag, honouring quoted attribute values.
+    let j = lt + 1 + name.length;
+    let quote = null;
+    while (j < html.length) {
+      const c = html[j];
+      if (quote) { if (c === quote) quote = null; } else if (c === '"' || c === "'") quote = c; else if (c === '>') break;
+      j += 1;
+    }
+    i = j + 1;
+    if (RAW.has(name)) {
+      // Raw text runs to the matching end tag; nothing inside it is markup.
+      const end = lower.indexOf(`</${name}`, i);
+      if (end < 0) return false;
+      i = end;
+    }
+  }
+  return false;
 }
 
 export function missingMathProblem(path, html) {
   const n = phase2LessonNumber(path);
-  if (n === null || /<math\b/i.test(withoutCommentsAndRawText(html))) return null;
+  if (n === null || hasMathStartTag(html)) return null;
   return `Phase 2 lesson ${String(n).padStart(4, '0')} has no <math> element: its equations must be native MathML (contract R17.2)`;
 }
 

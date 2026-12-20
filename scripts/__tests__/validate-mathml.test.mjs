@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { missingMathProblem, validateMathml } from '../validate-mathml.mjs';
+import { hasMathStartTag, missingMathProblem, validateMathml } from '../validate-mathml.mjs';
 import { phase2LessonNumber } from '../lib/course-pages.mjs';
 
 const wrap = (inner, attrs = 'display="block"') => `<p>x</p>\n<math ${attrs}>${inner}</math>`;
@@ -92,4 +92,32 @@ test('every Phase 2 lesson on disk passes the presence rule', () => {
   const lessons = readdirSync(dir).filter((f) => phase2LessonNumber(`lessons/${f}`) !== null);
   assert.ok(lessons.length >= 4, `found ${lessons.length}`);
   for (const f of lessons) assert.equal(missingMathProblem(`lessons/${f}`, readFileSync(new URL(f, dir), 'utf8')), null, f);
+});
+
+test('hasMathStartTag: finds a real <math> start tag the way the HTML tokenizer would', () => {
+  const yes = {
+    'plain': '<p>x</p><math><mi>x</mi></math>',
+    'with attributes': '<math display="block"><mi>x</mi></math>',
+    'upper case': '<MATH><mi>x</mi></MATH>',
+    '"<!--" inside a script string, then real MathML': '<script>const marker = "<!--";</script><math><mi>x</mi></math>',
+    'abbreviated comment <!--> before MathML': '<!--><math><mi>x</mi></math>',
+    'abbreviated comment <!---> before MathML': '<!---><math><mi>x</mi></math>',
+    'comment closed by --!>': '<!-- note --!><math><mi>x</mi></math>',
+    'text that touches a removed comment': 'a<!-- x --><math><mi>x</mi></math>',
+  };
+  for (const [why, html] of Object.entries(yes)) assert.equal(hasMathStartTag(html), true, why);
+  const no = {
+    'no maths': '<p>no maths</p>',
+    'inside a comment': '<!-- <math><mi>x</mi></math> -->',
+    'inside a script string': '<script>const s = "<math>";</script>',
+    'inside a style block': '<style>/* <math> */</style>',
+    'inside a textarea': '<textarea><math></math></textarea>',
+    'inside the title': '<title><math></title>',
+    'inside an attribute value': '<p title="<math>">x</p>',
+    'inside a single-quoted attribute': "<p data-x='<math>'>x</p>",
+    'a longer tag name': '<math-x></math-x>',
+    'an end tag only': '</math>',
+    'an unterminated comment': '<!-- <math>',
+  };
+  for (const [why, html] of Object.entries(no)) assert.equal(hasMathStartTag(html), false, why);
 });
