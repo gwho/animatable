@@ -298,7 +298,7 @@ The rule that drives every display angle from the distance the car actually trav
 
 A quantity $n$ that moves towards a target $u$ at a rate proportional to the gap, $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$, with time constant $\tau$ (s). After one $\tau$ it has covered $1 - e^{-1} \approx 63.2\,\%$ of the gap. For a target held constant over a step the **exact** update is $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$, which gives the same curve at every frame rate and never overshoots. The shortcut $\alpha = \Delta t/\tau$ is only the first term of that factor's series: it runs ahead by an amount proportional to $\Delta t$, and with $\Delta t \ge \tau$ (clamped to 1) it jumps to the target in one step. The ICE free-rev in Neutral is one, with $\tau = 0.15$ s (B10, #80).
 
-*Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`.
+*Code:* `computeIceWheelTorque` (Neutral branch) in `src/physics/drivetrain.ts`; tested in `src/physics/__tests__/freeRevLag.test.ts`; taught in Slice 12.
 
 ## Energy Ledger
 
@@ -365,3 +365,57 @@ A zig-zag about a discontinuity that the step creates: an explicit step evaluate
 A loop that handles the events inside one step one at a time and stops after a fixed number of them, so a step always finishes, whatever the inputs (no Zeno hang, where events arrive ever faster). Past the cap the rest of the step runs unsplit, so the bound guarantees termination, not correctness. The ICE's loop allows 4 events a step; at the store's step sizes (at most 0.1 s, against a 0.3 s shift) it needs at most 2.
 
 *Code:* `stepIce` and `MAX_ICE_EVENTS_PER_STEP` in `src/physics/simulationStore.ts`; taught in Slice 11.
+
+## Time Constant
+
+The $\tau$ of a First-Order Lag, in seconds: the time the lag takes to cover $1 - e^{-1} \approx 63.2\,\%$ of a step change in its target (95 % after $3\tau$). It sets the speed of the response, not its shape. The ICE free-rev has $\tau = 0.15$ s (`ICE_FREE_REV_TAU_S`); the clutch cooling has $\tau = 30$ s (`CLUTCH_COOLING_TAU_S`).
+
+*Code:* `src/physics/drivetrain.ts`; taught in Slice 12.
+
+## Exact Discretisation
+
+An update over one step that lands exactly on the solution of the continuous equation at the step's end, for inputs held constant over the step (zero-order hold). For a First-Order Lag it is $n_1 = n_0 + (1 - e^{-\Delta t/\tau})(u - n_0)$; for a linear system $\dot{x} = Ax + Bu$ it uses the matrix exponential $e^{A\Delta t}$. Its only error is round-off, at every step size; it stops being exact when the input changes within the step.
+
+*Code:* the Neutral branch of `computeIceWheelTorque` in `src/physics/drivetrain.ts` (B10); taught in Slice 12.
+
+## Step-Size Independence
+
+The property that a simulated quantity at a given instant does not depend on the step size used to reach it, beyond round-off. A **step-size-independence test** runs the same scenario at several step sizes and compares the results at instants they share, for example two steps of $\Delta t$ against one of $2\Delta t$. It needs no reference data, only the claim; an update with discretisation error fails it by an amount that shrinks with the step.
+
+*Code:* `src/physics/__tests__/freeRevLag.test.ts`; taught in Slice 12.
+
+## Elasticity
+
+The percentage change of an output per percentage change of a parameter, $E = (\Delta y/y)/(\Delta p/p)$, in the limit $E = (p/y)\,\partial y/\partial p = \partial \ln y/\partial \ln p$. It is dimensionless, so the sensitivities of different outputs to different parameters can be compared. It belongs to a pair (output, parameter) at a base point $p_0$; for a power law $y = c\,p^k$ it equals the exponent $k$ everywhere. The sign is kept: the EV's 0–100 km/h time has a mass elasticity of 1.023, its trap speed −0.304. An elasticity is local: it does not exist where the output jumps, such as next to a discrete event.
+
+*Code:* `elasticities` in `scripts/lib/slice-13a-elasticity-data.mjs`; parameters injected through `createSimulationStore({ params })` (ADR 0007); taught in Slice 13a.
+
+## Central Difference
+
+A finite-difference estimate of a derivative from two runs placed symmetrically about the base point: for an elasticity, $(y(p_0(1+h)) - y(p_0(1-h)))/(2h\,y(p_0))$ with relative perturbation $h$. Its error is second order in $h$, because the first-order errors of the forward and backward differences are equal and opposite; it is their mean. Too large an $h$ measures the curvature of $y(p)$; too small an $h$ divides the simulator's own noise (a step-quantised event) by a tiny $2h$. A trustworthy estimate gives the same value at several $h$.
+
+*Code:* `elasticities` in `scripts/lib/slice-13a-elasticity-data.mjs`; taught in Slice 13a.
+
+## Power Law
+
+A relation $y = c\,p^k$: on log–log axes a straight line of slope $k$, and an Elasticity of $k$ at every $p$. In the idealised car with no road load, the time to a speed scales as $m^1$, the time to a distance as $m^{1/2}$ at constant force and $m^{1/3}$ at constant power, and the speed at that distance as $m^{-1/2}$ and $m^{-1/3}$. The simulated cars sit between and below these bands because they change from constant force to constant power, shift, and carry drag and rolling resistance.
+
+*Code:* `evNoLoadQuarterMile` (the two-phase closed form) in `scripts/lib/slice-13a-elasticity-data.mjs`; taught in Slice 13a.
+
+## One-at-a-Time Sensitivity
+
+A sensitivity study that changes one parameter while every other stays at its default, and repeats this for each parameter: an Elasticity per parameter, or the output at a lower and a higher value. It is local and cheap (two or three runs per parameter), and it assumes that the parameters' effects add up: it cannot see an interaction, which needs a run that changes two parameters together. For the EV's 400 m time, mass and drag coefficient both +10 % change it by 3.8653 %, against 3.8757 % for the two separate changes.
+
+*Code:* `buildTornadoData` in `scripts/lib/slice-13b-tornado-data.mjs`; taught in Slice 13b.
+
+## Tornado Chart
+
+A horizontal bar chart of a One-at-a-Time Sensitivity study: one bar per parameter, centred on zero change of the output, its two sides showing the output with the parameter at a lower and a higher value, sorted longest first so it narrows like a tornado. With ±10 % bars it shows sensitivity; with each parameter's plausible range it shows that parameter's contribution to uncertainty, and the two rankings can differ. Ranked by size ($|E|$); the sign is drawn, not ranked.
+
+*Code:* `tornadoBars` in lesson 0013b; `rankBySensitivity` in `scripts/lib/slice-13b-tornado-data.mjs`; taught in Slice 13b.
+
+## Identifiability
+
+Whether a parameter's value can be recovered from the outputs you can observe. Parameters that enter the model only as a product, such as $\rho$, $C_d$ and $A$ in the drag force $\tfrac12 \rho C_d A v^2$, or $C_{rr}$ and $g$ in the rolling force on a flat road, have identical elasticities for every output, and any change to one can be cancelled by another: only their product is identifiable. $C_d \times 1.1$ with $A \div 1.1$ leaves every output of the store unchanged.
+
+*Code:* `aeroN` and `rollingLimitN` in `computeLongitudinalForces`, `src/physics/vehicleDynamics.ts`; taught in Slice 13b.

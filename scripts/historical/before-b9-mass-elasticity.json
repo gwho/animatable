@@ -1,0 +1,82 @@
+{
+  "id": "before-b9-mass-elasticity",
+  "kind": "historical fixture (contract R20.6): not the current model",
+  "description": "Slice 13a \"Before B9\": the 0–100 km/h times of the default EV and ICE at perturbed masses, from the model before B9 (#82), when the ICE upshift started at the next step boundary. The ICE mass elasticity computed from them depends on the perturbation size (research report R2 quoted 0.955, the 1 % value).",
+  "sourceCommit": "a656374517abafebfff979b9f9672c761b4eb213",
+  "scenario": "createSimulationStore({ params: { vehicle: { massKg } }, initialControls: { throttle: 1 } }), all else default; step(FIXED_DT) from rest until both cars pass 100 km/h; time interpolated linearly inside the crossing step. Masses: the default m0, then m0(1 + h) and m0(1 − h) for each h in perturbations.",
+  "params": {
+    "vehicle": {
+      "massKg": 1650,
+      "dragCoefficient": 0.28,
+      "frontalAreaM2": 2.3,
+      "rollingResistanceCoefficient": 0.012,
+      "airDensityKgM3": 1.225,
+      "gravityMps2": 9.81,
+      "wheelRadiusM": 0.32
+    },
+    "massPerturbations": [
+      0.001,
+      0.005,
+      0.01,
+      0.02,
+      0.05,
+      0.1
+    ]
+  },
+  "stepsHz": [
+    60
+  ],
+  "dtS": [
+    0.016666666666666666
+  ],
+  "results": {
+    "zeroTo100S": {
+      "unit": "s",
+      "ev": {
+        "unit": "s",
+        "base": 5.025221808105237,
+        "up": [
+          5.030357238242,
+          5.050927411786905,
+          5.076643005623085,
+          5.128085396293522,
+          5.282563422485017,
+          5.540484306803921
+        ],
+        "down": [
+          5.020079719572181,
+          4.999508920099059,
+          4.973808981543188,
+          4.922442511428749,
+          4.768441759654737,
+          4.512234959048345
+        ]
+      },
+      "ice": {
+        "unit": "s",
+        "base": 6.010885442351664,
+        "up": [
+          6.015459567564103,
+          6.035818916300093,
+          6.067196107952851,
+          6.1192670184723,
+          6.286388567597549,
+          6.5648383728437105
+        ],
+        "down": [
+          6.004189815600205,
+          5.983798206688042,
+          5.952445628787998,
+          5.900475337995084,
+          5.73405457595107,
+          5.458046283514319
+        ]
+      }
+    }
+  },
+  "generation": "node scripts/verify-historical.mjs --write before-b9-mass-elasticity (git archive a656374 src/physics, bundled by scripts/lib/physics-bundle.mjs, Node 22.23.5)",
+  "verification": [
+    "npm run verify:historical regenerates this file from sourceCommit and fails on any difference in results, params, dtS or sourceCommit; descriptive text (description, scenario) is not compared (needs the commit locally: git fetch origin <sourceCommit>).",
+    "CI checks this file's structure in scripts/__tests__/historical-fixtures.test.mjs and the course quotes in the slice's number tests, without the commit or the network."
+  ]
+}

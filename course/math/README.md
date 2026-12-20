@@ -10,7 +10,13 @@ A cumulative reference for Phase 2: every maths concept the course uses, in one 
 
 ## Algebra
 
-No entries yet.
+### Power laws on a log–log scale (Slice 13a)
+
+- **Used for:** predicting how a performance figure scales with mass before running anything, and reading a straight line on a log–log plot.
+- **Statement:** if $y = c\,p^k$ then $\ln y = \ln c + k \ln p$: a straight line of slope $k$ on log–log axes (an **exact identity**). For the idealised car with no road load, from rest: time to a speed $\propto m$; time to a distance $\propto m^{1/2}$ at constant force and $\propto m^{1/3}$ at constant power; speed at that distance $\propto m^{-1/2}$ and $\propto m^{-1/3}$ (exact under those **engineering assumptions**). A secant slope over a wide range is not the local slope when the line bends: the EV's ET gives 0.380 over 0.5–2 $m_0$ against 0.379 at $m_0$.
+- **Units:** $\ln$ needs a dimensionless argument: $y/y_0$ and $p/p_0$; the slope $k$ is dimensionless.
+- **In code:** `evNoLoadQuarterMile` in `scripts/lib/slice-13a-elasticity-data.mjs`; reproduced by *Slice 13a, the maths* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
+- **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Initial value problem for longitudinal motion.
 
 ## Functions and rates of change
 
@@ -21,6 +27,14 @@ No entries yet.
 - **Units:** (m/s²)·s = m/s: an acceleration times a time is a speed change.
 - **In code:** `integrateLongitudinal`, [`vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126).
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Slice 01 units.
+
+### Elasticity as a logarithmic derivative (Slice 13a)
+
+- **Used for:** comparing how much different outputs care about different parameters, whatever their units.
+- **Statement:** $E = \dfrac{\Delta y/y}{\Delta p/p} \to \dfrac{p}{y}\dfrac{\partial y}{\partial p} = \dfrac{\partial \ln y}{\partial \ln p}$ (a **definition**). For a power law it is the exponent. The EV's mass elasticities at 60 Hz: 1.023 (0–100 km/h), 0.379 (ET), −0.304 (trap speed).
+- **Units:** dimensionless: % per %.
+- **In code:** parameters through `createSimulationStore({ params })`, [`simulationStore.ts` L289–292](https://github.com/gwho/animatable/blob/378c5c80fe9d7f076bca1b41a61f7c0fca32d526/src/physics/simulationStore.ts#L289-L292); reproduced by *Slice 13a, intuition and worked examples* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
+- **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Rate of change as change over time.
 
 ### Piecewise function and one-sided limits (Slice 11)
 
@@ -82,6 +96,14 @@ No entries yet.
 - **In code:** `classifyBoundary` [L205–213](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L205-L213) and `writeHeldForces` [L225–231](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L225-L231); reproduced by *Slice 11, worked example A*, *every lesson scenario produces its intended classification* and *check answers and the maths section* in `scripts/__tests__/slice-11-numbers.test.mjs`.
 - **Taught in:** [Slice 11](../index.html#slice-11). **Builds on:** Piecewise function and one-sided limits; Locating an event inside a step.
 
+### First-order linear ODE and its exact solution (Slice 12)
+
+- **Used for:** a quantity that relaxes towards a target at a rate proportional to the gap: the ICE free-rev, the clutch cooling, any low-pass filter.
+- **Statement:** $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$ with $u$ constant has the solution $n(t) = u - (u - n_0)\,e^{-t/\tau}$ (an **exact identity**: substitute and differentiate). Over one step with $u$ held, $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$ (exact discretisation). The explicit Euler factor $\Delta t/\tau$ is the first term of $\alpha$'s series, a **numerical approximation** of first order: before B10 the free-rev was 511.15 rpm ahead of the curve at $t$ = 0.3 s at 10 Hz.
+- **Units:** $t/\tau$ and $\Delta t/\tau$ are s/s, dimensionless; $n$ and $u$ share a unit (rpm).
+- **In code:** [`drivetrain.ts` L212–213](https://github.com/gwho/animatable/blob/913173f21c209e802620af8ea210718bad0310ea/src/physics/drivetrain.ts#L212-L213); reproduced by *Slice 12, worked example A* and *the curve* in `scripts/__tests__/slice-12-numbers.test.mjs`.
+- **Taught in:** [Slice 12](../index.html#slice-12). **Builds on:** Explicit Euler step with a trapezoidal distance update; Stability limit of an explicit step.
+
 ## Numerical error
 
 ### First-order global error (Slice 08)
@@ -124,10 +146,24 @@ No entries yet.
 - **In code:** `ledgerResidualJ` in `energyLedger.ts` [L185–188](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L185-L188); reproduced by *Slice 10: closure is not accuracy* and *Slice 10, worked example B* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 - **Taught in:** [Slice 10](../index.html#slice-10). **Builds on:** Work as force times displacement; First-order global error; Order of accuracy from two errors.
 
+### Central difference for a derivative (Slice 13a)
+
+- **Used for:** estimating a sensitivity from simulator runs, where no formula for the derivative exists.
+- **Statement:** $\dfrac{\partial y}{\partial p} \approx \dfrac{y(p_0 + \delta) - y(p_0 - \delta)}{2\delta}$, a **numerical approximation** with error $O(\delta^2)$; the forward difference $(y(p_0 + \delta) - y(p_0))/\delta$ has error $O(\delta)$. For the EV's 0–100 km/h mass elasticity at $h$ = 1 %: forward 1.023262, backward 1.023096, central 1.023179 (their mean). When the output is step-quantised the estimate depends on $h$: before B9 the ICE gave 0.865 at 0.5 % and 0.955 at 1 %.
+- **Units:** units of $y$ per unit of $p$; divided by $y/p$ it becomes the dimensionless elasticity.
+- **In code:** `elasticities` in `scripts/lib/slice-13a-elasticity-data.mjs`; reproduced by *Slice 13a, the maths* and *before and after B9* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
+- **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Order of accuracy from two errors.
+
 ## Feedback control
 
 No entries yet.
 
 ## Probability, uncertainty and optimisation
 
-No entries yet.
+### First-order contribution, ranges and interactions (Slice 13b)
+
+- **Used for:** asking which parameter's uncertainty makes a prediction most uncertain, and checking whether one-at-a-time changes add up.
+- **Statement:** to first order, a relative parameter change $\Delta_k$ changes the output by $\Delta y/y_0 \approx E_k\,\Delta_k$ (a **first-order approximation**: the linearisation of $\ln y$ against $\ln p$ at $p_0$). Two parameters changed together give the sum of the separate changes plus an interaction term $I$ (a **definition**); for a product $y = a\,b$, $I = \Delta_a \Delta_b$ exactly. For the EV's 400 m time, $C_{rr}$ over its R2 range gives $0.01047 \times (-55.8\,\%)$ = −0.584 % by the formula and −0.580 % by the run; mass at +30.6 % gives 11.6 % by the formula and 10.9 % by the run.
+- **Units:** $E_k$ and $\Delta_k$ are dimensionless; so is the result, a fraction of $y_0$.
+- **In code:** `buildTornadoData` in `scripts/lib/slice-13b-tornado-data.mjs`; reproduced by *Slice 13b, the maths* and *sensitivity against uncertainty* in `scripts/__tests__/slice-13b-numbers.test.mjs`.
+- **Taught in:** [Slice 13b](../index.html#slice-13b). **Builds on:** Elasticity as a logarithmic derivative; Central difference for a derivative.

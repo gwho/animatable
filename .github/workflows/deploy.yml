@@ -1,33 +1,89 @@
 name: Deploy to GitHub Pages
 
+# Deploys only a commit that CI has already verified (Wave 4 W4-2, roadmap D4-2).
+# The gate (scripts/ci/deploy-gate.mjs, unit-tested in scripts/__tests__/ci-gates.test.mjs)
+# publishes a commit only when its CI run on the default branch, from a push to this
+# repository, concluded "success", and the commit is still the tip of that branch.
+# Failed, cancelled, skipped or pull-request CI runs never publish; a late or re-run
+# CI completion for an older commit never overwrites a newer deployment.
 on:
-  # Deploy whatever lands on the default branch (`master`; `main` is listed
-  # so a future rename needs no workflow edit). PRs are gated by ci.yml.
-  push:
+  # GitHub runs this from the default branch's copy of the file, for completed CI runs.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [master, main]
-  # Allows a manual redeploy, e.g. after changing the Pages settings.
+  # Manual redeploy (e.g. after changing the Pages settings). Same requirement: CI
+  # must already have passed for the exact commit. `dry_run` builds and publishes
+  # nothing; it may run from another branch to exercise the gate.
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and report only; publish nothing
+        type: boolean
+        default: false
 
-# Read-only by default; only the deploy job gets Pages/OIDC write access.
-permissions:
-  contents: read
+# Nothing by default; each job asks only for what it needs.
+permissions: {}
 
-# One deployment at a time. A newer commit cancels an in-progress older one,
-# so the site converges on the latest default-branch commit without a queue.
-concurrency:
-  group: pages
-  cancel-in-progress: true
+# Concurrency (revised 2026-12-20, ADR 0012 "Concurrency"): there is no workflow-level
+# group. Every completion runs its own gate, in parallel, and nothing a gate refuses
+# (failed, cancelled, skipped, pull-request, fork, other-branch or stale CI) can touch
+# another run. Only the deploy job, which runs only after the gate said publish=true,
+# joins the "pages" group, and it queues instead of cancelling: an eligible deployment
+# in progress is never interrupted. The last-moment tip check inside that job is the
+# final word, so a run that has become stale while queued publishes nothing. Dry runs
+# never reach the deploy job, so they never enter the group.
 
 jobs:
-  build:
-    name: Build site
+  gate:
+    name: Verify CI for this commit
+    # Pull-request CI completions are not even started (the gate would refuse them anyway).
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the branch tip
+      actions: read # read CI runs for a manual run's commit
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+      publish: ${{ steps.gate.outputs.publish }}
+      sha: ${{ steps.gate.outputs.sha }}
     steps:
+      # The gate script itself comes from the trusted ref this workflow runs on
+      # (the default branch for workflow_run), never from the commit under test.
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - id: gate
+        name: Decide what may be deployed
+        run: node scripts/ci/deploy-gate.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  build:
+    name: Build site
+    needs: gate
+    if: ${{ needs.gate.outputs.build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Exactly the commit CI verified, not whatever the branch points at now.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
           # Later steps run downloaded npm packages that never need git auth.
           persist-credentials: false
+
+      - name: Confirm the checked-out commit
+        run: test "$(git rev-parse HEAD)" = "${{ needs.gate.outputs.sha }}"
 
       - uses: actions/setup-node@v7
         with:
@@ -37,24 +93,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Defence in depth: never publish a commit that fails the CI gates,
-      # e.g. one pushed directly to the default branch.
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
-
-      # Same static gates as ci.yml: a lesson that fails HTML/a11y validation,
-      # or a lint error, must never reach the live site.
-      - name: Lint (oxlint)
-        run: npm run lint
-
-      - name: Lint Markdown (glossary, ADRs, tutorials, lessons)
-        run: npm run lint:docs
-
-      - name: Validate static HTML (tutorials, lessons)
-        run: npm run lint:html
+      # Typecheck, tests, lint and HTML validation already passed in CI for this
+      # exact commit (the gate checked), so they are not repeated here.
 
       # Pages serves this project under /<repo>/; vite.config.ts reads PAGES_BASE.
       - name: Build workbench
@@ -80,22 +120,42 @@ jobs:
             echo "No course directory yet; skipping."
           fi
 
-      - uses: actions/upload-pages-artifact@v5
+      # A dry run stops here: nothing is uploaded, so nothing can be published.
+      - if: ${{ needs.gate.outputs.publish == 'true' }}
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
     name: Deploy
-    needs: build
+    needs: [gate, build]
+    if: ${{ needs.gate.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that can write to Pages, and it runs no repository code.
     permissions:
+      contents: read # the last-moment tip check below
       pages: write
       id-token: write
+    # Serialise publishing without cancelling it (see the note above `jobs:`).
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # A newer commit may have landed while this run built. If so, stop: that
+      # commit deploys after its own CI, and this one must not overwrite it.
+      - name: Still the tip of the default branch?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.gate.outputs.sha }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          tip=$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BRANCH}" --jq .commit.sha)
+          echo "verified ${SHA}, tip ${tip}"
+          test "${tip}" = "${SHA}" || { echo "::error::stale: ${BRANCH} moved to ${tip}; not publishing ${SHA}"; exit 1; }
+
       - id: deployment
         uses: actions/deploy-pages@v5
