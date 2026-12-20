@@ -69,6 +69,31 @@ function timeTo(physics, { vehicle = {}, hz = 60, car = 'ev', key, target }) {
 }
 const massE = (fn, h = 0.01) => central(fn(M0 * (1 + h)), fn(M0 * (1 - h)), fn(M0), h);
 
+/**
+ * The physics with one line changed, from a temporary copy of src/physics (the line must occur
+ * exactly once), loaded like the historical fixtures. The working tree is never touched.
+ */
+async function patchedPhysics(file, line, replacement) {
+  const { cpSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const { loadPhysicsFrom } = await import('../lib/physics-bundle.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'slice13a-'));
+  try {
+    cpSync(fileURLToPath(new URL('../../src/physics', import.meta.url)), dir, { recursive: true });
+    const path = join(dir, file);
+    const src = await readFile(path, 'utf8');
+    assert.equal(src.split(line).length, 2, `${file}: the patched line must occur exactly once`);
+    writeFileSync(path, src.replace(line, replacement));
+    return await loadPhysicsFrom(join(dir, 'index.ts'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const SHIFT_LINE = 'export const ICE_SHIFT_DURATION_S = 0.3;';
+const withShift = (s) => patchedPhysics('drivetrain.ts', SHIFT_LINE, `export const ICE_SHIFT_DURATION_S = ${s};`);
+
 describe('Slice 13a: the model constants the course quotes', () => {
   const F = (P.EV_STALL_TORQUE_NM * P.EV_REDUCTION_RATIO * P.EV_DRIVETRAIN_EFFICIENCY) / P.WHEEL_RADIUS_M;
   const vb = P.evBoundarySpeedMps(P.EV_BASE_RPM);
@@ -134,7 +159,8 @@ describe('Slice 13a, intuition and worked examples (tutorial §1–§2)', () => 
     quoted(E1_NO_LOAD.e.ev.t100, 1.0009, 5e-5);
     const shift = (5.743589 - 2 * P.ICE_SHIFT_DURATION_S) / 5.743589;
     quoted(shift, 0.8955, 5e-5);
-    quoted(E1.e.ice.t100 - E1_NO_LOAD.e.ice.t100, 0.025, 5e-4);
+    const noDrag = elasticities(P, 'massKg', 0.01, { vehicle: CONFIGS.noDrag });
+    quoted(noDrag.e.ice.t100 - E1_NO_LOAD.e.ice.t100, 0.025, 5e-4); // rolling alone: drag off in both
   });
 });
 
@@ -150,8 +176,11 @@ describe('Slice 13a, the maths (tutorial §3)', () => {
     assert.ok(Math.abs((fwd + bwd) / 2 - E1.e.ev.t100) < 1e-12, 'the central difference is the mean of the one-sided ones');
   });
 
-  it('Equation 3 hand check: 1,650 × 27.7778 / 10,687.5 = 4.29 s; the no-road-load EV takes 4.844 s', () => {
+  it('Equation 3 hand check: 1,650 × 27.7778 / 10,687.5 = 4.29 s; two-phase closed form 4.848 s; the simulator at 60 Hz with road load off 4.844 s', () => {
     quoted((M0 * 27.7778) / 10687.5, 4.29, 0.005);
+    const F = 10687.5;
+    const vb = P.evBoundarySpeedMps(P.EV_BASE_RPM);
+    quoted((M0 * vb) / F + (M0 * (KMH_100_MPS ** 2 - vb ** 2)) / (2 * F * vb), 4.848, 5e-4);
     quoted(E1_NO_LOAD.base.ev.t100, 4.844, 5e-4);
   });
 
@@ -236,6 +265,49 @@ describe('Slice 13a, check 1 (tutorial)', () => {
   });
 });
 
+describe('Slice 13a, choosing h (tutorial Equation 2, Why Not, lesson §4)', () => {
+  it('60 Hz: the EV 0–100 km/h E is 1.02259 for h = 0.0001 %–0.1 %, 1.02318 at 1 % (0.0006 apart); 960 Hz: 1.02221–1.02228 for h = 0.0001 %–5 %', () => {
+    for (const h of [1e-6, 1e-5, 1e-4, 1e-3]) quoted(elasticities(P, 'massKg', h).e.ev.t100, 1.02259, 5e-6, `60 Hz h ${h}`);
+    quoted(E1.e.ev.t100, 1.02318, 5e-6);
+    quoted(E1.e.ev.t100 - elasticities(P, 'massKg', 1e-4).e.ev.t100, 0.0006, 5e-5);
+    for (const h of [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2]) {
+      const e = elasticities(P, 'massKg', h, { hz: 960 }).e.ev.t100;
+      assert.ok(e >= 1.022205 && e < 1.022285, `960 Hz h ${h}: ${e}`);
+    }
+  });
+
+  it('lesson §4: with road load, at 60 Hz every estimate moves by at most 0.001 for h = 0.01 %–1 %, and by less at 960 Hz', () => {
+    for (const car of ['ev', 'ice'])
+      for (const m of ['t100', 'et', 'trap']) {
+        const col = (j) => LESSON_DATA.grid.default[car][m].slice(0, 3).map((row) => row[j]);
+        const spread = (xs) => Math.max(...xs) - Math.min(...xs);
+        assert.ok(spread(col(0)) <= 0.001, `${car} ${m} 60 Hz ${spread(col(0))}`);
+        assert.ok(spread(col(4)) < spread(col(0)), `${car} ${m} 960 Hz ${spread(col(4))}`);
+      }
+  });
+
+  it('lesson prediction 1: rolling resistance adds 0.022 and step error the last 0.001 to the EV\'s 1.023', () => {
+    quoted(E1.e.ev.t100 - E1_NO_LOAD.e.ev.t100, 0.022, 5e-4);
+    quoted(E1_NO_LOAD.e.ev.t100 - 1, 0.001, 5e-4);
+  });
+});
+
+describe('Slice 13a, the shift duration, on patched copies of the model', async () => {
+  const [S0, S6] = await Promise.all([withShift(0.001), withShift(0.6)]);
+  it('lab stage 1(a): ICE ET E = 0.374 (1 ms shifts, no road load), 0.344 (0.3 s shifts, no road load), 0.342 (default)', () => {
+    quoted(elasticities(S0, 'massKg', 0.01, { vehicle: NO_LOAD }).e.ice.et, 0.374, 5e-4);
+    quoted(E1_NO_LOAD.e.ice.et, 0.344, 5e-4);
+    quoted(E1.e.ice.et, 0.342, 5e-4);
+  });
+
+  it('check 4.4: with 0.6 s shifts the no-road-load ICE takes 6.343589 s and E = 0.811; with road load 0.836', () => {
+    const off = elasticities(S6, 'massKg', 0.01, { vehicle: NO_LOAD });
+    quoted(off.base.ice.t100, 6.343589, 5e-7);
+    quoted(off.e.ice.t100, 0.811, 5e-4);
+    quoted(elasticities(S6, 'massKg', 0.01).e.ice.t100, 0.836, 5e-4);
+  });
+});
+
 describe('Slice 13a, tutorial §4, Why Not and limitations', () => {
   it('Why Not: 0.0031 s per kg vs 0.28 s per unit of C_d (90 times); per percent mass 65 times (E 1.023 vs 0.016)', () => {
     const cd = elasticities(P, 'dragCoefficient', 0.01);
@@ -304,7 +376,9 @@ describe('Slice 13a, before and after B9 (tutorial §4 table, lesson §6)', () =
 });
 
 describe('Slice 13a, check 4 (tutorial)', () => {
-  it('4.2: 1.1^(1/3) = 1.03228 (3.23 %); 1 + 0.1/3 = 1.03333; ln 1.1 = 0.0953', () => {
+  it('4.2: 1.1^(1/3) = 1.03228 (3.23 %); 1 + 0.1/3 = 1.03333; ln 1.1 = 0.0953; ln(1.1)/3 = 0.0318, e^0.0318 = 1.03228', () => {
+    quoted(Math.log(1.1) / 3, 0.0318, 5e-5);
+    quoted(Math.exp(Math.log(1.1) / 3), 1.03228, 5e-6);
     quoted(1.1 ** (1 / 3), 1.03228, 5e-6);
     quoted(100 * (1.1 ** (1 / 3) - 1), 3.23, 0.005);
     quoted(1 + 0.1 / 3, 1.03333, 5e-6);
@@ -401,28 +475,9 @@ describe('Slice 13a, lab stage 2', () => {
     quoted(E1.e.ice.t100 * 0.001 * z.base * 1000, 5.5, 0.05);
   });
 
-  // (b): the store's 400 m record taken at the step end, applied to a temporary copy of
-  // src/physics (the line must occur exactly once). The working tree is never touched.
+  // (b): the store's 400 m record taken at the step end (simulationStore.ts L197), on a patched copy.
   it('(b) ET at the step end: base 13.35 s = 801/60; EV E 0, 0, 0.375, 0.375 and ICE 0, 0.588, 0.353, 0.353 at h = 0.01 %, 0.1 %, 1 %, 5 %; ICE 0.294 at 0.2 %', async () => {
-    const { cpSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const { fileURLToPath } = await import('node:url');
-    const { loadPhysicsFrom } = await import('../lib/physics-bundle.mjs');
-    const SRC = fileURLToPath(new URL('../../src/physics', import.meta.url));
-    const LINE = '    timeS: stepStartS + frac * dt,\n';
-    const dir = mkdtempSync(join(tmpdir(), 'slice13a-'));
-    let S;
-    try {
-      cpSync(SRC, dir, { recursive: true });
-      const file = join(dir, 'simulationStore.ts');
-      const src = await readFile(file, 'utf8');
-      assert.equal(src.split(LINE).length, 2, 'the sabotaged line must occur exactly once');
-      writeFileSync(file, src.replace(LINE, '    timeS: stepStartS + dt,\n'));
-      S = await loadPhysicsFrom(join(dir, 'index.ts'));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const S = await patchedPhysics('simulationStore.ts', '    timeS: stepStartS + frac * dt,\n', '    timeS: stepStartS + dt,\n');
     const r = (h) => elasticities(S, 'massKg', h);
     quoted(r(0.01).base.ev.et, 13.35, 1e-9);
     quoted(r(0.01).base.ev.et * 60, 801, 1e-9);

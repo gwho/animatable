@@ -86,7 +86,7 @@ A 1 % heavier EV takes about 1.023 % longer to reach 100 km/h: 0.051 s. Using th
 
 ### Example C: a fixed-length event breaks the proportion (implement and debug)
 
-The ICE's 0–100 km/h time has $E$ = **0.921**, not 1. Write down a hypothesis before reading on. Then test it: switch off drag and rolling resistance through `SimParams` (`dragCoefficient: 0`, `rollingResistanceCoefficient: 0`) and the ICE gives 5.743589 s and $E$ = 0.896; the EV gives exactly the theory's 1 (1.0009 at 60 Hz, tending to 1 as the step shrinks).
+The ICE's 0–100 km/h time has $E$ = **0.921**, not 1. Write down a hypothesis before reading on. Then test it: switch off drag and rolling resistance through `SimParams` (`dragCoefficient: 0`, `rollingResistanceCoefficient: 0`) and the ICE gives 5.743589 s and $E$ = 0.896; the EV gives the theory's 1 up to step error (1.0009 at 60 Hz, tending to 1 as the step shrinks).
 
 **Symptom:** the ICE is less sensitive to mass than the theory's 1. **Cause:** the ICE shifts twice before 100 km/h, and each shift interrupts the drive for **0.3 s whatever the mass** (`ICE_SHIFT_DURATION_S`). Only the moving time scales with mass: $E \approx (5.743589 - 2 \times 0.3)/5.743589$ = **0.8955**, against the measured 0.896. Rolling resistance (proportional to mass) then adds about 0.025, which brings it to 0.921. The lab (stage 2) has you show that before B9 the same number depended on the perturbation size, and why.
 
@@ -116,7 +116,7 @@ $$E = \frac{\Delta y / y}{\Delta p / p} \;\longrightarrow\; E = \frac{p}{y}\frac
 
 $$E \approx \frac{y\big(p_0(1+h)\big) - y\big(p_0(1-h)\big)}{2h\,y(p_0)}$$
 
-**Label:** a **numerical approximation** of Equation 1, second order in $h$: the $h^1$ error terms of the two sides cancel (Slice 09's order of accuracy, applied to a derivative). The one-sided **forward difference** $(y(p_0(1+h)) - y(p_0))/(h\,y(p_0))$ is first order. For Example A at $h$ = 1 % they give 1.023262 (forward), 1.023096 (backward) and 1.023179 (central). **Choosing $h$:** too large and the curvature of $y(p)$ biases it; too small and the simulator's own discretisation noise (step-quantised events, §4) is divided by a tiny $2h$. The lesson's §4 shows both.
+**Label:** a **numerical approximation** of Equation 1, second order in $h$: the $h^1$ error terms of the two sides cancel (Slice 09's order of accuracy, applied to a derivative). The one-sided **forward difference** $(y(p_0(1+h)) - y(p_0))/(h\,y(p_0))$ is first order. For Example A at $h$ = 1 % they give 1.023262 (forward), 1.023096 (backward) and 1.023179 (central). **Choosing $h$:** too large and the curvature of $y(p)$ biases it; too small and any output that only takes values on the step grid is divided by a tiny $2h$ (lab stage 2 shows $E$ collapsing to 0). Today's outputs are interpolated, so they are **piecewise smooth** in $m$ at a fixed step: at 60 Hz the EV's 0–100 km/h elasticity is 1.02259 for every $h$ from 0.0001 % to 0.1 % and 1.02318 at 1 %, a difference of 0.0006, the same size as the step error; at 960 Hz it stays between 1.02221 and 1.02228 for every $h$ from 0.0001 % to 5 %. The lesson's §4 shows the grid.
 
 ### Equation 3: speed targets scale exactly with mass
 
@@ -124,7 +124,7 @@ Newton's second law along the road, with a force that depends on speed but not o
 
 $$t(v^*) = m \int_0^{v^*} \frac{\mathrm{d}v}{F(v)} \quad\Rightarrow\quad E_{t,m} = 1$$
 
-**Label:** an **exact identity** of the model, under the **engineering assumptions** that nothing in $F$ depends on $m$ and nothing interrupts the drive. **Hand check:** constant force, $t = m v^*/F$ = 1,650 × 27.7778 / 10,687.5 = 4.29 s if the EV kept 10,687.5 N all the way (it does not above $v_b$; the real no-road-load run takes 4.844 s, and still has $E$ = 1, because $F(v)$ does not depend on $m$ above $v_b$ either). The integral shows why this holds for any $F(v)$: constant force, constant power, or any torque curve.
+**Label:** an **exact identity** of the model, under the **engineering assumptions** that nothing in $F$ depends on $m$ and nothing interrupts the drive. **Hand check:** constant force, $t = m v^*/F$ = 1,650 × 27.7778 / 10,687.5 = 4.29 s if the EV kept 10,687.5 N all the way (it does not above $v_b$; the two-phase closed form gives 4.848 s and the simulator at 60 Hz, with road load off, 4.844 s, and still has $E$ = 1, because $F(v)$ does not depend on $m$ above $v_b$ either). The integral shows why this holds for any $F(v)$: constant force, constant power, or any torque curve.
 
 <details><summary>L3 (optional): what breaks Equation 3, term by term</summary>
 
@@ -164,7 +164,7 @@ The first two columns are **theory** (exact under their assumptions); the last t
 3. *Read the code.* In [`computeLongitudinalForces`](https://github.com/gwho/animatable/blob/378c5c80fe9d7f076bca1b41a61f7c0fca32d526/src/physics/vehicleDynamics.ts#L55-L89), which lines use the mass, and which of them would break Equation 3's assumption?
 4. *Predict.* With drag and rolling switched off, what elasticity do you expect for the EV's time to 60 km/h? For its time to 50 m?
 5. *Spot the bug.* A colleague computes `(yUp - yDown) / (h * y0)`. What does it return for Example A, and what is wrong?
-6. *Where it stops being reliable.* Equation 5 says $v_X \propto m^{-1/3}$ for any distance. Why does the EV's trap speed elasticity not reach −⅓ even with road load off?
+6. *Where it stops being reliable.* Equation 5 says $v_X \propto m^{-1/3}$ for any distance. Why is the EV's trap speed elasticity not exactly −⅓ even with road load off?
 
 <details><summary>Answers</summary>
 
@@ -218,7 +218,7 @@ An elasticity is a **local** sensitivity: one parameter, one point, one derivati
 | --- | --- |
 | Compare raw derivatives, s per kg | Units differ between outputs and parameters; the EV's 0–100 km/h time changes by 0.0031 s per kg and by 0.28 s per unit of $C_d$, which makes $C_d$ look 90 times more important; per percent, mass matters 65 times more ($E$ = 1.023 against 0.016) |
 | Change the mass by 50 % and see | Measures the secant of a curve, not its slope; on the log–log plot the slope at $\pm 50$ % differs from the local one |
-| Use the smallest possible $h$ | Divides the simulator's step-grid noise by a tiny $2h$: at $h$ = 0.01 % the EV's 0–100 km/h elasticity wobbles in the fourth decimal (lesson §4) |
+| Use the smallest possible $h$ | Safe only if the output varies smoothly with the parameter. A time read off the step grid does not: it moves by 0 or a whole step, and a tiny $2h$ turns that into $E$ = 0 or a huge value (lab stage 2) |
 | One-sided difference | First order in $h$: 1.02326 vs the central 1.02318 at $h$ = 1 % |
 | Trust the theory's ⅓ | The real car starts at constant force and has drag: 0.379, not 0.333 |
 
@@ -242,16 +242,16 @@ An elasticity is a **local** sensitivity: one parameter, one point, one derivati
 1. *Physical meaning.* Why is an elasticity, rather than a raw derivative, the right number to compare mass with drag coefficient?
 2. *Hand calculation.* If a car's ET followed Equation 5 exactly, how much longer would it take to cover 400 m with 10 % more mass? Compare $1.1^{1/3}$ with $1 + 0.1/3$.
 3. *Read the code.* Why can the ICE's elasticity for 0–100 km/h not be 1 even with drag and rolling at 0? Point to the constant.
-4. *Predict.* If the ICE's shifts took 0.6 s instead of 0.3 s, would its 0–100 km/h mass elasticity rise or fall? Estimate it with Example C's method (no road load, about 6.34 s).
+4. *Predict.* If the ICE's shifts took 0.6 s instead of 0.3 s, would its 0–100 km/h mass elasticity rise or fall? Take drag and rolling off, as in Example C, and estimate it with that example's method (the run then takes about 6.34 s).
 5. *Spot the bug.* An elasticity script gives the EV's 0–100 km/h $E$ = 0 at $h$ = 0.01 %. What is the likely bug?
 6. *Where it stops being reliable.* Give one output for which a mass elasticity at $m_0$ should not be quoted, and say why.
 
 <details><summary>Answers</summary>
 
 1. It is dimensionless: "% of output per % of input". A derivative in s/kg and one in s per unit of $C_d$ have different units and different natural scales, so their sizes mean nothing side by side.
-2. $1.1^{1/3}$ = 1.03228: 3.23 % longer; the linear estimate $1 + 0.1/3$ = 1.03333 is close but not equal, because $E$ is the exponent only for small changes ($\ln 1.1 = 0.0953$, not 0.1).
+2. $1.1^{1/3}$ = 1.03228: 3.23 % longer. The elasticity is exactly ⅓ at every mass (Equation 1), but the step from it to "%Δy ≈ E·%Δp" is a first-order linearisation: it gives $1 + 0.1/3$ = 1.03333. Exactly, $\Delta \ln y = \tfrac13 \ln 1.1$ = 0.0318 (because $\ln 1.1 = 0.0953$, not 0.1), and $e^{\ln(1.1)/3}$ = 1.03228.
 3. `ICE_SHIFT_DURATION_S = 0.3` ([`drivetrain.ts` L38](https://github.com/gwho/animatable/blob/378c5c80fe9d7f076bca1b41a61f7c0fca32d526/src/physics/drivetrain.ts#L38)): two shifts add 0.6 s that do not scale with mass.
-4. Fall: the fixed part grows. $E \approx (6.34 - 1.2)/6.34$ = 0.81 (an estimate: the no-road-load run would take about 0.6 s longer than 5.74 s).
+4. Fall: the fixed part grows. $E \approx (6.34 - 1.2)/6.34$ = 0.81: the run takes 0.6 s longer than 5.74 s, because during a shift the car coasts. Measured on a copy of the model with 0.6 s shifts (number tests): 6.343589 s and $E$ = 0.811 with road load off, 0.836 with it on.
 5. The time is not interpolated: it is taken at the step end, so a 0.01 % change of mass (about 0.5 ms of time) usually does not move it to another step and $\Delta y$ = 0.
 6. The ICE trap speed with drag switched off (or any output next to a discrete event): a shift starting near the line makes it jump with mass, so the derivative does not exist there and the estimate depends on $h$.
 

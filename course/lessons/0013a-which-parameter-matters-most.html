@@ -45,7 +45,7 @@
               <button type="button" data-choice="c">2 %</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>1.023 %. To reach a speed, a force that does not depend on mass gives t = m∫dv/F, exactly proportional to m; rolling resistance (proportional to m) adds the 0.023.</p>
+            <p class="explain" hidden>1.023 %. To reach a speed, a force that does not depend on mass gives t = m∫dv/F, exactly proportional to m; rolling resistance (proportional to m) adds 0.022 and step error the last 0.001.</p>
           </div>
           <div class="question" data-answer="c">
             <p>Its 400 m time grows by…</p>
@@ -149,7 +149,10 @@
           <h2 id="conv-title">4. Is the number converged?</h2>
           <p>
             A measured elasticity is only a result if it does not depend on how you measured it. Here it is for five
-            perturbation sizes h and five step rates. Look for a column or a row that drifts.
+            perturbation sizes h and five step rates. Look for a column or a row that drifts. Every output here is
+            interpolated inside its crossing step, so it varies smoothly with mass between kinks set by the step grid:
+            at 60 Hz the estimate moves by up to 0.001 as h goes from 0.01 % to 1 %, at 960 Hz by far less. That is step
+            error, not noise. Real small-h noise needs an output read off the step grid (lab, stage 2).
           </p>
           <div class="controls-row">
             <div>

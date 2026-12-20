@@ -30,7 +30,7 @@ The variables are the same as in the tutorial and lesson:
 | --- | --- | --- | --- |
 | ICE ET | 14.113534 s | 14.162139 s | 14.210455 s |
 
-$E = (14.210455 - 14.113534)/(2 \times 0.01 \times 14.162139)$ = 0.096921 / 0.283243 = **0.342**. The constant-power law (tutorial Equation 5) predicts $\tfrac13$; the gap of 0.009 comes from the shifts and the road load.
+$E = (14.210455 - 14.113534)/(2 \times 0.01 \times 14.162139)$ = 0.096921 / 0.283243 = **0.342**. The constant-power law (tutorial Equation 5) predicts $\tfrac13$. The ICE is above it because it does not run at constant power from rest: the launch pulls it towards ½, as it does the EV (0.389 with road load off). Measured on copies of the model (number tests): with road load off and shifts shortened to 1 ms, 0.374; with the real 0.3 s shifts, 0.344; with road load, 0.342. The fixed shifts pull it down by about 0.03, the road load by about 0.002.
 
 **(b) The ICE's trap speed (your turn).** Before you calculate, predict: what sign, and roughly what size? Then calculate from the same three runs:
 
@@ -43,7 +43,7 @@ $E = (14.210455 - 14.113534)/(2 \times 0.01 \times 14.162139)$ = 0.096921 / 0.28
 
 Prediction: negative (heavier is slower at the line), close to the constant-power law's $-\tfrac13$.
 
-$E = (44.020612 - 44.300403)/(2 \times 0.01 \times 44.159611)$ = −0.279791 / 0.883192 = **−0.316795**, about $-0.317$. Smaller in size than $\tfrac13$, like the EV's −0.304: aerodynamic drag does not depend on mass, so it takes a share of the power that a heavier car cannot "dilute"; the tutorial's Model Assumptions and Limitations section has the breakdown.
+$E = (44.020612 - 44.300403)/(2 \times 0.01 \times 44.159611)$ = −0.279791 / 0.883192 = **−0.316795**, about $-0.317$. Smaller in size than $\tfrac13$, like the EV's −0.304: aerodynamic drag does not depend on mass, so it takes a share of the power that a heavier car cannot "dilute"; the tutorial's ladder (§3, after Equation 5) has the breakdown for the EV.
 
 **Confirm:** `node --test --test-name-pattern="lab stage 1" scripts/__tests__/slice-13a-numbers.test.mjs`.
 
@@ -239,7 +239,7 @@ A delivery van's route takes 120 min of driving, proportional to the distance, p
 1. $T = 120 + 60$ min; only the 120 min scale with distance, so $E = 120/180$ = **0.667**. In general, for $T = a\,p + b$, $E = a p_0/(a p_0 + b)$: the share of the output that scales with the parameter.
 2. $T = 120 + 120$: $E = 120/240$ = **0.5**. More fixed time dilutes the sensitivity.
 3. At 1,000 records: 4 s of the 6 s scales, so $E = 4/6$ = **0.667**. At 10,000: $40/42$ = **0.952**. The same job has a different elasticity at a different base point: an elasticity is **local**, a property of the function *at* $p_0$, not of the job.
-4. A quantised or noisy measurement: the formula gives 0.667 for any $h$, so the two estimates should agree. The small one (±0.1 %) is dividing a few milliseconds of timer resolution or run-to-run noise by a tiny $2h$, the same symptom as stage 2. Check by measuring at several $h$, repeating each run, and comparing the change in time with the timer's resolution.
+4. A quantised or noisy measurement: the formula gives 0.667 for any $h$, so the two estimates should agree, and both are wrong (0.62 and 1.4). The ±0.1 % estimate (1.4) is dividing a few milliseconds of timer resolution or run-to-run noise by a tiny $2h$, the same symptom as stage 2. Check by measuring at several $h$, repeating each run, and comparing the change in time with the timer's resolution.
 
 Reproduced by: *Slice 13a, lab stage 4* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
 
