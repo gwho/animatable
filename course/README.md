@@ -87,9 +87,9 @@ Why a fixed step chatters at the EV's torque cliff: piecewise functions, locatin
 
 ## Slice 12: First-Order Lags Done Right
 
-Why the engine revs faster when the step is bigger: the exact solution of a first-order lag.
+Why the engine revs faster when the step is bigger: the exact solution of a first-order lag, step-size independence, and Euler against the exact update.
 
-Coming soon
+[Tutorial](tutorials/12-first-order-lags-done-right.md) · [Lesson](lessons/0012-first-order-lags-done-right.html) · [Lab](labs/12-first-order-lags-done-right-lab.md) · Issue #101
 
 ## Slice 13: Which Parameter Matters Most? Sensitivity
 

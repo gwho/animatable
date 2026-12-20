@@ -82,6 +82,14 @@ No entries yet.
 - **In code:** `classifyBoundary` [L205–213](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L205-L213) and `writeHeldForces` [L225–231](https://github.com/gwho/animatable/blob/a5e4badf458a8ea75f1037fadca2c451d28edf63/src/physics/vehicleDynamics.ts#L225-L231); reproduced by *Slice 11, worked example A*, *every lesson scenario produces its intended classification* and *check answers and the maths section* in `scripts/__tests__/slice-11-numbers.test.mjs`.
 - **Taught in:** [Slice 11](../index.html#slice-11). **Builds on:** Piecewise function and one-sided limits; Locating an event inside a step.
 
+### First-order linear ODE and its exact solution (Slice 12)
+
+- **Used for:** a quantity that relaxes towards a target at a rate proportional to the gap: the ICE free-rev, the clutch cooling, any low-pass filter.
+- **Statement:** $\tau\,\mathrm{d}n/\mathrm{d}t = u - n$ with $u$ constant has the solution $n(t) = u - (u - n_0)\,e^{-t/\tau}$ (an **exact identity**: substitute and differentiate). Over one step with $u$ held, $n_1 = n_0 + \alpha\,(u - n_0)$ with $\alpha = 1 - e^{-\Delta t/\tau}$ (exact discretisation). The explicit Euler factor $\Delta t/\tau$ is the first term of $\alpha$'s series, a **numerical approximation** of first order: before B10 the free-rev was 511.15 rpm ahead of the curve at $t$ = 0.3 s at 10 Hz.
+- **Units:** $t/\tau$ and $\Delta t/\tau$ are s/s, dimensionless; $n$ and $u$ share a unit (rpm).
+- **In code:** [`drivetrain.ts` L212–213](https://github.com/gwho/animatable/blob/913173f21c209e802620af8ea210718bad0310ea/src/physics/drivetrain.ts#L212-L213); reproduced by *Slice 12, worked example A* and *the curve* in `scripts/__tests__/slice-12-numbers.test.mjs`.
+- **Taught in:** [Slice 12](../index.html#slice-12). **Builds on:** Explicit Euler step with a trapezoidal distance update; Stability limit of an explicit step.
+
 ## Numerical error
 
 ### First-order global error (Slice 08)
