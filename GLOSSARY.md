@@ -401,3 +401,21 @@ A finite-difference estimate of a derivative from two runs placed symmetrically 
 A relation $y = c\,p^k$: on log–log axes a straight line of slope $k$, and an Elasticity of $k$ at every $p$. In the idealised car with no road load, the time to a speed scales as $m^1$, the time to a distance as $m^{1/2}$ at constant force and $m^{1/3}$ at constant power, and the speed at that distance as $m^{-1/2}$ and $m^{-1/3}$. The simulated cars sit between and below these bands because they change from constant force to constant power, shift, and carry drag and rolling resistance.
 
 *Code:* `evNoLoadQuarterMile` (the two-phase closed form) in `scripts/lib/slice-13a-elasticity-data.mjs`; taught in Slice 13a.
+
+## One-at-a-Time Sensitivity
+
+A sensitivity study that changes one parameter while every other stays at its default, and repeats this for each parameter: an Elasticity per parameter, or the output at a lower and a higher value. It is local and cheap (two or three runs per parameter), and it assumes that the parameters' effects add up: it cannot see an interaction, which needs a run that changes two parameters together. For the EV's 400 m time, mass and drag coefficient both +10 % change it by 3.8653 %, against 3.8757 % for the two separate changes.
+
+*Code:* `buildTornadoData` in `scripts/lib/slice-13b-tornado-data.mjs`; taught in Slice 13b.
+
+## Tornado Chart
+
+A horizontal bar chart of a One-at-a-Time Sensitivity study: one bar per parameter, centred on zero change of the output, its two sides showing the output with the parameter at a lower and a higher value, sorted longest first so it narrows like a tornado. With ±10 % bars it shows sensitivity; with each parameter's plausible range it shows that parameter's contribution to uncertainty, and the two rankings can differ. Ranked by size ($|E|$); the sign is drawn, not ranked.
+
+*Code:* `tornadoBars` in lesson 0013b; `rankBySensitivity` in `scripts/lib/slice-13b-tornado-data.mjs`; taught in Slice 13b.
+
+## Identifiability
+
+Whether a parameter's value can be recovered from the outputs you can observe. Parameters that enter the model only as a product, such as $\rho$, $C_d$ and $A$ in the drag force $\tfrac12 \rho C_d A v^2$, or $C_{rr}$ and $g$ in the rolling force on a flat road, have identical elasticities for every output, and any change to one can be cancelled by another: only their product is identifiable. $C_d \times 1.1$ with $A \div 1.1$ leaves every output of the store unchanged.
+
+*Code:* `aeroN` and `rollingLimitN` in `computeLongitudinalForces`, `src/physics/vehicleDynamics.ts`; taught in Slice 13b.

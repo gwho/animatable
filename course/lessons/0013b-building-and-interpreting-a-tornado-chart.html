@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0013b · Building and Interpreting a Tornado Chart</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <style>
+      /* Slice 13b widget layout only; shared styles live in ../assets/course.css. */
+      .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+      .controls-row > div { min-width: 12rem; }
+      .warn { font-weight: 600; }
+      .tornado { max-width: 100%; height: auto; }
+      .tornado text { fill: var(--text); font-size: 13px; }
+      .tornado .axis { stroke: var(--border-strong); stroke-width: 1; }
+      .tornado .bar-low { fill: var(--ev); }
+      .tornado .bar-high { fill: var(--ice); }
+      .swatch-low { background: var(--ev); }
+      .swatch-high { background: var(--ice); }
+      .legend-swatch { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; margin-right: 0.3em; }
+    </style>
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/13b-building-and-interpreting-a-tornado-chart.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 13b · Lesson 0013b</p>
+        <h1>Building and Interpreting a Tornado Chart</h1>
+        <p>
+          Purpose: explore and predict. Slice 13a measured how much one output cares about the car's mass. Here you
+          measure it for all six vehicle parameters, rank them, draw the ranking as a tornado chart, and then ask what
+          the chart does not say. Every bar on this page is a pair of real store runs through <code>SimParams</code>,
+          rebuilt by the slice's tests; nothing is scaled or invented to make the chart look balanced.
+        </p>
+      </header>
+
+      <main>
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">1. Predict before you explore</h2>
+          <p>Answer all three before you touch the controls. Each is about the default EV at full throttle from rest.</p>
+          <div class="question" data-answer="b">
+            <p>After mass, which parameter moves the EV's 400 m time (ET) most per percent?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Rolling resistance coefficient: it acts from the first metre</button>
+              <button type="button" data-choice="b">Drag coefficient: by the line drag is several times the rolling force</button>
+              <button type="button" data-choice="c">Gravity: it is in every force</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>E = 0.0168 for the drag coefficient against 0.0105 for rolling resistance. At the 400 m line (47.5 m/s) drag is 889 N, 4.6 times the 194 N of rolling. For 0–100 km/h the order is reversed.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>The drag coefficient, the frontal area and the air density each change by 1 %. Their elasticities are…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">exactly equal</button>
+              <button type="button" data-choice="b">largest for the drag coefficient, which is the "aerodynamic" one</button>
+              <button type="button" data-choice="c">largest for the frontal area, which has units of m²</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The model uses them only in the product ½ ρ C_d A v², so a 1 % change in any one is the same 1 % change in the drag force: 0.016781 three times for the EV's ET.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Rolling resistance has the smallest elasticity for the EV's ET. Using each parameter's plausible range for this class of car (research report R2), where does it rank as a source of uncertainty in ET?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Last: small sensitivity means small effect</button>
+              <button type="button" data-choice="b">Tied with the drag coefficient</button>
+              <button type="button" data-choice="c">Second, after mass</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Its range reaches 55.8 % below the default, against 17.9 % for the drag coefficient, so it moves ET by −0.580 % against −0.300 %. Sensitivity and uncertainty answer different questions.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="vars-title">
+          <h2 id="vars-title">2. One parameter at a time, and why some tie</h2>
+          <p>Each parameter k is changed alone by ±h (here 1 %), every other parameter at its default:</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: one-at-a-time elasticity of parameter k, scrolls sideways">
+            <math display="block">
+              <msub><mi>E</mi><mi>k</mi></msub><mo>≈</mo>
+              <mfrac>
+                <mrow><mi>y</mi><mrow><mo>(</mo><msub><mi>p</mi><mrow><mi>k</mi><mo>,</mo><mn>0</mn></mrow></msub><mo>(</mo><mn>1</mn><mo>+</mo><mi>h</mi><mo>)</mo><mo>)</mo></mrow><mo>−</mo><mi>y</mi><mrow><mo>(</mo><msub><mi>p</mi><mrow><mi>k</mi><mo>,</mo><mn>0</mn></mrow></msub><mo>(</mo><mn>1</mn><mo>−</mo><mi>h</mi><mo>)</mo><mo>)</mo></mrow></mrow>
+                <mrow><mn>2</mn><mi>h</mi><mspace width="0.2em"/><msub><mi>y</mi><mn>0</mn></msub></mrow>
+              </mfrac>
+            </math>
+          </div>
+          <p>The drag force uses three parameters only as a product, so their elasticities are equal for every output:</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: drag force as a product, scrolls sideways">
+            <math display="block">
+              <mi>D</mi><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>ρ</mi><mspace width="0.1em"/><msub><mi>C</mi><mi>d</mi></msub><mspace width="0.1em"/><mi>A</mi><mspace width="0.1em"/><msup><mi>v</mi><mn>2</mn></msup>
+              <mspace width="1em"/><mo>⇒</mo><mspace width="1em"/>
+              <msub><mi>E</mi><mi>ρ</mi></msub><mo>=</mo><msub><mi>E</mi><msub><mi>C</mi><mi>d</mi></msub></msub><mo>=</mo><msub><mi>E</mi><mi>A</mi></msub>
+            </math>
+          </div>
+          <p>To first order, a parameter change Δ<sub>k</sub> (as a fraction) changes the output by about E<sub>k</sub> Δ<sub>k</sub>. The charts below use real runs instead.</p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variable table (the tutorial and the lab use the same symbols)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>p<sub>k</sub>, p<sub>k,0</sub></td><td>Parameter k and its default</td><td>as listed</td><td><code>params.vehicle.&lt;key&gt;</code></td></tr>
+                <tr><td>y, y<sub>0</sub></td><td>An output and its default value: 0–100 km/h time, ET or trap speed</td><td>s or m/s</td><td><code>t100</code>, <code>et</code>, <code>trap</code></td></tr>
+                <tr><td>E<sub>k</sub></td><td>Elasticity of y to p<sub>k</sub></td><td>1</td><td><code>e[car][metric]</code></td></tr>
+                <tr><td>h</td><td>Relative perturbation of the estimate, 1 %</td><td>1</td><td><code>H</code></td></tr>
+                <tr><td>Δ<sub>k</sub></td><td>Relative change of p<sub>k</sub> for a bar: ±10 %, or to the ends of its plausible range</td><td>1</td><td><code>TORNADO_STEP</code>, <code>RANGES</code></td></tr>
+                <tr><td>D</td><td>Aerodynamic drag force</td><td>N</td><td><code>aeroN</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section aria-labelledby="rank-title">
+          <h2 id="rank-title">3. Rank them, and watch a wrong ranking</h2>
+          <p>
+            Pick a car and an output. The table lists the six elasticities (60 Hz, h = 1 %) in the order the chosen sort
+            puts them. Only one sort answers "which matters most"; try the other two and read what goes wrong.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="rank-car">Car</label>
+              <select id="rank-car">
+                <option value="ev" selected>EV</option>
+                <option value="ice">ICE</option>
+              </select>
+            </div>
+            <div>
+              <label for="rank-metric">Output</label>
+              <select id="rank-metric">
+                <option value="t100">0–100 km/h time</option>
+                <option value="et" selected>400 m time (ET)</option>
+                <option value="trap">Trap speed</option>
+              </select>
+            </div>
+            <div>
+              <label for="rank-sort">Sort</label>
+              <select id="rank-sort">
+                <option value="abs" selected>By |E|, largest first</option>
+                <option value="signed">By E, largest first</option>
+                <option value="text">Default sort() of the values</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="rank-reset">Reset</button></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Ranking table, scrolls sideways">
+            <table>
+              <caption>Elasticities of the chosen output, in the chosen order</caption>
+              <thead>
+                <tr><th scope="col">Position</th><th scope="col">Parameter</th><th scope="col">E</th><th scope="col">Spread over h and step rate</th></tr>
+              </thead>
+              <tbody id="rank-body"></tbody>
+            </table>
+          </div>
+          <p id="rank-summary" class="muted" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="tornado-title">
+          <h2 id="tornado-title">4. The tornado chart</h2>
+          <p>
+            Each bar shows the real change of the output when one parameter alone moves down (cyan) and up (orange).
+            Bars are sorted by their longest side. In "sensitivity" mode every parameter moves ±10 %; in "uncertainty"
+            mode each moves to the ends of its plausible range for this class of car (R2 §9.2, with R2's confidence
+            grade). These are R2's class-wide bands, used for both cars: R2's per-car bands do not contain the store's
+            default mass and rolling coefficient, so they would describe a different car. Gravity's band (9.78–9.83 m/s²,
+            latitude) is so narrow that its bar is barely visible; that is the finding, not a drawing error.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="tor-car">Car</label>
+              <select id="tor-car">
+                <option value="ev" selected>EV</option>
+                <option value="ice">ICE</option>
+              </select>
+            </div>
+            <div>
+              <label for="tor-metric">Output</label>
+              <select id="tor-metric">
+                <option value="t100">0–100 km/h time</option>
+                <option value="et" selected>400 m time (ET)</option>
+                <option value="trap">Trap speed</option>
+              </select>
+            </div>
+            <div>
+              <label for="tor-mode">Bars</label>
+              <select id="tor-mode">
+                <option value="sensitivity" selected>Sensitivity: each parameter ±10 %</option>
+                <option value="uncertainty">Uncertainty: each parameter over its R2 range</option>
+              </select>
+            </div>
+            <div>
+              <label><input type="checkbox" id="tor-mass" checked> Include mass</label>
+            </div>
+          </div>
+          <p><button type="button" id="tor-reset">Reset</button></p>
+          <p class="muted"><span class="legend-swatch swatch-low"></span>parameter at its lower value · <span class="legend-swatch swatch-high"></span>parameter at its higher value</p>
+          <svg id="tor-svg" class="tornado" width="640" height="300" viewBox="0 0 640 300" role="img" aria-labelledby="tor-svg-title tor-svg-desc">
+            <title id="tor-svg-title">Tornado chart of the chosen output</title>
+            <desc id="tor-svg-desc">Horizontal bars, one per parameter, centred on zero change. The values are listed in the text below the chart.</desc>
+          </svg>
+          <p id="tor-summary" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="ident-title">
+          <h2 id="ident-title">5. Rankings across outputs, ties, and what one at a time misses</h2>
+          <p>The same car, ranked by |E| for each output. Ties are shown with "=".</p>
+          <div class="controls-row">
+            <div>
+              <label for="cmp-car">Car</label>
+              <select id="cmp-car">
+                <option value="ev" selected>EV</option>
+                <option value="ice">ICE</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="cmp-reset">Reset</button></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Rankings across outputs, scrolls sideways">
+            <table>
+              <caption>Ranking by |E| for each output (60 Hz, h = 1 %)</caption>
+              <thead>
+                <tr><th scope="col">Position</th><th scope="col">0–100 km/h time</th><th scope="col">400 m time (ET)</th><th scope="col">Trap speed</th></tr>
+              </thead>
+              <tbody id="cmp-body"></tbody>
+            </table>
+          </div>
+          <p id="cmp-summary" class="muted" aria-live="polite"></p>
+          <p id="ident-text"></p>
+          <p id="inter-text"></p>
+        </section>
+
+        <section data-quiz aria-labelledby="check2-title">
+          <h2 id="check2-title">6. Check 2</h2>
+          <div class="question" data-answer="b">
+            <p>Physical meaning: the EV's trap speed has E = −0.0446 for the drag coefficient. This means…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">a 1 % higher drag coefficient raises the trap speed by 0.0446 %</button>
+              <button type="button" data-choice="b">a 1 % higher drag coefficient lowers the trap speed by about 0.045 %</button>
+              <button type="button" data-choice="c">the drag coefficient barely matters, so it can be dropped from the model</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The sign gives the direction, |E| the size: about 0.021 m/s at 47.47 m/s. Small per percent is not the same as negligible; see §4's uncertainty mode.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: a +10 % drag coefficient, with E = 0.0168 for ET, changes the EV's ET by about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">+0.168 % (the store gives +0.1678 %)</button>
+              <button type="button" data-choice="b">+1.68 %</button>
+              <button type="button" data-choice="c">+10 %</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>E × Δ = 0.0168 × 10 % = 0.168 %. The first-order estimate is good here because the effect is small; for mass at +30 % it is not.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Read the code: <code>[10, 9].sort()</code> returns <code>[10, 9]</code>. Why?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Without a comparator, sort() compares the values as text, and "10" comes before "9"</button>
+              <button type="button" data-choice="b">sort() leaves an array alone if it is already in order</button>
+              <button type="button" data-choice="c">sort() puts the largest value first by default</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>JavaScript's default sort converts the values to strings and compares them character by character, in ascending order: "1" comes before "9", so "10" sorts first. For elasticities that are all positive and below 10 the text order happens to match the numeric order, but a minus sign or an extra digit breaks it. Always pass a comparator: <code>(a, b) =&gt; a - b</code>. §3's third sort shows the damage.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Predict: the drag coefficient is multiplied by 1.1 and the frontal area divided by 1.1 in the same run. The ET…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">rises by about 0.17 %</button>
+              <button type="button" data-choice="b">does not change</button>
+              <button type="button" data-choice="c">falls by about 0.17 %</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The product C_d A is unchanged, so the drag force and every output are unchanged (in this run, bit for bit). Only the product is identifiable from these outputs.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Spot the bug: a colleague's uncertainty tornado gives gravity a bar as long as rolling resistance's. The likely cause is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the wrong range: rolling resistance's band was used for gravity too</button>
+              <button type="button" data-choice="b">gravity really is as uncertain as rolling resistance</button>
+              <button type="button" data-choice="c">the chart is sorted by signed value</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Its sensitivity equals rolling resistance's (both appear only as C_rr m g on a flat road), but gravity varies by only about ±0.3 % (R2: 9.78–9.83 m/s²) against −55.8 % … +10.8 % for rolling resistance, so its uncertainty bar should be over 100 times shorter.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Where does a one-at-a-time tornado stop being reliable?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Never: it uses real runs</button>
+              <button type="button" data-choice="b">Only when the bars are unbalanced</button>
+              <button type="button" data-choice="c">When parameters interact or move far, and for any influence that is not a parameter (motor torque, gearing, shift time)</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Each bar moves one parameter with the others fixed, so it cannot see interactions (§5 measures one: −0.0104 % for mass with drag), and the chart has no bar for constants that are not SimParams.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-13a">← Previous: Slice 13a · Which Parameter Matters Most?</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 13b widgets.
+      // TORNADO_DATA is printed by `node scripts/lib/slice-13b-tornado-data.mjs`: the default EV and ICE at full
+      // throttle from rest, measured on today's store through SimParams. rows[k].e is the elasticity of parameter k
+      // (h = 1 %, 60 Hz); rows[k].spread its spread over h = 0.1–10 % and 60–960 Hz; rows[k].tornado.low/high the
+      // relative change of each output at −10 % and +10 %; rows[k].uncertainty the same at the ends of the R2 §9.2
+      // range from R2 §9.2. scripts/__tests__/slice-13b-numbers.test.mjs rebuilds it.
+      (function () {
+        'use strict';
+
+        var TORNADO_DATA = {"h":0.01,"tornadoStep":0.1,"convH":[0.001,0.01,0.1],"convHz":[60,960],"base":{"ev":{"t100":5.0252218,"et":13.3437451,"trap":47.4732072},"ice":{"t100":6.0130123,"et":14.1621392,"trap":44.1596114}},"params":[{"key":"massKg","label":"Mass","symbol":"m","unit":"kg"},{"key":"dragCoefficient","label":"Drag coefficient","symbol":"C_d","unit":"1"},{"key":"frontalAreaM2","label":"Frontal area","symbol":"A","unit":"m²"},{"key":"rollingResistanceCoefficient","label":"Rolling resistance coefficient","symbol":"C_rr","unit":"1"},{"key":"airDensityKgM3","label":"Air density","symbol":"ρ","unit":"kg/m³"},{"key":"gravityMps2","label":"Gravity","symbol":"g","unit":"m/s²"}],"rows":[{"key":"massKg","p0":1650,"e":{"ev":{"t100":1.023179,"et":0.379348,"trap":-0.303635},"ice":{"t100":0.920872,"et":0.342184,"trap":-0.316795}},"spread":{"ev":{"t100":0.00097,"et":0.000725,"trap":0.001232},"ice":{"t100":0.000592,"et":0.000693,"trap":0.001878}},"tornado":{"low":{"ev":{"t100":-0.1020824,"et":-0.0388794,"trap":0.0321784},"ice":{"t100":-0.0918575,"et":-0.0351689,"trap":0.0338936}},"high":{"ev":{"t100":0.1025353,"et":0.0370787,"trap":-0.028768},"ice":{"t100":0.0923184,"et":0.0333684,"trap":-0.0298144}}},"uncertainty":{"low":1588,"high":2155,"confidence":"M","lowRel":-0.037576,"highRel":0.306061,"atLow":{"ev":{"t100":-0.038412,"et":-0.0143824,"trap":0.0116545},"ice":{"t100":-0.0345727,"et":-0.0129879,"trap":0.0121981}},"atHigh":{"ev":{"t100":0.315267,"et":0.1088236,"trap":-0.0796503},"ice":{"t100":0.2840495,"et":0.0975356,"trap":-0.0817836}}}},{"key":"dragCoefficient","p0":0.28,"e":{"ev":{"t100":0.015627,"et":0.016781,"trap":-0.044621},"ice":{"t100":0.021749,"et":0.016606,"trap":-0.044902}},"spread":{"ev":{"t100":0.000068,"et":0.000015,"trap":0.000011},"ice":{"t100":0.000057,"et":0.000014,"trap":0.000026}},"tornado":{"low":{"ev":{"t100":-0.0015589,"et":-0.0016782,"trap":0.0044834},"ice":{"t100":-0.0021661,"et":-0.0016606,"trap":0.0045125}},"high":{"ev":{"t100":0.0015665,"et":0.0016779,"trap":-0.0044412},"ice":{"t100":0.002184,"et":0.0016598,"trap":-0.0044687}}},"uncertainty":{"low":0.23,"high":0.3,"confidence":"I","lowRel":-0.178571,"highRel":0.071429,"atLow":{"ev":{"t100":-0.0027757,"et":-0.002997,"trap":0.0080357},"ice":{"t100":-0.0038561,"et":-0.0029663,"trap":0.0080896}},"atHigh":{"ev":{"t100":0.0011182,"et":0.0011985,"trap":-0.0031766},"ice":{"t100":0.0015584,"et":0.0011857,"trap":-0.0031965}}}},{"key":"frontalAreaM2","p0":2.3,"e":{"ev":{"t100":0.015627,"et":0.016781,"trap":-0.044621},"ice":{"t100":0.021749,"et":0.016606,"trap":-0.044902}},"spread":{"ev":{"t100":0.000068,"et":0.000015,"trap":0.000011},"ice":{"t100":0.000057,"et":0.000014,"trap":0.000026}},"tornado":{"low":{"ev":{"t100":-0.0015589,"et":-0.0016782,"trap":0.0044834},"ice":{"t100":-0.0021661,"et":-0.0016606,"trap":0.0045125}},"high":{"ev":{"t100":0.0015665,"et":0.0016779,"trap":-0.0044412},"ice":{"t100":0.002184,"et":0.0016598,"trap":-0.0044687}}},"uncertainty":{"low":2.1,"high":2.4,"confidence":"I","lowRel":-0.086957,"highRel":0.043478,"atLow":{"ev":{"t100":-0.001356,"et":-0.0014593,"trap":0.0038962},"ice":{"t100":-0.0018843,"et":-0.001444,"trap":0.0039215}},"atHigh":{"ev":{"t100":0.0006802,"et":0.0007296,"trap":-0.0019361},"ice":{"t100":0.0009474,"et":0.0007218,"trap":-0.0019483}}}},{"key":"rollingResistanceCoefficient","p0":0.012,"e":{"ev":{"t100":0.02214,"et":0.010467,"trap":-0.013963},"ice":{"t100":0.025836,"et":0.011232,"trap":-0.016563}},"spread":{"ev":{"t100":0.000013,"et":0.000001,"trap":0.000001},"ice":{"t100":0.000019,"et":0.000002,"trap":0.000006}},"tornado":{"low":{"ev":{"t100":-0.0022104,"et":-0.0010454,"trap":0.0013961},"ice":{"t100":-0.0025784,"et":-0.0011221,"trap":0.0016563}},"high":{"ev":{"t100":0.0022179,"et":0.0010478,"trap":-0.0013966},"ice":{"t100":0.0025917,"et":0.0011246,"trap":-0.001657}}},"uncertainty":{"low":0.0053,"high":0.0133,"confidence":"M","lowRel":-0.558333,"highRel":0.108333,"atLow":{"ev":{"t100":-0.0122122,"et":-0.0058012,"trap":0.0077865},"ice":{"t100":-0.0142127,"et":-0.0062268,"trap":0.0092419}},"atHigh":{"ev":{"t100":0.0024033,"et":0.0011352,"trap":-0.0015131},"ice":{"t100":0.0028081,"et":0.0012184,"trap":-0.0017951}}}},{"key":"airDensityKgM3","p0":1.225,"e":{"ev":{"t100":0.015627,"et":0.016781,"trap":-0.044621},"ice":{"t100":0.021749,"et":0.016606,"trap":-0.044902}},"spread":{"ev":{"t100":0.000068,"et":0.000015,"trap":0.000011},"ice":{"t100":0.000057,"et":0.000014,"trap":0.000026}},"tornado":{"low":{"ev":{"t100":-0.0015589,"et":-0.0016782,"trap":0.0044834},"ice":{"t100":-0.0021661,"et":-0.0016606,"trap":0.0045125}},"high":{"ev":{"t100":0.0015665,"et":0.0016779,"trap":-0.0044412},"ice":{"t100":0.002184,"et":0.0016598,"trap":-0.0044687}}},"uncertainty":{"low":1.164,"high":1.292,"confidence":"H","lowRel":-0.049796,"highRel":0.054694,"atLow":{"ev":{"t100":-0.0007772,"et":-0.0008356,"trap":0.0022273},"ice":{"t100":-0.0010804,"et":-0.0008267,"trap":0.0022416}},"atHigh":{"ev":{"t100":0.0008558,"et":0.0009177,"trap":-0.0024343},"ice":{"t100":0.0011924,"et":0.000908,"trap":-0.0024496}}}},{"key":"gravityMps2","p0":9.81,"e":{"ev":{"t100":0.02214,"et":0.010467,"trap":-0.013963},"ice":{"t100":0.025836,"et":0.011232,"trap":-0.016563}},"spread":{"ev":{"t100":0.000013,"et":0.000001,"trap":0.000001},"ice":{"t100":0.000019,"et":0.000002,"trap":0.000006}},"tornado":{"low":{"ev":{"t100":-0.0022104,"et":-0.0010454,"trap":0.0013961},"ice":{"t100":-0.0025784,"et":-0.0011221,"trap":0.0016563}},"high":{"ev":{"t100":0.0022179,"et":0.0010478,"trap":-0.0013966},"ice":{"t100":0.0025917,"et":0.0011246,"trap":-0.001657}}},"uncertainty":{"low":9.78,"high":9.83,"confidence":"I","lowRel":-0.003058,"highRel":0.002039,"atLow":{"ev":{"t100":-0.0000677,"et":-0.000032,"trap":0.0000427},"ice":{"t100":-0.000079,"et":-0.0000343,"trap":0.0000506}},"atHigh":{"ev":{"t100":0.0000451,"et":0.0000213,"trap":-0.0000285},"ice":{"t100":0.0000527,"et":0.0000229,"trap":-0.0000338}}}}],"ranking":{"ev":{"t100":["massKg","rollingResistanceCoefficient","gravityMps2","dragCoefficient","frontalAreaM2","airDensityKgM3"],"et":["massKg","dragCoefficient","frontalAreaM2","airDensityKgM3","rollingResistanceCoefficient","gravityMps2"],"trap":["massKg","dragCoefficient","frontalAreaM2","airDensityKgM3","rollingResistanceCoefficient","gravityMps2"]},"ice":{"t100":["massKg","rollingResistanceCoefficient","gravityMps2","dragCoefficient","frontalAreaM2","airDensityKgM3"],"et":["massKg","dragCoefficient","frontalAreaM2","airDensityKgM3","rollingResistanceCoefficient","gravityMps2"],"trap":["massKg","dragCoefficient","frontalAreaM2","airDensityKgM3","rollingResistanceCoefficient","gravityMps2"]}},"interaction":{"ev":{"t100":{"together":0.1042687,"sumOfParts":0.1041018},"et":{"together":0.0386529,"sumOfParts":0.0387566},"trap":{"together":-0.0327012,"sumOfParts":-0.0332092}},"ice":{"t100":{"together":0.0947063,"sumOfParts":0.0945024},"et":{"together":0.0349212,"sumOfParts":0.0350282},"trap":{"together":-0.0337614,"sumOfParts":-0.0342831}}},"compensated":{"ev":{"t100":0,"et":0,"trap":0},"ice":{"t100":0,"et":0,"trap":0}}};
+
+        // PORT-BEGIN  Hand port (contract R16.3) of scripts/lib/slice-13b-tornado-data.mjs `rankBySensitivity`, and the
+        // chart's bar layout (sort by the longest side, symmetric scale about 0). The slice's number tests run this block.
+        var PORT = (function () {
+          function rankBySensitivity(rows, car, metric) {
+            return rows.slice()
+              .sort(function (a, b) { return Math.abs(b.e[car][metric]) - Math.abs(a.e[car][metric]); })
+              .map(function (r) { return r.key; });
+          }
+          function tornadoBars(items) {
+            // items: [{ key, low, high }] (relative changes). Returns them sorted by max(|low|, |high|), largest first,
+            // with the half-width of a symmetric axis that fits every bar.
+            var bars = items.slice().sort(function (a, b) {
+              return Math.max(Math.abs(b.low), Math.abs(b.high)) - Math.max(Math.abs(a.low), Math.abs(a.high));
+            });
+            var half = 0;
+            bars.forEach(function (b) { half = Math.max(half, Math.abs(b.low), Math.abs(b.high)); });
+            return { bars: bars, half: half };
+          }
+          return { rankBySensitivity: rankBySensitivity, tornadoBars: tornadoBars };
+        })();
+        // PORT-END
+
+        var METRIC_NAMES = { t100: '0–100 km/h time', et: '400 m time (ET)', trap: 'trap speed' };
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          var D = TORNADO_DATA;
+          var LABEL = {};
+          D.params.forEach(function (p) { LABEL[p.key] = p.label; });
+          var ROW = {};
+          D.rows.forEach(function (r) { ROW[r.key] = r; });
+          function fmt(x, d) { return P.formatNumber(x, d); }
+          function pct(x, d) { return P.formatNumber(100 * x, d) + ' %'; }
+          function spct(x, d) { return (x > 0 ? '+' : '') + pct(x, d); }
+          function plain(v) { return v >= 100 ? fmt(v, 0) : String(v); }
+          function defaultIndex(sel) {
+            for (var i = 0; i < sel.options.length; i += 1) if (sel.options[i].defaultSelected) return i;
+            return 0;
+          }
+          function resetSelects(selects) { selects.forEach(function (s) { s.selectedIndex = defaultIndex(s); }); }
+          function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+          function row(cells, header) {
+            var tr = document.createElement('tr');
+            cells.forEach(function (c, j) {
+              var cell = document.createElement(j === 0 ? 'th' : (header ? 'th' : 'td'));
+              if (j === 0 || header) cell.setAttribute('scope', header ? 'col' : 'row');
+              if (!header && j > 0 && typeof c === 'string' && /^[−\d]/.test(c)) cell.className = 'num';
+              cell.textContent = c;
+              tr.appendChild(cell);
+            });
+            return tr;
+          }
+
+          // §3 ranking, with two wrong sorts on purpose.
+          var rankCar = document.getElementById('rank-car');
+          var rankMetric = document.getElementById('rank-metric');
+          var rankSort = document.getElementById('rank-sort');
+          var rankBody = document.getElementById('rank-body');
+          var rankSummary = document.getElementById('rank-summary');
+          function order(car, m, how) {
+            if (how === 'abs') return PORT.rankBySensitivity(D.rows, car, m);
+            if (how === 'signed') {
+              return D.rows.slice().sort(function (a, b) { return b.e[car][m] - a.e[car][m]; }).map(function (r) { return r.key; });
+            }
+            // The default sort() compares values as strings; map each sorted value back to its parameter.
+            var values = D.rows.map(function (r) { return r.e[car][m]; }).sort();
+            var used = {};
+            return values.map(function (v) {
+              var r = D.rows.filter(function (x) { return x.e[car][m] === v && !used[x.key]; })[0];
+              used[r.key] = true;
+              return r.key;
+            });
+          }
+          function renderRank() {
+            var car = rankCar.value;
+            var m = rankMetric.value;
+            var keys = order(car, m, rankSort.value);
+            clear(rankBody);
+            keys.forEach(function (k, i) {
+              rankBody.appendChild(row([String(i + 1), LABEL[k], fmt(ROW[k].e[car][m], 6), fmt(ROW[k].spread[car][m], 6)]));
+            });
+            var massPos = keys.indexOf('massKg') + 1;
+            var right = PORT.rankBySensitivity(D.rows, car, m);
+            var same = keys.every(function (k, i) { return Math.abs(ROW[k].e[car][m]) === Math.abs(ROW[right[i]].e[car][m]); });
+            var allPositive = D.rows.every(function (r) { return r.e[car][m] > 0; });
+            var how = rankSort.value;
+            if (same) {
+              rankSummary.textContent = how === 'abs'
+                ? 'Mass is first. This order answers "which matters most per percent"; parameters with equal E are tied, and their order among themselves means nothing.'
+                : 'Same order as sorting by size, but only because every E for this output is positive. Switch to trap speed, where every E is negative, and this sort ranks mass last.';
+            } else if (how === 'signed') {
+              rankSummary.textContent = 'Wrong ranking: mass is in position ' + massPos + ' of 6. Sorting by the signed value puts the most negative elasticity last, however large its size.';
+            } else {
+              rankSummary.textContent = 'Wrong ranking: mass is in position ' + massPos + ' of 6. ' + (allPositive
+                ? 'sort() without a comparator is ascending, so the largest elasticity ends up last. (It also compares as text, but for positive values below 10 that gives the numeric order.)'
+                : 'sort() without a comparator compares the values as text, in ascending order: "-0.0…" comes before "-0.3…", so the smallest effects come first.');
+            }
+          }
+          [rankCar, rankMetric, rankSort].forEach(function (s) { s.addEventListener('change', renderRank); });
+          P.bindReset(document.getElementById('rank-reset'), [], function () { resetSelects([rankCar, rankMetric, rankSort]); renderRank(); });
+          renderRank();
+
+          // §4 tornado chart (SVG drawn here; numbers in the text below it).
+          var torCar = document.getElementById('tor-car');
+          var torMetric = document.getElementById('tor-metric');
+          var torMode = document.getElementById('tor-mode');
+          var torMass = document.getElementById('tor-mass');
+          var torSvg = document.getElementById('tor-svg');
+          var torSummary = document.getElementById('tor-summary');
+          var SVGNS = 'http://www.w3.org/2000/svg';
+          function svgEl(name, attrs, text) {
+            var e = document.createElementNS(SVGNS, name);
+            Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+            if (text !== undefined) e.textContent = text;
+            return e;
+          }
+          function items(car, m, mode, withMass) {
+            return D.rows.filter(function (r) {
+              return (withMass || r.key !== 'massKg') && (mode === 'sensitivity' || r.uncertainty);
+            }).map(function (r) {
+              var src = mode === 'sensitivity' ? { low: r.tornado.low, high: r.tornado.high } : { low: r.uncertainty.atLow, high: r.uncertainty.atHigh };
+              return { key: r.key, low: src.low[car][m], high: src.high[car][m] };
+            });
+          }
+          function renderTornado() {
+            var car = torCar.value;
+            var m = torMetric.value;
+            var mode = torMode.value;
+            var layout = PORT.tornadoBars(items(car, m, mode, torMass.checked));
+            var W = 640;
+            var labelW = 220;
+            var barH = 28;
+            var top = 30;
+            var H = top + layout.bars.length * (barH + 10) + 30;
+            torSvg.setAttribute('height', String(H));
+            torSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+            var keep = [torSvg.querySelector('title'), torSvg.querySelector('desc')];
+            clear(torSvg);
+            keep.forEach(function (n) { torSvg.appendChild(n); });
+            var cx = labelW + (W - labelW - 20) / 2;
+            var halfPx = (W - labelW - 20) / 2;
+            var sx = function (v) { return cx + (layout.half > 0 ? (v / layout.half) * halfPx : 0); };
+            torSvg.appendChild(svgEl('line', { class: 'axis', x1: cx, y1: top - 10, x2: cx, y2: H - 24 }));
+            torSvg.appendChild(svgEl('text', { x: cx, y: H - 6, 'text-anchor': 'middle' }, '0 (change of the ' + METRIC_NAMES[m] + ')'));
+            torSvg.appendChild(svgEl('text', { x: labelW, y: 16 }, '−' + pct(layout.half, 2)));
+            torSvg.appendChild(svgEl('text', { x: W - 20, y: 16, 'text-anchor': 'end' }, '+' + pct(layout.half, 2)));
+            layout.bars.forEach(function (b, i) {
+              var y = top + i * (barH + 10);
+              torSvg.appendChild(svgEl('text', { x: labelW - 8, y: y + barH / 2 + 4, 'text-anchor': 'end' }, LABEL[b.key]));
+              [['low', 'bar-low'], ['high', 'bar-high']].forEach(function (side) {
+                var v = b[side[0]];
+                var x0 = Math.min(cx, sx(v));
+                var w = Math.max(1, Math.abs(sx(v) - cx));
+                torSvg.appendChild(svgEl('rect', { class: side[1], x: x0, y: y + (side[0] === 'low' ? 0 : barH / 2), width: w, height: barH / 2 }));
+              });
+            });
+            var lines = layout.bars.map(function (b) {
+              var r = ROW[b.key];
+              var range = mode === 'uncertainty'
+                ? ' (range ' + plain(r.uncertainty.low) + '–' + plain(r.uncertainty.high) + ', confidence ' + r.uncertainty.confidence + ')'
+                : '';
+              return LABEL[b.key] + range + ': ' + spct(b.low, 3) + ' at the lower value, ' + spct(b.high, 3) + ' at the higher';
+            });
+            var note = '';
+            if (!torMass.checked) {
+              var mb = PORT.tornadoBars(items(car, m, mode, true)).half;
+              note = ' Mass is hidden and the scale has changed: its bar would be ' + fmt(mb / layout.half, 0) + ' times the longest bar shown. This is a different view of the same runs, not new data.';
+            }
+            torSummary.textContent = 'Bars, longest first: ' + lines.join('; ') + '.' + note;
+          }
+          [torCar, torMetric, torMode, torMass].forEach(function (s) { s.addEventListener('change', renderTornado); });
+          P.bindReset(document.getElementById('tor-reset'), [], function () {
+            resetSelects([torCar, torMetric, torMode]);
+            torMass.checked = torMass.defaultChecked; // bindReset restores values, not checkboxes
+            renderTornado();
+          });
+          renderTornado();
+
+          // §5 rankings across outputs, identifiability, interaction.
+          var cmpCar = document.getElementById('cmp-car');
+          var cmpBody = document.getElementById('cmp-body');
+          var cmpSummary = document.getElementById('cmp-summary');
+          function tieLabel(keys, car, m, i) {
+            var k = keys[i];
+            var tiedPrev = i > 0 && ROW[keys[i - 1]].e[car][m] === ROW[k].e[car][m];
+            return (tiedPrev ? '= ' : '') + LABEL[k];
+          }
+          function renderCmp() {
+            var car = cmpCar.value;
+            var ranks = {};
+            ['t100', 'et', 'trap'].forEach(function (m) { ranks[m] = PORT.rankBySensitivity(D.rows, car, m); });
+            clear(cmpBody);
+            for (var i = 0; i < D.rows.length; i += 1) {
+              cmpBody.appendChild(row([String(i + 1), tieLabel(ranks.t100, car, 't100', i), tieLabel(ranks.et, car, 'et', i), tieLabel(ranks.trap, car, 'trap', i)]));
+            }
+            var crrT = ranks.t100.indexOf('rollingResistanceCoefficient') + 1;
+            var crrE = ranks.et.indexOf('rollingResistanceCoefficient') + 1;
+            cmpSummary.textContent = car.toUpperCase() + ': rolling resistance is in position ' + crrT + ' for 0–100 km/h and ' + crrE +
+              ' for ET. Drag grows with the square of speed, so it matters more over the quarter mile, which ends at ' +
+              fmt(D.base[car].trap * 3.6, 1) + ' km/h, than over 0–100 km/h.';
+            var inter = D.interaction[car].et;
+            document.getElementById('inter-text').textContent = 'One at a time misses interactions. Mass and drag coefficient both +10 % together change the ' +
+              car.toUpperCase() + '\'s ET by ' + pct(inter.together, 4) + '; the two one-at-a-time changes add up to ' + pct(inter.sumOfParts, 4) +
+              '. The difference, ' + pct(inter.together - inter.sumOfParts, 4) + ', is the interaction, which no single-parameter run can see.';
+            var comp = D.compensated[car];
+            document.getElementById('ident-text').textContent = 'Identifiability: the drag coefficient × 1.1 with the frontal area ÷ 1.1 in one run changes the ' +
+              car.toUpperCase() + '\'s outputs by ' + fmt(comp.t100, 0) + ' s, ' + fmt(comp.et, 0) + ' s and ' + fmt(comp.trap, 0) +
+              ' m/s: nothing. These outputs can measure the product C_d·A (with ρ), never C_d and A separately.';
+          }
+          cmpCar.addEventListener('change', renderCmp);
+          P.bindReset(document.getElementById('cmp-reset'), [], function () { resetSelects([cmpCar]); renderCmp(); });
+          renderCmp();
+        });
+      })();
+    </script>
+  </body>
+</html>
