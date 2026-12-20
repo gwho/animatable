@@ -14,12 +14,16 @@
  *   mathvariant values other than "normal" are rejected, with the
  *   CSS or Unicode alternative named in the message.
  *
+ * A Phase 2 lesson (lessons/0008-… on) with no <math> at all is also a problem
+ * (W4-3), since none of the checks above can see it.
+ *
  * Usage: node scripts/validate-mathml.mjs [dir ...]   (default: course)
  * Exit code 1 when any problem is found. No dependencies.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { phase2LessonNumber } from './lib/course-pages.mjs';
 
 const CORE_ELEMENTS = new Set([
   'math', 'annotation', 'annotation-xml', 'maction', 'merror', 'mfrac', 'mi', 'mmultiscripts', 'mn', 'mo',
@@ -133,6 +137,24 @@ function checkAttributes(name, attrs, index, report) {
   }
 }
 
+/**
+ * A page with no <math> is invisible to the checks above, so a Phase 2 lesson that
+ * lost its MathML would pass (Wave 3 retro W3-8). Every Phase 2 lesson must contain
+ * at least one <math> element (contract R17.2). Returns the problem, or null.
+ */
+/** The HTML with comments and the contents of raw-text elements (script, style, textarea, title) removed. */
+export function withoutCommentsAndRawText(html) {
+  return html
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/<(script|style|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '<$1></$1>');
+}
+
+export function missingMathProblem(path, html) {
+  const n = phase2LessonNumber(path);
+  if (n === null || /<math\b/i.test(withoutCommentsAndRawText(html))) return null;
+  return `Phase 2 lesson ${String(n).padStart(4, '0')} has no <math> element: its equations must be native MathML (contract R17.2)`;
+}
+
 function htmlFiles(dir) {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter((f) => f.endsWith('.html') && !f.split(/[\\/]/).includes('node_modules'))
@@ -148,6 +170,12 @@ function main(argv) {
   for (const file of dirs.flatMap(htmlFiles)) {
     files += 1;
     const html = readFileSync(file, 'utf8');
+    const missing = missingMathProblem(file, html);
+    if (missing) {
+      total += 1;
+      console.error(`${relative(process.cwd(), file)}:1  ${missing}`);
+      continue;
+    }
     if (!/<math\b/i.test(html)) continue;
     mathFiles += 1;
     for (const p of validateMathml(html)) {

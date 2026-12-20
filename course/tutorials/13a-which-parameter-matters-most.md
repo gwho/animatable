@@ -35,6 +35,8 @@ After this slice you can:
 
 Optional depth (L3), outside the budget: the general proof that speed targets scale exactly with mass, and the Phase 3 bridge, in closed `<details>` blocks.
 
+**Required and optional.** The 80 minutes above are the required track and are an author estimate, not a measured learner time: record your actual time per increment in your learning record. Optional, outside the budget: the L3 blocks; lesson §5 (the log–log plot, an extended example of what §3 and §4 already show); and the two optional wrong bodies in lab stage 3. Every check item stays answerable from the required track.
+
 **Section map** (contract R5.1): objectives, prerequisites, intuition (§1), worked examples (§2), maths (§3), code walkthrough (§4), Why Not the Obvious Way?, Common Misconceptions and Model Assumptions and Limitations are here; prediction and check 2 are in the lesson; verification, check 3 and the transfer are in the lab; checks 1 and 4 are here.
 
 ## 1. Physical intuition
