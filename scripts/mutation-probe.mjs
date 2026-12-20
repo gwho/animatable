@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers.
+// the end with new numbers (M41–M48 from Wave 4). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -76,6 +76,17 @@ export const MUTANTS = [
  ['M38 downshift threshold 2000->1500', 'drivetrain.ts', 'ICE_DOWNSHIFT_RPM = 2_000', 'ICE_DOWNSHIFT_RPM = 1_500'],
  ['M39 gear ratio 2nd 2.4->2.0', 'drivetrain.ts', '[3.8, 2.4, 1.7', '[3.8, 2.0, 1.7'],
  ['M40 air density 1.225->1.0', 'vehicleDynamics.ts', 'airDensityKgM3: 1.225', 'airDensityKgM3: 1.0'],
+ // M41–M48 (Wave 4, W4-1; Wave 3 retro W3-4): the Wave 3 code the 40 above never touch,
+ // rebuilt from the retro's ad-hoc mutants W1–W8 in the same order. Store event loop and
+ // onset locator (B9), crossing locator and Filippov classifier (B3), energy ledger (S2).
+ ['M41 ICE event cap 4->1', 'simulationStore.ts', 'const MAX_ICE_EVENTS_PER_STEP = 4;', 'const MAX_ICE_EVENTS_PER_STEP = 1;'],
+ ['M42 upshift onset s<=dt -> s<dt', 'simulationStore.ts', 'return s <= input.dt ? s : Infinity;', 'return s < input.dt ? s : Infinity;'],
+ ['M43 repelling tie-break -> outside', 'vehicleDynamics.ts', "if (s * fIn < 0 && s * fOut > 0) return 'inside';", "if (s * fIn < 0 && s * fOut > 0) return 'outside';"],
+ ['M44 starting-on-boundary check removed', 'vehicleDynamics.ts', 'if (v0 === vbAbs || v0 === -vbAbs) {', 'if (false) {'],
+ ['M45 slide remainder distance halved', 'vehicleDynamics.ts', 'const dx2 = vb * rem;', 'const dx2 = 0.5 * vb * rem;'],
+ ['M46 ledger rolling work drops dx', 'energyLedger.ts', 'ledger.rollingWorkJ += forces.rollingN * dx;', 'ledger.rollingWorkJ += forces.rollingN;'],
+ ['M47 ledger driveline loss sign', 'energyLedger.ts', 'tractiveJ * (1 / drivelineEfficiency - 1)', 'tractiveJ * (1 - 1 / drivelineEfficiency)'],
+ ['M48 crossing located at the step end', 'vehicleDynamics.ts', 'const tc = clamp((vb - v0) / a0, 0, step);', 'const tc = step;'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */
@@ -107,7 +118,10 @@ const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * Mutants shown to be equivalent (no observable behaviour can differ), each with
- * its justification. Empty: M8 was re-assessed as not equivalent (Wave 2 retro W2-2).
+ * its justification. Empty: M8 was re-assessed as not equivalent (Wave 2 retro W2-2),
+ * and M41 (event cap 4 → 1), once thought equivalent, is not: a shift already
+ * running can end inside a step that then reaches the next onset (owner's
+ * reproduction on 9732d36; test in eventBoundaries.test.ts).
  */
 export const EQUIVALENT = {};
 
