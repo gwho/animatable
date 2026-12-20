@@ -99,7 +99,7 @@ Priorities and effort use the Wave 0 scale:
 - **M41–M48** are Wave 3's W1–W8: event cap, `s <= dt` onset, repelling tie-break, on-boundary check, slide remainder, ledger rolling work, ledger loss sign, step-end crossing.
 - **M41, the event cap.** Wave 3's first draft called this mutant equivalent. The owner corrected it. It is now killed by two behavioural tests through the public store API, using the owner's scenario of a shift ending and a new onset in one step.
 - **Caps 2 and 3** are equivalent by argument (at most two events fit in a step), and no mutant uses them.
-- **Remaining weakness.** The probe measures `src/physics` only. The course gates have no mutants. Their equivalent is the smoke `--self-test`: eight planted-defect fixtures, ten in #108.
+- **Remaining weakness.** The probe measures `src/physics` only. The course gates have no mutants. Their equivalent is the smoke `--self-test`: eight fixtures, seven with a planted defect plus one passing control (ten in #108: eight defects, two controls).
 
 ## D. Historical fixture reproducibility
 

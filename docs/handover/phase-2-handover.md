@@ -189,7 +189,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
   - Run `/code-review` before commits, and give the PR an independent reviewer. CodeRabbit is advisory only (R18.8).
   - Write the PR body per CLAUDE.md: Summary, bottom-up Merge Danger, Blast Radius, tiered Evidence, what was not verified. Add a commit-reading learning guide.
   - Mark ready only when CI is green on the head SHA.
-- **Deployment:** a merge to `master` deploys itself once its CI push run succeeds (ADR 0012); check the deploy run's gate log and the Pages deployment SHA. **Manual recovery:** Actions → "Deploy to GitHub Pages" → Run workflow on `master`; it publishes the tip only if a successful CI push run on `master` of this repository exists for that exact SHA (`dry_run` builds without publishing). The agent's token cannot dispatch workflows, so the owner runs it.
+- **Deployment:** a merge to `master` normally deploys itself once its CI push run succeeds (ADR 0012). CI success alone is not proof of publication: in the rare case in ADR 0012's Concurrency section an automatic deploy is skipped and the site stays on the previous commit. Check the deploy run's gate log and the Pages deployment SHA. **Manual recovery:** Actions → "Deploy to GitHub Pages" → Run workflow on `master`; it publishes the tip only if a successful CI push run on `master` of this repository exists for that exact SHA (`dry_run` builds without publishing). The agent's token cannot dispatch workflows, so the owner runs it.
 - **Merging:** the owner approves every merge. Merge with a merge commit and the `sha` precondition. Never rebase or force-push a PR branch. In a glossary conflict, keep `master`'s entries first (R18.7).
 
 ## 5. Files to read first
