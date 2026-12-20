@@ -87,6 +87,32 @@ function freeRevRun(P, hz) {
   return { startRpm: P.ICE_IDLE_RPM, rpm };
 }
 
+/** Mass-elasticity probe: relative mass perturbations h (central difference uses m₀(1 ± h)). */
+const MASS_PERTURBATIONS = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1];
+const KMH_100_MPS = 100 / 3.6;
+
+/**
+ * Both default cars at full throttle from rest with the vehicle mass set to `massKg`, stepped at
+ * FIXED_DT: the 0–100 km/h time of each, interpolated linearly inside the step that crosses 100 km/h.
+ */
+function zeroTo100(P, massKg) {
+  const store = P.createSimulationStore({ params: { vehicle: { massKg } }, initialControls: { throttle: 1 } });
+  const state = store.getMutableState();
+  const out = {};
+  const prev = { ev: 0, ice: 0 };
+  let t = 0;
+  while (out.ev === undefined || out.ice === undefined) {
+    store.step(P.FIXED_DT);
+    t += P.FIXED_DT;
+    for (const car of ['ev', 'ice']) {
+      const v = state[car].velocityMps;
+      if (out[car] === undefined && v >= KMH_100_MPS) out[car] = t - P.FIXED_DT + (P.FIXED_DT * (KMH_100_MPS - prev[car])) / (v - prev[car]);
+      prev[car] = v;
+    }
+  }
+  return out;
+}
+
 /** Every fixture: id, pinned commit, what it is, and how to regenerate its results from a physics module. */
 export const FIXTURES = [
   {
@@ -160,6 +186,31 @@ export const FIXTURES = [
         results: {
           engineRpm: { unit: 'rpm', startRpm: runs[0].startRpm, runS: LAG_RUN_S, byRate: runs.map((r) => r.rpm) },
         },
+      };
+    },
+  },
+  {
+    id: 'before-b9-mass-elasticity',
+    sourceCommit: 'a656374517abafebfff979b9f9672c761b4eb213',
+    description:
+      'Slice 13a "Before B9": the 0–100 km/h times of the default EV and ICE at perturbed masses, from the model before B9 ' +
+      '(#82), when the ICE upshift started at the next step boundary. The ICE mass elasticity computed from them depends on ' +
+      'the perturbation size (research report R2 quoted 0.955, the 1 % value).',
+    scenario:
+      'createSimulationStore({ params: { vehicle: { massKg } }, initialControls: { throttle: 1 } }), all else default; ' +
+      'step(FIXED_DT) from rest until both cars pass 100 km/h; time interpolated linearly inside the crossing step. ' +
+      'Masses: the default m0, then m0(1 + h) and m0(1 − h) for each h in perturbations.',
+    generate(P) {
+      const m0 = P.VEHICLE_PARAMS.massKg;
+      const base = zeroTo100(P, m0);
+      const up = MASS_PERTURBATIONS.map((h) => zeroTo100(P, m0 * (1 + h)));
+      const down = MASS_PERTURBATIONS.map((h) => zeroTo100(P, m0 * (1 - h)));
+      const series = (car) => ({ unit: 's', base: base[car], up: up.map((r) => r[car]), down: down.map((r) => r[car]) });
+      return {
+        params: { vehicle: { ...P.VEHICLE_PARAMS }, massPerturbations: MASS_PERTURBATIONS },
+        stepsHz: [Math.round(1 / P.FIXED_DT)],
+        dtS: [P.FIXED_DT],
+        results: { zeroTo100S: { unit: 's', ev: series('ev'), ice: series('ice') } },
       };
     },
   },

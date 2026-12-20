@@ -10,7 +10,13 @@ A cumulative reference for Phase 2: every maths concept the course uses, in one 
 
 ## Algebra
 
-No entries yet.
+### Power laws on a log–log scale (Slice 13a)
+
+- **Used for:** predicting how a performance figure scales with mass before running anything, and reading a straight line on a log–log plot.
+- **Statement:** if $y = c\,p^k$ then $\ln y = \ln c + k \ln p$: a straight line of slope $k$ on log–log axes (an **exact identity**). For the idealised car with no road load, from rest: time to a speed $\propto m$; time to a distance $\propto m^{1/2}$ at constant force and $\propto m^{1/3}$ at constant power; speed at that distance $\propto m^{-1/2}$ and $\propto m^{-1/3}$ (exact under those **engineering assumptions**). A secant slope over a wide range is not the local slope when the line bends: the EV's ET gives 0.380 over 0.5–2 $m_0$ against 0.379 at $m_0$.
+- **Units:** $\ln$ needs a dimensionless argument: $y/y_0$ and $p/p_0$; the slope $k$ is dimensionless.
+- **In code:** `evNoLoadQuarterMile` in `scripts/lib/slice-13a-elasticity-data.mjs`; reproduced by *Slice 13a, the maths* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
+- **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Initial value problem for longitudinal motion.
 
 ## Functions and rates of change
 
@@ -21,6 +27,14 @@ No entries yet.
 - **Units:** (m/s²)·s = m/s: an acceleration times a time is a speed change.
 - **In code:** `integrateLongitudinal`, [`vehicleDynamics.ts` L110–126](https://github.com/gwho/animatable/blob/08ddbee786ccf4f3c7fb1e9aa74ca26440450fca/src/physics/vehicleDynamics.ts#L110-L126).
 - **Taught in:** [Slice 08](../index.html#slice-08). **Builds on:** Slice 01 units.
+
+### Elasticity as a logarithmic derivative (Slice 13a)
+
+- **Used for:** comparing how much different outputs care about different parameters, whatever their units.
+- **Statement:** $E = \dfrac{\Delta y/y}{\Delta p/p} \to \dfrac{p}{y}\dfrac{\partial y}{\partial p} = \dfrac{\partial \ln y}{\partial \ln p}$ (a **definition**). For a power law it is the exponent. The EV's mass elasticities at 60 Hz: 1.023 (0–100 km/h), 0.379 (ET), −0.304 (trap speed).
+- **Units:** dimensionless: % per %.
+- **In code:** parameters through `createSimulationStore({ params })`, [`simulationStore.ts` L289–292](https://github.com/gwho/animatable/blob/378c5c80fe9d7f076bca1b41a61f7c0fca32d526/src/physics/simulationStore.ts#L289-L292); reproduced by *Slice 13a, intuition and worked examples* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
+- **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Rate of change as change over time.
 
 ### Piecewise function and one-sided limits (Slice 11)
 
@@ -131,6 +145,14 @@ No entries yet.
 - **Units:** kg × m/s × m/s = J for $\Delta KE$, $W_c$ and $r$.
 - **In code:** `ledgerResidualJ` in `energyLedger.ts` [L185–188](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L185-L188); reproduced by *Slice 10: closure is not accuracy* and *Slice 10, worked example B* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 - **Taught in:** [Slice 10](../index.html#slice-10). **Builds on:** Work as force times displacement; First-order global error; Order of accuracy from two errors.
+
+### Central difference for a derivative (Slice 13a)
+
+- **Used for:** estimating a sensitivity from simulator runs, where no formula for the derivative exists.
+- **Statement:** $\dfrac{\partial y}{\partial p} \approx \dfrac{y(p_0 + \delta) - y(p_0 - \delta)}{2\delta}$, a **numerical approximation** with error $O(\delta^2)$; the forward difference $(y(p_0 + \delta) - y(p_0))/\delta$ has error $O(\delta)$. For the EV's 0–100 km/h mass elasticity at $h$ = 1 %: forward 1.023262, backward 1.023096, central 1.023179 (their mean). When the output is step-quantised the estimate depends on $h$: before B9 the ICE gave 0.865 at 0.5 % and 0.955 at 1 %.
+- **Units:** units of $y$ per unit of $p$; divided by $y/p$ it becomes the dimensionless elasticity.
+- **In code:** `elasticities` in `scripts/lib/slice-13a-elasticity-data.mjs`; reproduced by *Slice 13a, the maths* and *before and after B9* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
+- **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Order of accuracy from two errors.
 
 ## Feedback control
 
