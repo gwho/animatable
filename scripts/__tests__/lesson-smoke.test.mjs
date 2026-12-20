@@ -2,7 +2,8 @@
 // itself is `npm run test:smoke`, in the course-accessibility CI job.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstDifference, isResetButton, listPhase2Lessons } from '../lesson-smoke.mjs';
+import { readdirSync } from 'node:fs';
+import { FIXTURE_DIR, SELF_TEST_FIXTURES, firstDifference, isResetButton, listPhase2Lessons } from '../lesson-smoke.mjs';
 
 test('listPhase2Lessons keeps lessons 0008 on and nothing else', () => {
   const pages = ['index.html', 'lessons/0007-ci-cd-review-gates.html', 'lessons/0008-stepping-time-forward.html', 'lessons/0012-first-order-lags.html', 'tutorials/08.html'];
@@ -27,4 +28,11 @@ test('firstDifference names the first line that changed', () => {
   assert.equal(firstDifference('a\nb\nc', 'a\nB\nc'), '"b" became "B"');
   assert.equal(firstDifference('a', 'a\nextra'), '"∅" became "extra"');
   assert.equal(firstDifference('same', 'same'), 'none');
+});
+
+test('the self-test lists every planted-defect fixture on disk, one valid fixture, and an expected problem for the rest', () => {
+  const onDisk = readdirSync(FIXTURE_DIR).filter((f) => f.endsWith('.html')).sort();
+  assert.deepEqual(SELF_TEST_FIXTURES.map(([f]) => f).sort(), onDisk);
+  assert.deepEqual(SELF_TEST_FIXTURES.filter(([, e]) => e === null).map(([f]) => f), ['valid.html']);
+  assert.ok(SELF_TEST_FIXTURES.length >= 8);
 });

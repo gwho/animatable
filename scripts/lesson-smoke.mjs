@@ -28,8 +28,11 @@
 // problems are printed and the exit code is 1.
 //
 // Usage: node scripts/lesson-smoke.mjs [--browser=chromium|firefox|webkit] [page-substring ...]
+//        node scripts/lesson-smoke.mjs --self-test   (planted-defect fixtures: each must
+//        report its defect, valid.html must pass; scripts/__tests__/fixtures/lesson-smoke/)
 // Needs that Playwright browser (CI: `npx playwright install --with-deps chromium`).
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_PATH, ORIGIN, WIDTHS, contentType, listCoursePages, parseArgs, resolveCourseFile } from './axe-course.mjs';
 import { phase2LessonNumber } from './lib/course-pages.mjs';
@@ -284,53 +287,107 @@ export function firstDifference(a, b) {
   return 'none';
 }
 
+/** Serves `${BASE_PATH}…` from course/ (or a fixture directory for the self-test), recording errors. */
+async function routeCourse(page, errors, fixtureDir = null) {
+  await page.route('**/*', async (route) => {
+    const url = route.request().url();
+    if (url.startsWith('data:')) return route.continue();
+    const fixture = fixtureDir && new URL(url).pathname.startsWith(`${BASE_PATH}fixtures/`)
+      ? join(fixtureDir, new URL(url).pathname.slice(`${BASE_PATH}fixtures/`.length))
+      : null;
+    const file = fixture ?? resolveCourseFile(url);
+    if (file === null) {
+      errors.push(`request outside ${BASE_PATH}: ${url}`);
+      return route.abort();
+    }
+    if (!existsSync(file)) {
+      errors.push(`missing file (404): ${url}`);
+      return route.fulfill({ status: 404, body: 'not found' });
+    }
+    return route.fulfill({ status: 200, contentType: contentType(file), body: readFileSync(file) });
+  });
+}
+
+/** Loads one page and runs every check on it; returns { problems, summary }. */
+async function checkPage(context, urlPath, label, fixtureDir = null) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console error: ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`uncaught: ${String(e)}`));
+  await routeCourse(page, errors, fixtureDir);
+  await page.goto(`${ORIGIN}${BASE_PATH}${urlPath}`, { waitUntil: 'load' });
+  const quizzes = await checkQuizzes(page, label);
+  const presets = await checkPresets(page, label);
+  const resets = await checkResets(page, label);
+  await page.close();
+  return {
+    problems: [...quizzes.problems, ...presets.problems, ...resets.problems, ...errors.map((e) => `${label}: ${e}`)],
+    summary: `${quizzes.count} quiz(zes), ${presets.count} preset(s), ${resets.count} reset(s)`,
+  };
+}
+
+/**
+ * The planted-defect fixtures (scripts/__tests__/fixtures/lesson-smoke/): each is a
+ * small lesson with one known defect and the problem text the gate must report.
+ * `valid.html` has none and must pass, so the checks are not simply failing everything.
+ */
+export const SELF_TEST_FIXTURES = [
+  ['valid.html', null],
+  ['no-quiz.html', 'no [data-quiz] section found'],
+  ['empty-quiz.html', 'no .question inside the quiz'],
+  ['sticky-quiz-reset.html', '"Try again" did not clear every question'],
+  ['dead-preset.html', 'preset "Dead": clicking it after each other preset in its section changed nothing'],
+  ['identical-presets.html', 'every preset leaves the section in the same state'],
+  ['unfound-reset.html', 'a button labelled "Reset" (wipe) has no id ending in "reset"'],
+  ['run-reset-reverts-input.html', 'it changed the learner\'s inputs'],
+];
+export const FIXTURE_DIR = fileURLToPath(new URL('./__tests__/fixtures/lesson-smoke/', import.meta.url));
+
+/** Runs the gate on each fixture; returns failure strings (empty when every fixture behaves as expected). */
+async function selfTest(browser) {
+  const failures = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  try {
+    for (const [file, expected] of SELF_TEST_FIXTURES) {
+      const { problems } = await checkPage(context, `fixtures/${file}`, file, FIXTURE_DIR);
+      const ok = expected === null ? problems.length === 0 : problems.some((p) => p.includes(expected));
+      console.log(`${ok ? 'ok  ' : 'FAIL'} self-test ${file}: ${expected === null ? 'must pass' : `must report "${expected}"`}${problems.length ? ` (reported: ${problems[0]}${problems.length > 1 ? ` … +${problems.length - 1}` : ''})` : ' (reported nothing)'}`);
+      if (!ok) failures.push(`self-test ${file}: expected ${expected === null ? 'no problems' : `"${expected}"`}, got ${problems.length ? problems.join(' | ') : 'none'}`);
+    }
+  } finally {
+    await context.close();
+  }
+  return failures;
+}
+
 async function main(argv) {
-  const { engine, filters } = parseArgs(argv);
+  const self = argv.includes('--self-test');
+  const { engine, filters } = parseArgs(argv.filter((a) => a !== '--self-test'));
   const playwright = await import('playwright');
-  const pages = listPhase2Lessons().filter((p) => filters.length === 0 || filters.some((f) => p.includes(f)));
-  if (pages.length === 0) throw new Error('no Phase 2 lessons matched');
   const browser = await playwright[engine].launch();
   const failures = [];
   try {
-    for (const width of WIDTHS) {
-      const context = await browser.newContext({ viewport: { width, height: 900 } });
-      for (const pagePath of pages) {
-        const label = `${pagePath} @${width}px`;
-        const page = await context.newPage();
-        const errors = [];
-        page.on('console', (m) => { if (m.type() === 'error') errors.push(`console error: ${m.text()}`); });
-        page.on('pageerror', (e) => errors.push(`uncaught: ${String(e)}`));
-        await page.route('**/*', async (route) => {
-          const url = route.request().url();
-          if (url.startsWith('data:')) return route.continue();
-          const file = resolveCourseFile(url);
-          if (file === null) {
-            errors.push(`request outside ${BASE_PATH}: ${url}`);
-            return route.abort();
-          }
-          if (!existsSync(file)) {
-            errors.push(`missing file (404): ${url}`);
-            return route.fulfill({ status: 404, body: 'not found' });
-          }
-          return route.fulfill({ status: 200, contentType: contentType(file), body: readFileSync(file) });
-        });
-        await page.goto(`${ORIGIN}${BASE_PATH}${pagePath}`, { waitUntil: 'load' });
-        const before = failures.length;
-        const quizzes = await checkQuizzes(page, label);
-        const presets = await checkPresets(page, label);
-        const resets = await checkResets(page, label);
-        failures.push(...quizzes.problems, ...presets.problems, ...resets.problems);
-        failures.push(...errors.map((e) => `${label}: ${e}`));
-        const ok = failures.length === before;
-        console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: ${quizzes.count} quiz(zes), ${presets.count} preset(s), ${resets.count} reset(s)`);
-        await page.close();
+    if (self) {
+      failures.push(...(await selfTest(browser)));
+      console.log(`\n${engine}: ${SELF_TEST_FIXTURES.length} planted-defect fixture(s)`);
+    } else {
+      const pages = listPhase2Lessons().filter((p) => filters.length === 0 || filters.some((f) => p.includes(f)));
+      if (pages.length === 0) throw new Error('no Phase 2 lessons matched');
+      for (const width of WIDTHS) {
+        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        for (const pagePath of pages) {
+          const label = `${pagePath} @${width}px`;
+          const { problems, summary } = await checkPage(context, pagePath, label);
+          failures.push(...problems);
+          console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${label}: ${summary}`);
+        }
+        await context.close();
       }
-      await context.close();
+      console.log(`\n${engine}: ${pages.length} Phase 2 lesson(s) x ${WIDTHS.length} widths`);
     }
   } finally {
     await browser.close();
   }
-  console.log(`\n${engine}: ${pages.length} Phase 2 lesson(s) x ${WIDTHS.length} widths`);
   if (failures.length > 0) {
     console.error(`\n${failures.length} problem(s):\n${failures.join('\n')}`);
     process.exitCode = 1;
