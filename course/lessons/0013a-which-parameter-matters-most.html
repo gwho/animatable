@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0013a · Which Parameter Matters Most?</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <style>
+      /* Slice 13a widget layout only; shared styles live in ../assets/course.css. */
+      .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+      .controls-row > div { min-width: 12rem; }
+      .warn { font-weight: 600; }
+    </style>
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/13a-which-parameter-matters-most.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 13a · Lesson 0013a</p>
+        <h1>Which Parameter Matters Most?</h1>
+        <p>
+          Purpose: explore and predict. Make the car 1 % heavier and ask how much slower it gets. The answer depends on
+          the question: about 1 % for 0–100 km/h, about 0.38 % for the 400 m time. Here you predict which, compare simple
+          laws of motion with the simulator one assumption at a time, test whether the measured numbers are converged, and
+          see why an old figure of 0.955 was an artefact. Every number on this page was measured on the store through
+          <code>SimParams</code> and is rebuilt by the slice's tests.
+        </p>
+      </header>
+
+      <main>
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">1. Predict before you explore</h2>
+          <p>Answer all three before you touch the controls. Each is about the default cars at full throttle from rest.</p>
+          <div class="question" data-answer="b">
+            <p>The EV is made 1 % heavier. Its 0–100 km/h time grows by about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">0.5 %</button>
+              <button type="button" data-choice="b">1 %</button>
+              <button type="button" data-choice="c">2 %</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>1.023 %. To reach a speed, a force that does not depend on mass gives t = m∫dv/F, exactly proportional to m; rolling resistance (proportional to m) adds the 0.023.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Its 400 m time grows by…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the same 1 %: time is time</button>
+              <button type="button" data-choice="b">more than 1 %: the heavier car is behind for the whole run</button>
+              <button type="button" data-choice="c">less than 1 %: a distance target scales with a smaller power of mass</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>0.379 %. Under constant force the time to a distance scales as m^(1/2), under constant power as m^(1/3); the EV is between the two, and drag pulls it a little lower.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>The ICE shifts twice before 100 km/h, each time for 0.3 s with no drive. Its 0–100 km/h mass elasticity is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">below 1: the shifts take the same time whatever the mass</button>
+              <button type="button" data-choice="b">exactly 1, like the EV</button>
+              <button type="button" data-choice="c">above 1: the heavier car loses more speed in each shift</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>0.921. Only the moving time scales with mass; 0.6 s of shifting does not. With road load off, (5.743589 − 0.6)/5.743589 = 0.8955 against the measured 0.896.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="vars-title">
+          <h2 id="vars-title">2. The elasticity, its estimate and the power laws</h2>
+          <p>The elasticity is the slope in percent per percent; the central difference estimates it from three runs:</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: elasticity and its central-difference estimate, scrolls sideways">
+            <math display="block">
+              <mi>E</mi><mo>=</mo><mfrac><mi>p</mi><mi>y</mi></mfrac><mfrac><mrow><mo>∂</mo><mi>y</mi></mrow><mrow><mo>∂</mo><mi>p</mi></mrow></mfrac>
+              <mo>≈</mo>
+              <mfrac>
+                <mrow><mi>y</mi><mrow><mo>(</mo><msub><mi>p</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>+</mo><mi>h</mi><mo>)</mo><mo>)</mo></mrow><mo>−</mo><mi>y</mi><mrow><mo>(</mo><msub><mi>p</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>−</mo><mi>h</mi><mo>)</mo><mo>)</mo></mrow></mrow>
+                <mrow><mn>2</mn><mi>h</mi><mspace width="0.2em"/><mi>y</mi><mrow><mo>(</mo><msub><mi>p</mi><mn>0</mn></msub><mo>)</mo></mrow></mrow>
+              </mfrac>
+            </math>
+          </div>
+          <p>For an idealised car from rest with no road load (theory, exact under its assumptions):</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: the mass power laws, scrolls sideways">
+            <math display="block">
+              <msub><mi>t</mi><msup><mi>v</mi><mo>*</mo></msup></msub><mo>∝</mo><mi>m</mi>
+              <mo>,</mo><mspace width="1em"/>
+              <msub><mi>t</mi><mi>X</mi></msub><mo>∝</mo><msup><mi>m</mi><mrow><mn>1</mn><mo>/</mo><mn>2</mn></mrow></msup><mspace width="0.3em"/><mtext>(constant force)</mtext>
+              <mo>,</mo><mspace width="1em"/>
+              <msub><mi>t</mi><mi>X</mi></msub><mo>∝</mo><msup><mi>m</mi><mrow><mn>1</mn><mo>/</mo><mn>3</mn></mrow></msup><mspace width="0.3em"/><mtext>(constant power)</mtext>
+              <mo>,</mo><mspace width="1em"/>
+              <msub><mi>v</mi><mi>X</mi></msub><mo>∝</mo><msup><mi>m</mi><mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>2</mn></mrow></msup><mspace width="0.3em"/><mtext>or</mtext><mspace width="0.3em"/><msup><mi>m</mi><mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>3</mn></mrow></msup>
+            </math>
+          </div>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variable table (the tutorial and the lab use the same symbols)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>p, p<sub>0</sub></td><td>A parameter and its default (here the mass, 1,650 kg)</td><td>kg</td><td><code>params.vehicle.massKg</code></td></tr>
+                <tr><td>y</td><td>An output: 0–100 km/h time, 400 m time (ET) or trap speed</td><td>s or m/s</td><td><code>t100</code>, <code>quarterMile</code></td></tr>
+                <tr><td>h</td><td>Relative perturbation of p</td><td>1</td><td><code>h</code></td></tr>
+                <tr><td>E</td><td>Elasticity of y to p</td><td>1</td><td><code>elasticity(…)</code></td></tr>
+                <tr><td>t<sub>v*</sub>, t<sub>X</sub>, v<sub>X</sub></td><td>Time to a speed v*, time to a distance X, speed at X</td><td>s, s, m/s</td><td>outputs above</td></tr>
+                <tr><td>m</td><td>Vehicle mass</td><td>kg</td><td><code>massKg</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section aria-labelledby="ladder-title">
+          <h2 id="ladder-title">3. From theory to simulator, one assumption at a time</h2>
+          <p>
+            The theory assumes no rolling resistance and no drag. <code>SimParams</code> lets the simulator make those
+            assumptions true: set <code>rollingResistanceCoefficient</code> or <code>dragCoefficient</code> to 0. Pick a
+            road load and compare the measured elasticities (60 Hz, h = 1 %) with the theory's bands.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="ladder-config">Road load in the simulator</label>
+              <select id="ladder-config">
+                <option value="default" selected>Default: drag and rolling</option>
+                <option value="noRolling">Drag only (rolling 0)</option>
+                <option value="noDrag">Rolling only (drag 0)</option>
+                <option value="noRoadLoad">Neither (the theory's assumption)</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="ladder-reset">Reset</button></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Elasticity ladder table, scrolls sideways">
+            <table>
+              <caption>Mass elasticity E, measured at 60 Hz with h = 1 %, next to the idealised laws</caption>
+              <thead>
+                <tr><th scope="col">Metric</th><th scope="col">Constant force</th><th scope="col">Constant power</th><th scope="col">EV, measured</th><th scope="col">ICE, measured</th></tr>
+              </thead>
+              <tbody id="ladder-body"></tbody>
+            </table>
+          </div>
+          <p id="ladder-summary" class="muted" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="conv-title">
+          <h2 id="conv-title">4. Is the number converged?</h2>
+          <p>
+            A measured elasticity is only a result if it does not depend on how you measured it. Here it is for five
+            perturbation sizes h and five step rates. Look for a column or a row that drifts.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="conv-car">Car</label>
+              <select id="conv-car">
+                <option value="ev" selected>EV</option>
+                <option value="ice">ICE</option>
+              </select>
+            </div>
+            <div>
+              <label for="conv-metric">Metric</label>
+              <select id="conv-metric">
+                <option value="t100" selected>0–100 km/h time</option>
+                <option value="et">400 m time (ET)</option>
+                <option value="trap">Trap speed</option>
+              </select>
+            </div>
+            <div>
+              <label for="conv-config">Road load</label>
+              <select id="conv-config">
+                <option value="default" selected>Default</option>
+                <option value="noRolling">Drag only</option>
+                <option value="noDrag">Rolling only</option>
+                <option value="noRoadLoad">Neither</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="conv-reset">Reset</button></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Convergence table, scrolls sideways">
+            <table>
+              <caption>Elasticity by perturbation size (rows) and step rate (columns)</caption>
+              <thead id="conv-head"></thead>
+              <tbody id="conv-body"></tbody>
+            </table>
+          </div>
+          <svg id="conv-plot" class="p2-plot" width="560" height="280" role="img" aria-labelledby="conv-svg-title conv-svg-desc">
+            <title id="conv-svg-title">Elasticity against the logarithm of the perturbation size, at 60, 240 and 960 Hz</title>
+            <desc id="conv-svg-desc">Three lines, one per step rate; flat lines mean a converged estimate. The numbers are in the table.</desc>
+          </svg>
+          <p id="conv-summary" class="muted" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="ll-title">
+          <h2 id="ll-title">5. The power law on a log–log plot</h2>
+          <p>
+            If y = c·m<sup>k</sup>, then ln y = ln c + k ln m: a straight line whose slope is the elasticity. Here the mass
+            runs from half to twice the default (60 Hz). The dotted line is the idealised law through the default point.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="ll-car">Car</label>
+              <select id="ll-car">
+                <option value="ev" selected>EV</option>
+                <option value="ice">ICE</option>
+              </select>
+            </div>
+            <div>
+              <label for="ll-metric">Metric</label>
+              <select id="ll-metric">
+                <option value="t100">0–100 km/h time</option>
+                <option value="et" selected>400 m time (ET)</option>
+                <option value="trap">Trap speed</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="ll-reset">Reset</button></p>
+          <svg id="ll-plot" class="p2-plot" width="560" height="300" role="img" aria-labelledby="ll-svg-title ll-svg-desc">
+            <title id="ll-svg-title">ln(y / y0) against ln(m / m0) for the default simulator, the simulator without road load, and the idealised law</title>
+            <desc id="ll-svg-desc">Nearly straight lines through the origin; their slopes are the elasticities. The slopes are in the text below.</desc>
+          </svg>
+          <p id="ll-summary" class="muted" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="b9-title">
+          <h2 id="b9-title">6. The 0.955 that was an artefact</h2>
+          <p>
+            Research report R2 gave the ICE's 0–100 km/h mass elasticity as 0.955 (h = 1 %). Before B9 the ICE upshift could
+            only start on a step boundary, so a small change of mass moved it by nothing or by a whole step. The historical
+            fixture rebuilds that model (<code>a656374</code>); today's store locates the shift inside the step.
+          </p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Before and after B9 table, scrolls sideways">
+            <table>
+              <caption>ICE 0–100 km/h mass elasticity at 60 Hz, by perturbation size</caption>
+              <thead><tr id="b9-head"><th scope="col">Model</th></tr></thead>
+              <tbody id="b9-body"></tbody>
+            </table>
+          </div>
+          <p class="muted">An estimate that changes with h is a symptom, not a result. The EV never shifts and gives 1.023 at every h, before and after.</p>
+        </section>
+
+        <section data-quiz aria-labelledby="check-title">
+          <h2 id="check-title">7. Check 2: check yourself</h2>
+          <div class="question" data-answer="c">
+            <p>Explain: why is an elasticity, not a derivative in s/kg, used to compare parameters?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">It is always between −1 and 1</button>
+              <button type="button" data-choice="b">It is cheaper to compute</button>
+              <button type="button" data-choice="c">It has no units, so outputs and parameters of different kinds can be compared</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Per kg and per unit of drag coefficient are not comparable scales: the raw derivatives make C<sub>d</sub> look 90 times more important than mass for the EV's 0–100 time; per percent, mass matters 65 times more.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: a car follows t<sub>X</sub> ∝ m<sup>1/3</sup> exactly. With 10 % more mass, its time grows by…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">3.23 %</button>
+              <button type="button" data-choice="b">3.33 %</button>
+              <button type="button" data-choice="c">10 %</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>1.1^(1/3) = 1.03228. The linear estimate 0.1 × ⅓ = 3.33 % is only right for small changes.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Read the code: <code>(yUp - yDown) / (h * y0)</code> returns 2.046 for the EV's 0–100 km/h time at h = 1 %. What is wrong?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Nothing: the EV is twice as sensitive as the theory says</button>
+              <button type="button" data-choice="b">The two runs are 2h apart, so it must divide by 2h</button>
+              <button type="button" data-choice="c">It should divide by yUp, not y0</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>m₀(1 + h) and m₀(1 − h) differ by 2h·m₀; the correct central difference gives 1.023.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Predict: with drag and rolling both 0, the EV's ET elasticity is closest to…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">½: it launches at constant force</button>
+              <button type="button" data-choice="b">⅓: it is a constant-power car</button>
+              <button type="button" data-choice="c">0.389: between the two, because it is constant force up to 16.76 m/s and constant power after</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The two-phase closed form gives 0.38869 (at h = 1 %); the simulator gives 0.3889 at 60 Hz and 0.388694 at 3,840 Hz.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Spot the bug: an estimate of the EV's 0–100 km/h elasticity is 0 at h = 0.01 %. The likely cause is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The EV is insensitive to small mass changes</button>
+              <button type="button" data-choice="b">The time is read at the step end, not interpolated, so it did not move to another step</button>
+              <button type="button" data-choice="c">h is too large</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>A 0.01 % mass change moves the 0–100 time by about 0.5 ms, far less than a 16.7 ms step. Only an interpolated time can see it.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Where does a mass elasticity stop being meaningful?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Where the output jumps with mass, for example a shift starting just before the 400 m line</button>
+              <button type="button" data-choice="b">Whenever the elasticity is negative</button>
+              <button type="button" data-choice="c">Above 60 Hz</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>An elasticity is a derivative; across a jump there is none. With drag off, the ICE's fourth shift starts near 387 m and its trap-speed "elasticity" ranges from +0.02 to −0.29 depending on h and the step.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-12">← Previous: Slice 12 · First-Order Lags Done Right</a>
+        <a href="../index.html">Course map</a>
+        <a href="../index.html#slice-13b">Next: Slice 13b · Building and Interpreting a Tornado Chart →</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 13a widgets.
+      // ELASTICITY_DATA is printed by `node scripts/lib/slice-13a-elasticity-data.mjs`: the default EV and ICE at full
+      // throttle from rest, measured on today's store through SimParams. grid[config][car][metric][i][j] is the mass
+      // elasticity at perturbation perturbations[i] and step rate rates[j]; logLog[config][k] holds the metrics at mass
+      // massFactors[k] × massKg (60 Hz); before.iceT100 is the elasticity rebuilt from the historical fixture
+      // scripts/historical/before-b9-mass-elasticity.json (the model at a656374, contract R20.6).
+      // scripts/__tests__/slice-13a-numbers.test.mjs rebuilds this object exactly.
+      (function () {
+        'use strict';
+
+        var ELASTICITY_DATA = {"massKg":1650,"perturbations":[0.0001,0.001,0.01,0.05,0.1],"rates":[60,120,240,480,960],"configs":["default","noRolling","noDrag","noRoadLoad"],"bases":{"default":[{"ev":{"t100":5.0252218,"et":13.3437451,"trap":47.4732072},"ice":{"t100":6.0130123,"et":14.1621392,"trap":44.1596114}},{"ev":{"t100":5.0275796,"et":13.3457095,"trap":47.4671639},"ice":{"t100":6.0151118,"et":14.163655,"trap":44.1551433}},{"ev":{"t100":5.028761,"et":13.3466927,"trap":47.4641429},"ice":{"t100":6.0161677,"et":14.1644173,"trap":44.1529084}},{"ev":{"t100":5.0293519,"et":13.3471841,"trap":47.4626326},"ice":{"t100":6.0166968,"et":14.1647992,"trap":44.1517908}},{"ev":{"t100":5.0296477,"et":13.34743,"trap":47.4618775},"ice":{"t100":6.0169615,"et":14.1649904,"trap":44.1512318}}],"noRolling":[{"ev":{"t100":4.9164217,"et":13.2059343,"trap":48.134544},"ice":{"t100":5.8618404,"et":14.005163,"trap":44.8901104}},{"ev":{"t100":4.9187297,"et":13.2078915,"trap":48.1283936},"ice":{"t100":5.8638808,"et":14.0066738,"trap":44.8855565}},{"ev":{"t100":4.9198812,"et":13.2088689,"trap":48.125319},"ice":{"t100":5.8649055,"et":14.0074323,"trap":44.8832775}},{"ev":{"t100":4.9204583,"et":13.2093584,"trap":48.1237816},"ice":{"t100":5.8654196,"et":14.0078128,"trap":44.8821371}},{"ev":{"t100":4.9207468,"et":13.2096031,"trap":48.1230131},"ice":{"t100":5.8656768,"et":14.0080032,"trap":44.881567}}],"noDrag":[{"ev":{"t100":4.9489921,"et":13.1196406,"trap":49.6945674},"ice":{"t100":5.887074,"et":13.9282733,"trap":45.6276026}},{"ev":{"t100":4.9511533,"et":13.1214615,"trap":49.6886363},"ice":{"t100":5.8889491,"et":13.9296166,"trap":45.6278482}},{"ev":{"t100":4.9522323,"et":13.1223711,"trap":49.6856742},"ice":{"t100":5.8898909,"et":13.9302916,"trap":45.627971}},{"ev":{"t100":4.9527713,"et":13.1228256,"trap":49.6841937},"ice":{"t100":5.8903631,"et":13.9306301,"trap":45.6280325}},{"ev":{"t100":4.9530409,"et":13.1230529,"trap":49.6834535},"ice":{"t100":5.8905995,"et":13.9307996,"trap":45.6280632}}],"noRoadLoad":[{"ev":{"t100":4.8440469,"et":12.9838883,"trap":50.393266},"ice":{"t100":5.7435894,"et":13.7782593,"trap":46.3559895}},{"ev":{"t100":4.8461508,"et":12.9856942,"trap":50.3872651},"ice":{"t100":5.7454139,"et":13.7795951,"trap":46.3520983}},{"ev":{"t100":4.8472019,"et":12.9865965,"trap":50.3842693},"ice":{"t100":5.7463312,"et":13.7802665,"trap":46.3501498}},{"ev":{"t100":4.8477284,"et":12.9870481,"trap":50.3827712},"ice":{"t100":5.7467912,"et":13.7806029,"trap":46.3491755}},{"ev":{"t100":4.8479916,"et":12.9872739,"trap":50.3820223},"ice":{"t100":5.7470214,"et":13.7807713,"trap":46.3486881}}]},"grid":{"default":{"ev":{"t100":[[1.022593,1.023267,1.02215,1.022424,1.022254],[1.022594,1.0228,1.022396,1.022277,1.022209],[1.023179,1.022656,1.022384,1.022268,1.022211],[1.023083,1.022625,1.022387,1.022271,1.022212],[1.023089,1.022629,1.022393,1.022275,1.022216]],"et":[[0.379235,0.37928,0.379091,0.379118,0.379077],[0.379235,0.379248,0.37912,0.379085,0.379066],[0.379348,0.379196,0.379121,0.379088,0.379071],[0.379436,0.379303,0.379234,0.379201,0.379184],[0.379791,0.379657,0.379588,0.379554,0.379537]],"trap":[[-0.303552,-0.303581,-0.303543,-0.303509,-0.303502],[-0.303553,-0.303569,-0.303528,-0.303508,-0.303499],[-0.303635,-0.303568,-0.303535,-0.303518,-0.30351],[-0.303896,-0.303833,-0.3038,-0.303784,-0.303777],[-0.304732,-0.304668,-0.304636,-0.30462,-0.304612]]},"ice":{"t100":[[0.920369,0.920379,0.920081,0.920225,0.920264],[0.920379,0.920421,0.920328,0.920327,0.920288],[0.920872,0.920559,0.920411,0.920329,0.92029],[0.920871,0.920563,0.920411,0.92033,0.920292],[0.92088,0.920573,0.920413,0.920336,0.920297]],"et":[[0.341954,0.342083,0.341952,0.341973,0.341986],[0.342085,0.342013,0.342006,0.342006,0.341993],[0.342184,0.34208,0.342036,0.342011,0.341999],[0.3423,0.342205,0.342158,0.342133,0.342121],[0.342687,0.34259,0.34254,0.342516,0.342504]],"trap":[[-0.316619,-0.31679,-0.316648,-0.316664,-0.316659],[-0.316723,-0.316716,-0.316682,-0.31667,-0.316662],[-0.316795,-0.316734,-0.316703,-0.316687,-0.31668],[-0.317213,-0.317152,-0.317121,-0.317106,-0.317098],[-0.31854,-0.318479,-0.318448,-0.318433,-0.318425]]}},"noRolling":{"ev":{"t100":[[0.999514,1.000819,0.999912,0.999996,1.00004],[1.000092,1.000445,1.000212,1.00011,1.000059],[1.000977,1.000464,1.000236,1.000117,1.000059],[1.000961,1.000468,1.000234,1.000117,1.000059],[1.000941,1.000469,1.000234,1.000117,1.000059]],"et":[[0.370801,0.370945,0.370771,0.37078,0.370772],[0.370801,0.370901,0.370827,0.370793,0.370777],[0.371044,0.3709,0.370832,0.370799,0.370782],[0.371156,0.371014,0.370946,0.370912,0.370896],[0.371509,0.371372,0.371304,0.37127,0.371253]],"trap":[[-0.294048,-0.293931,-0.293977,-0.293939,-0.293933],[-0.294048,-0.293993,-0.293961,-0.293942,-0.293934],[-0.294066,-0.294001,-0.293968,-0.293952,-0.293945],[-0.294325,-0.29426,-0.294228,-0.294212,-0.294204],[-0.29514,-0.295075,-0.295043,-0.295027,-0.295019]]},"ice":{"t100":[[0.895905,0.895159,0.895267,0.895112,0.894921],[0.895653,0.895341,0.895062,0.894956,0.894911],[0.89553,0.89519,0.895035,0.894949,0.894912],[0.895507,0.89519,0.895032,0.894952,0.894913],[0.895509,0.895188,0.895031,0.894952,0.894913]],"et":[[0.334592,0.334351,0.334321,0.334243,0.334184],[0.334476,0.334304,0.334232,0.334193,0.334179],[0.334383,0.334273,0.334222,0.334196,0.334184],[0.334492,0.334395,0.334346,0.334321,0.334309],[0.333531,0.333447,0.333406,0.333386,0.333376]],"trap":[[-0.306586,-0.306461,-0.306544,-0.306547,-0.306533],[-0.306688,-0.306594,-0.306555,-0.30654,-0.306533],[-0.306668,-0.306603,-0.306573,-0.306558,-0.306551],[-0.307091,-0.30703,-0.307001,-0.306986,-0.306979],[-0.229823,-0.229803,-0.229793,-0.229788,-0.229785]]}},"noDrag":{"ev":{"t100":[[1.022974,1.023154,1.022043,1.021789,1.021792],[1.023042,1.022243,1.021838,1.021785,1.021739],[1.022524,1.02215,1.021905,1.021796,1.02174],[1.022565,1.022126,1.021905,1.021795,1.021741],[1.02257,1.022127,1.021908,1.0218,1.021745]],"et":[[0.397526,0.397279,0.397087,0.397011,0.397021],[0.397362,0.397151,0.397038,0.39702,0.397007],[0.397243,0.397131,0.397061,0.397029,0.397013],[0.39739,0.39726,0.397196,0.397164,0.397148],[0.397814,0.397685,0.39762,0.397588,0.397572]],"trap":[[-0.349325,-0.349094,-0.349056,-0.349014,-0.349016],[-0.349196,-0.349081,-0.349032,-0.349019,-0.349013],[-0.349143,-0.349083,-0.349052,-0.349038,-0.34903],[-0.349568,-0.349509,-0.349479,-0.349465,-0.349457],[-0.350912,-0.350852,-0.350823,-0.350808,-0.350801]]},"ice":{"t100":[[0.922728,0.920643,0.920413,0.920427,0.920252],[0.921584,0.920688,0.920327,0.92025,0.92021],[0.920745,0.920446,0.920317,0.920247,0.920211],[0.920749,0.920461,0.920319,0.920248,0.920212],[0.920746,0.920468,0.920324,0.920252,0.920216]],"et":[[0.352143,0.351758,0.35165,0.351637,0.351595],[0.351851,0.351661,0.351599,0.351586,0.351581],[0.352119,0.352062,0.352039,0.352026,0.352019],[0.354091,0.354029,0.353998,0.353982,0.353974],[0.354974,0.354902,0.354864,0.354846,0.354837]],"trap":[[0.021528,0.021526,0.021525,0.021526,0.021525],[-0.065951,-0.021156,0.001232,0.012434,0.018035],[-0.149322,-0.144809,-0.142553,-0.141424,-0.14086],[-0.215756,-0.215742,-0.215735,-0.215732,-0.21573],[-0.285225,-0.285179,-0.285155,-0.285143,-0.285137]]}},"noRoadLoad":{"ev":{"t100":[[1.001548,1.000542,1.00004,1.000016,1.0001],[1.001549,1.000619,1.000261,1.000094,1.000054],[1.000854,1.00044,1.000208,1.000107,1.000054],[1.000847,1.000433,1.000217,1.000108,1.000054],[1.000865,1.000434,1.000217,1.000109,1.000054]],"et":[[0.389061,0.388819,0.388698,0.388709,0.388712],[0.389185,0.388856,0.388759,0.388714,0.3887],[0.388937,0.388818,0.388752,0.388722,0.388706],[0.389076,0.388954,0.38889,0.388858,0.388843],[0.389509,0.389382,0.389319,0.389287,0.389271]],"trap":[[-0.339794,-0.339566,-0.339452,-0.339465,-0.339474],[-0.339657,-0.339525,-0.339491,-0.339477,-0.339471],[-0.339597,-0.33954,-0.33951,-0.339496,-0.339488],[-0.340014,-0.339958,-0.339929,-0.339915,-0.339907],[-0.341336,-0.341277,-0.341248,-0.341233,-0.341226]]},"ice":{"t100":[[0.896704,0.895848,0.895814,0.895708,0.895583],[0.89667,0.896128,0.895878,0.895679,0.895639],[0.896116,0.895917,0.895745,0.895673,0.895638],[0.896179,0.895891,0.895748,0.895674,0.895638],[0.896176,0.895891,0.895747,0.895674,0.895638]],"et":[[0.343845,0.343624,0.343504,0.343506,0.343466],[0.343902,0.343647,0.343559,0.343497,0.343485],[0.343625,0.343572,0.343521,0.3435,0.34349],[0.343789,0.343706,0.343665,0.343644,0.343634],[0.345285,0.345211,0.345174,0.345155,0.345146]],"trap":[[-0.327774,-0.327813,-0.327774,-0.327758,-0.327758],[-0.327805,-0.327808,-0.327787,-0.327768,-0.327762],[-0.327871,-0.327823,-0.327798,-0.327786,-0.32778],[-0.319755,-0.318903,-0.318476,-0.318263,-0.318156],[-0.272764,-0.27274,-0.272727,-0.272721,-0.272718]]}}},"massFactors":[0.5,0.629960525,0.793700526,1,1.25992105,1.587401052,2],"logLog":{"default":[{"ev":{"t100":2.4827717,"et":10.3979562,"trap":57.6969768},"ice":{"t100":3.2790294,"et":11.3799618,"trap":53.0441202}},{"ev":{"t100":3.1382337,"et":11.2652561,"trap":54.2680637},"ice":{"t100":3.983043,"et":12.1989973,"trap":49.7860805}},{"ev":{"t100":3.9694135,"et":12.2422665,"trap":50.8435627},"ice":{"t100":4.8766359,"et":13.1160631,"trap":46.6357917}},{"ev":{"t100":5.0252218,"et":13.3437451,"trap":47.4732072},"ice":{"t100":6.0130123,"et":14.1621392,"trap":44.1596114}},{"ev":{"t100":6.3692812,"et":14.5879451,"trap":44.1928143},"ice":{"t100":7.4618038,"et":15.3466783,"trap":41.0209593}},{"ev":{"t100":8.0850692,"et":15.997534,"trap":41.0262975},"ice":{"t100":9.3148839,"et":16.6751564,"trap":38.0570308}},{"ev":{"t100":10.2831682,"et":17.600828,"trap":37.9877454},"ice":{"t100":11.6948573,"et":18.173403,"trap":35.2880212}}],"noRoadLoad":[{"ev":{"t100":2.4199295,"et":9.9801527,"trap":63.6913525},"ice":{"t100":3.1699387,"et":10.9422682,"trap":58.5644442}},{"ev":{"t100":3.0499978,"et":10.8804092,"trap":58.9216961},"ice":{"t100":3.8388817,"et":11.7979123,"trap":54.1094025}},{"ev":{"t100":3.843855,"et":11.8771582,"trap":54.498009},"ice":{"t100":4.6816979,"et":12.738853,"trap":50.0508375}},{"ev":{"t100":4.8440469,"et":12.9838883,"trap":50.393266},"ice":{"t100":5.7435894,"et":13.7782593,"trap":46.3559895}},{"ev":{"t100":6.1042124,"et":14.2164413,"trap":46.5821747},"ice":{"t100":7.0814548,"et":14.9475319,"trap":43.3693678}},{"ev":{"t100":7.6919178,"et":15.5934491,"trap":43.0410421},"ice":{"t100":8.7670736,"et":16.248645,"trap":40.0595558}},{"ev":{"t100":9.6923017,"et":17.136848,"trap":39.7475678},"ice":{"t100":10.8908277,"et":17.6946864,"trap":37.0340395}}]},"before":{"sourceCommit":"a656374517abafebfff979b9f9672c761b4eb213","perturbations":[0.001,0.005,0.01,0.02,0.05,0.1],"iceT100":[0.937445,0.865442,0.954522,0.909981,0.91889,0.920656],"evT100":[1.022594,1.023208,1.023179,1.023054,1.023083,1.023089]},"nowIceT100":[0.920379,0.920872,0.920872,0.920871,0.920871,0.92088]};
+
+        // PORT-BEGIN  Hand port (contract R16.3) of the slice's estimator, scripts/lib/slice-13a-elasticity-data.mjs
+        // `elasticities` (central difference), and of Equation 1's log–log slope. The slice's number tests run this block.
+        var PORT = (function () {
+          function centralElasticity(yUp, yDown, y0, h) { return (yUp - yDown) / (2 * h * y0); }
+          function logSlope(y1, y2, p1, p2) { return Math.log(y2 / y1) / Math.log(p2 / p1); }
+          return { centralElasticity: centralElasticity, logSlope: logSlope };
+        })();
+        // PORT-END
+
+        var METRIC_NAMES = { t100: '0–100 km/h time', et: '400 m time (ET)', trap: 'Trap speed' };
+        var THEORY = { t100: [1, 1], et: [1 / 2, 1 / 3], trap: [-1 / 2, -1 / 3] };
+        var THEORY_TEXT = { t100: ['1', '1'], et: ['½', '⅓'], trap: ['−½', '−⅓'] };
+        var CONFIG_NAMES = { default: 'default road load', noRolling: 'drag only', noDrag: 'rolling only', noRoadLoad: 'no road load' };
+        var H_INDEX = 2; // h = 1 %
+        var RATE_INDEX = 0; // 60 Hz
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          var D = ELASTICITY_DATA;
+          function fmt(x, d) { return P.formatNumber(x, d); }
+          function pct(h) { return P.formatNumber(100 * h, h < 0.001 ? 2 : h < 0.01 ? 1 : 0) + ' %'; }
+          function defaultIndex(sel) {
+            for (var i = 0; i < sel.options.length; i += 1) if (sel.options[i].defaultSelected) return i;
+            return 0;
+          }
+          function resetSelects(selects) { selects.forEach(function (s) { s.selectedIndex = defaultIndex(s); }); }
+          function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+          function row(cells, header) {
+            var tr = document.createElement('tr');
+            cells.forEach(function (c, j) {
+              var cell = document.createElement(j === 0 ? 'th' : (header ? 'th' : 'td'));
+              if (j === 0 || header) cell.setAttribute('scope', header ? 'col' : 'row');
+              if (!header && j > 0) cell.className = 'num';
+              cell.textContent = c;
+              tr.appendChild(cell);
+            });
+            return tr;
+          }
+
+          // §3 ladder
+          var ladderConfig = document.getElementById('ladder-config');
+          var ladderBody = document.getElementById('ladder-body');
+          var ladderSummary = document.getElementById('ladder-summary');
+          function renderLadder() {
+            var cfg = ladderConfig.value;
+            var g = D.grid[cfg];
+            clear(ladderBody);
+            Object.keys(METRIC_NAMES).forEach(function (m) {
+              ladderBody.appendChild(row([METRIC_NAMES[m], THEORY_TEXT[m][0], THEORY_TEXT[m][1],
+                fmt(g.ev[m][H_INDEX][RATE_INDEX], 3), fmt(g.ice[m][H_INDEX][RATE_INDEX], 3)]));
+            });
+            ladderSummary.textContent = 'With ' + CONFIG_NAMES[cfg] + ': EV 0–100 km/h E = ' + fmt(g.ev.t100[H_INDEX][RATE_INDEX], 3) +
+              ', ET E = ' + fmt(g.ev.et[H_INDEX][RATE_INDEX], 3) + ', trap E = ' + fmt(g.ev.trap[H_INDEX][RATE_INDEX], 3) +
+              '. ' + (cfg === 'noRoadLoad' ? 'The EV\'s 0–100 km/h time is the theory\'s 1 (the last digits are the 60 Hz step error); its ET lies between ½ and ⅓.' :
+                'Rolling resistance grows with mass and pushes the 0–100 km/h value above 1; drag sets a mass-independent top speed and pulls the distance metrics towards 0.');
+          }
+          ladderConfig.addEventListener('change', renderLadder);
+          P.bindReset(document.getElementById('ladder-reset'), [], function () { resetSelects([ladderConfig]); renderLadder(); });
+          renderLadder();
+
+          // §4 convergence
+          var convCar = document.getElementById('conv-car');
+          var convMetric = document.getElementById('conv-metric');
+          var convConfig = document.getElementById('conv-config');
+          var convHead = document.getElementById('conv-head');
+          var convBody = document.getElementById('conv-body');
+          var convSummary = document.getElementById('conv-summary');
+          var convChart = P.plot(document.getElementById('conv-plot'), { series: [] });
+          clear(convHead);
+          convHead.appendChild(row(['h'].concat(D.rates.map(function (r) { return r + ' Hz'; })), true));
+          function renderConv() {
+            var e = D.grid[convConfig.value][convCar.value][convMetric.value];
+            clear(convBody);
+            var all = [];
+            D.perturbations.forEach(function (h, i) {
+              convBody.appendChild(row([pct(h)].concat(e[i].map(function (x) { all.push(x); return fmt(x, 4); }))));
+            });
+            var lo = Math.min.apply(null, all);
+            var hi = Math.max.apply(null, all);
+            var series = [0, 2, 4].map(function (j, s) {
+              return { label: D.rates[j] + ' Hz', className: 'p2-series-' + s, points: D.perturbations.map(function (h, i) { return [Math.log10(h), e[i][j]]; }) };
+            });
+            var pad = Math.max(0.002, (hi - lo) * 0.2);
+            convChart.update({ xLabel: 'log₁₀ h', yLabel: 'E', series: series, x: [-4.2, -0.8], y: [lo - pad, hi + pad] });
+            convSummary.textContent = convCar.value.toUpperCase() + ', ' + METRIC_NAMES[convMetric.value] + ', ' + CONFIG_NAMES[convConfig.value] +
+              ': E ranges from ' + fmt(lo, 4) + ' to ' + fmt(hi, 4) + ' (spread ' + fmt(hi - lo, 4) + ') over every h and step rate.' +
+              (hi - lo > 0.05 ? ' That is not converged: the output jumps with mass here, so there is no derivative to estimate.' : '');
+          }
+          [convCar, convMetric, convConfig].forEach(function (s) { s.addEventListener('change', renderConv); });
+          P.bindReset(document.getElementById('conv-reset'), [], function () { resetSelects([convCar, convMetric, convConfig]); renderConv(); });
+          renderConv();
+
+          // §5 log–log
+          var llCar = document.getElementById('ll-car');
+          var llMetric = document.getElementById('ll-metric');
+          var llSummary = document.getElementById('ll-summary');
+          var llChart = P.plot(document.getElementById('ll-plot'), { series: [] });
+          var mid = D.massFactors.indexOf(1);
+          function renderLl() {
+            var car = llCar.value;
+            var m = llMetric.value;
+            function pts(cfg) {
+              var rows = D.logLog[cfg];
+              var y0 = rows[mid][car][m];
+              return D.massFactors.map(function (k, i) { return [Math.log(k), Math.log(rows[i][car][m] / y0)]; });
+            }
+            var exponent = m === 't100' ? 1 : THEORY[m][1];
+            var xs = D.massFactors.map(function (k) { return Math.log(k); });
+            llChart.update({
+              xLabel: 'ln(m / m₀)', yLabel: 'ln(y / y₀)',
+              series: [
+                { label: 'default', className: 'p2-series-0', points: pts('default') },
+                { label: 'no road load', className: 'p2-series-1', points: pts('noRoadLoad') },
+                { label: 'slope ' + THEORY_TEXT[m][m === 't100' ? 0 : 1], className: 'p2-series-2', points: [[xs[0], exponent * xs[0]], [xs[xs.length - 1], exponent * xs[xs.length - 1]]] },
+              ],
+            });
+            var rows = D.logLog.default;
+            var secant = PORT.logSlope(rows[0][car][m], rows[rows.length - 1][car][m], D.massFactors[0], D.massFactors[D.massFactors.length - 1]);
+            var local = D.grid.default[car][m][H_INDEX][RATE_INDEX];
+            llSummary.textContent = car.toUpperCase() + ', ' + METRIC_NAMES[m] + ': local elasticity at m₀ ' + fmt(local, 3) +
+              '; slope of the secant from 0.5 m₀ to 2 m₀ ' + fmt(secant, 3) + '. A straight line would make them equal; the difference shows how far a local derivative can be trusted.';
+          }
+          [llCar, llMetric].forEach(function (s) { s.addEventListener('change', renderLl); });
+          P.bindReset(document.getElementById('ll-reset'), [], function () { resetSelects([llCar, llMetric]); renderLl(); });
+          renderLl();
+
+          // §6 before/after B9
+          var b9Head = document.getElementById('b9-head');
+          D.before.perturbations.forEach(function (h) {
+            var th = document.createElement('th');
+            th.setAttribute('scope', 'col');
+            th.textContent = 'h = ' + pct(h);
+            b9Head.appendChild(th);
+          });
+          var b9Body = document.getElementById('b9-body');
+          b9Body.appendChild(row(['Before B9 (a656374)'].concat(D.before.iceT100.map(function (x) { return fmt(x, 3); }))));
+          b9Body.appendChild(row(['Now (60 Hz)'].concat(D.before.perturbations.map(function (h) { return fmt(D.nowIceT100[D.before.perturbations.indexOf(h)], 3); }))));
+        });
+      })();
+    </script>
+  </body>
+</html>

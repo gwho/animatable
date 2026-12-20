@@ -383,3 +383,21 @@ An update over one step that lands exactly on the solution of the continuous equ
 The property that a simulated quantity at a given instant does not depend on the step size used to reach it, beyond round-off. A **step-size-independence test** runs the same scenario at several step sizes and compares the results at instants they share, for example two steps of $\Delta t$ against one of $2\Delta t$. It needs no reference data, only the claim; an update with discretisation error fails it by an amount that shrinks with the step.
 
 *Code:* `src/physics/__tests__/freeRevLag.test.ts`; taught in Slice 12.
+
+## Elasticity
+
+The percentage change of an output per percentage change of a parameter, $E = (\Delta y/y)/(\Delta p/p)$, in the limit $E = (p/y)\,\partial y/\partial p = \partial \ln y/\partial \ln p$. It is dimensionless, so the sensitivities of different outputs to different parameters can be compared. It belongs to a pair (output, parameter) at a base point $p_0$; for a power law $y = c\,p^k$ it equals the exponent $k$ everywhere. The sign is kept: the EV's 0–100 km/h time has a mass elasticity of 1.023, its trap speed −0.304. An elasticity is local: it does not exist where the output jumps, such as next to a discrete event.
+
+*Code:* `elasticities` in `scripts/lib/slice-13a-elasticity-data.mjs`; parameters injected through `createSimulationStore({ params })` (ADR 0007); taught in Slice 13a.
+
+## Central Difference
+
+A finite-difference estimate of a derivative from two runs placed symmetrically about the base point: for an elasticity, $(y(p_0(1+h)) - y(p_0(1-h)))/(2h\,y(p_0))$ with relative perturbation $h$. Its error is second order in $h$, because the first-order errors of the forward and backward differences are equal and opposite; it is their mean. Too large an $h$ measures the curvature of $y(p)$; too small an $h$ divides the simulator's own noise (a step-quantised event) by a tiny $2h$. A trustworthy estimate gives the same value at several $h$.
+
+*Code:* `elasticities` in `scripts/lib/slice-13a-elasticity-data.mjs`; taught in Slice 13a.
+
+## Power Law
+
+A relation $y = c\,p^k$: on log–log axes a straight line of slope $k$, and an Elasticity of $k$ at every $p$. In the idealised car with no road load, the time to a speed scales as $m^1$, the time to a distance as $m^{1/2}$ at constant force and $m^{1/3}$ at constant power, and the speed at that distance as $m^{-1/2}$ and $m^{-1/3}$. The simulated cars sit between and below these bands because they change from constant force to constant power, shift, and carry drag and rolling resistance.
+
+*Code:* `evNoLoadQuarterMile` (the two-phase closed form) in `scripts/lib/slice-13a-elasticity-data.mjs`; taught in Slice 13a.

@@ -91,9 +91,15 @@ Why the engine revs faster when the step is bigger: the exact solution of a firs
 
 [Tutorial](tutorials/12-first-order-lags-done-right.md) · [Lesson](lessons/0012-first-order-lags-done-right.html) · [Lab](labs/12-first-order-lags-done-right-lab.md) · Issue #101
 
-## Slice 13: Which Parameter Matters Most? Sensitivity
+## Slice 13a: Which Parameter Matters Most?
 
-Relative change and elasticity, and injecting a parameter object.
+A heavier car is how much slower? Elasticity as a dimensionless sensitivity, the mass power laws, and measuring them on the simulator through a parameter object. Continues in Slice 13b.
+
+[Tutorial](tutorials/13a-which-parameter-matters-most.md) · [Lesson](lessons/0013a-which-parameter-matters-most.html) · [Lab](labs/13a-which-parameter-matters-most-lab.md) · Issue #103
+
+## Slice 13b: Building and Interpreting a Tornado Chart
+
+Ranking every parameter by its elasticity, and what a ranking cannot tell you. Follows Slice 13a.
 
 Coming soon
 
