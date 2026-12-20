@@ -1,0 +1,48 @@
+name: Historical fixtures
+
+# Regenerates every historical fixture (contract R20.6) from its pinned commit and
+# fails if any number differs from the frozen JSON (Wave 4 W4-2; Wave 3 retro).
+# CI clones at depth 1, so it cannot reach the pinned commits and checks the course
+# against the frozen JSON only; this workflow does the full reproduction.
+on:
+  schedule:
+    # Mondays 06:17 UTC (off the hour, when scheduled runs queue least).
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  # Also when a fixture or its generator changes on the default branch.
+  push:
+    branches: [master, main]
+    paths:
+      - scripts/historical/**
+      - scripts/verify-historical.mjs
+      - scripts/lib/physics-bundle.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: historical-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-historical:
+    name: Reproduce historical fixtures from pinned commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the fixtures are rebuilt from pinned older commits.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: verify:historical
+        run: npm run verify:historical

@@ -82,14 +82,32 @@ jobs:
 
       # Runs the Vitest suite, including the pure-physics boundary test (ADR 0001),
       # with v8 coverage so untested physics shows up in review.
+      # The JSON reporter adds per-test timings for the advisory report below.
       - name: Unit tests with coverage
-        run: npm run test:coverage
+        run: npm run test:coverage -- --reporter=default --reporter=json --outputFile.json=test-results/vitest.json
 
       # Put the coverage table on the run page so reviewers don't have to download artifacts.
       # Runs even if tests failed so partial coverage is still visible.
       - name: Write coverage summary
         if: ${{ !cancelled() && hashFiles('coverage/coverage-summary.json') != '' }}
         run: node scripts/coverage-summary.mjs
+
+      # Advisory performance monitoring, separate from correctness (Wave 4 W4-2):
+      # slowest tests in the run summary, a warning for any test over half its
+      # timeout, never a failure. Timeouts are not raised globally.
+      - name: Test timings (advisory)
+        if: ${{ !cancelled() && hashFiles('test-results/vitest.json') != '' }}
+        run: node scripts/ci/test-timings.mjs test-results/vitest.json
+
+      - name: Upload test timings
+        if: ${{ !cancelled() && hashFiles('test-results/vitest.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings-${{ github.sha }}
+          path: |
+            test-results/vitest.json
+            test-results/timings.csv
+          retention-days: 90
 
   course-accessibility:
     name: Course accessibility
@@ -117,6 +135,13 @@ jobs:
 
       - name: axe (WCAG 2.1 AA + best practice), 320 and 1280 px
         run: npm run test:a11y
+
+      # Phase 2 lessons in a browser: load without errors, every quiz, preset and
+      # Reset at 320 and 1280 px (Wave 4 W4-3, Wave 3 retro W3-9, audit TA-3).
+      # `if: !cancelled()` so an axe failure does not hide a smoke failure.
+      - name: Lesson smoke (quizzes, presets, resets), 320 and 1280 px
+        if: ${{ !cancelled() }}
+        run: npm run test:smoke
 
   production-build:
     name: Production build

@@ -80,15 +80,15 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 - **With the fingerprint:** 40 dedicated, 0 fingerprint-only, 0 survived, 0 equivalent, 0 invalid.
 - **With `--without-fingerprint`:** 40/40 dedicated.
 
-`src/physics` has not changed since `ff3f11f`, so this confirms the Wave 3 integration result. W3-4 moved M8, M12, M13, M27, M33 and M34 from survived or fingerprint-only to dedicated.
+`src/physics` has not changed since `ff3f11f`, so this confirms the Wave 3 integration result. W3-4 moved M8, M12, M13, M27, M33 and M34 from survived or fingerprint-only to dedicated. M34 is not the same patch across that history: B8 (#79) redefined it (it now substitutes speed for the new distance increment, because the rotor no longer integrates ω·dt), so Wave 2's fingerprint-only result belongs to the earlier patch.
 
-**The 40 mutants predate Wave 3.** None of them touches the code Wave 3 added: the store's event loop and `upshiftCrossingS` (B9), the crossing locator and classifier (B3), and `energyLedger.ts` (S2). To measure that gap, eight ad-hoc mutants of the new code were run against the full suite at `9732d36` (raw output in the project's retro notes):
+**The 40 mutants predate Wave 3, and the event code.** None of them touches the code Wave 3 added, the store's event loop and `upshiftCrossingS` (B9) and `energyLedger.ts` (S2), or the crossing locator and classifier that B3 added in Wave 1 (#57) and Slice 11 teaches. To measure that gap, eight ad-hoc mutants of the event and ledger code were run against the Vitest suite (330 tests, the suite the probe uses) at `9732d36` (raw output in the project's retro notes):
 
 | Mutant | Change | Result |
 | --- | --- | --- |
-| W1 | `MAX_ICE_EVENTS_PER_STEP` 4 → 1 | **Survived. Not equivalent** (corrected 2026-12-19). A shift already running can end inside a step and leave enough of it for the next upshift onset, so one step can hold two events. Reproduced on `9732d36` through the public store API: full throttle, `setVehicleSpeed(16)`, `step(0.1)`, `step(0.1)`, `step(0.05)`, `setVehicleSpeed(iceUpshiftSpeedMps(2) − 0.02)`, `step(0.1)`. With the cap at 4 the ICE ends that step shifting with 0.259144 s left; with the cap at 1 it is not shifting, so the onset is lost to that step. The first draft of this retro called the mutant "probably equivalent" because a shift (0.3 s) outlasts the largest step (0.1 s); that argument forgot that the shift can start in an earlier step |
-| W2 | Upshift onset `s <= dt` → `s < dt` | **Survived**. Not equivalent: in gears 2 and 4, rpm recomputed from $v^*$ is 9.1 × 10⁻¹³ below 6,200, so a step ending exactly on $v^*$ would start the shift a step late (Slice 11 finding) |
-| W3 | Repelling tie-break picks outside | 1 test fails |
+| W1 | `MAX_ICE_EVENTS_PER_STEP` 4 → 1 | **Survived Vitest. Not equivalent** (corrected 2026-12-19). A shift already running can end inside a step and leave enough of it for the next upshift onset, so one step can hold two events. Reproduced on `9732d36` through the public store API: full throttle, `setVehicleSpeed(16)`, `step(0.1)`, `step(0.1)`, `step(0.05)`, `setVehicleSpeed(iceUpshiftSpeedMps(2) − 0.02)`, `step(0.1)`. With the cap at 4 the ICE ends that step shifting with 0.259144 s left; with the cap at 1 it is not shifting, so the onset is lost to that step. The first draft of this retro called the mutant "probably equivalent" because a shift (0.3 s) outlasts the largest step (0.1 s); that argument forgot that the shift can start in an earlier step |
+| W2 | Upshift onset `s <= dt` → `s < dt` | **Survived Vitest and `test:scripts`**. Not equivalent: in gears 2 and 4, rpm recomputed from $v^*$ is 9.1 × 10⁻¹³ below 6,200, so a step ending exactly on $v^*$ would start the shift a step late (Slice 11 finding) |
+| W3 | Repelling tie-break picks outside | 1 Vitest test fails |
 | W4 | On-boundary check removed | 26 fail |
 | W5 | Slide remainder distance halved | 8 fail |
 | W6 | Ledger rolling work drops Δx | 21 fail |
@@ -97,8 +97,8 @@ R12.1 asks for a six-skill check at the end of *each increment*.
 
 **Remaining weaknesses:**
 
-- **Neither W1 nor W2 has a test.** W1 was first guarded only by reasoning, and the reasoning was wrong (see the table). The event loop's cap and the onset comparison are exactly the boundaries Slice 11 teaches, so a regression there would contradict the course while CI stayed green.
-- **The repelling tie-break is guarded by one test.**
+- **Neither W1 nor W2 has a behavioural test.** W2 has no guard at all: a regression would pass CI. W1 fails CI only through a source-text assertion in `test:scripts` (`slice-11-numbers.test.mjs` checks the line `const MAX_ICE_EVENTS_PER_STEP = 4;`), which catches an edit to the constant but not a change to how the loop uses it. W1 was first judged equivalent by reasoning alone, and the reasoning was wrong (see the table). The cap and the onset comparison are the boundaries Slice 11 teaches.
+- **The repelling tie-break is guarded by two tests, one per suite:** one Vitest test (`torqueCliff.test.ts`, the only one the probe runs, hence W3's "1 test fails") and one `test:scripts` test (`slice-11-numbers.test.mjs`).
 - **No energy-ledger test can see an event-timing bug.** Under S1 and S2 the ledger residual stays below 1e-6 J, and only the B3 and B9 tests catch them. This is by design, since conservation is not accuracy, but nothing in the suite says so.
 - **Each fingerprint guards a whole run in one hash.** All six fingerprint-only mutants now have dedicated tests, but a re-pin still needs R20.5's manual evidence.
 - **Lessons are not exercised by CI.** Lessons are checked by number tests and axe, but their interactive behaviour was verified only by Playwright scripts kept outside the repository (F-10 again). The CodeRabbit findings on Slice 11's crossing locator (a wrong path above $v_b$; a stale plot on invalid input) are bugs no test could have caught.
@@ -145,7 +145,7 @@ No P0 findings.
 | W3-1 | P3 | Slice 08 ends with one check and states no R1.3 exception | §A table | Contract drift in a merged slice | Record only (no retrospective rewrites) | – |
 | W3-2 | P2 | R12.1's effectiveness has no evidence | No learner answers | The rule's cost cannot be weighed | Owner completes one slice's checks; revisit R12.1 then | S (owner) |
 | W3-3 | P1 | No test covers the upshift onset at exactly the step end (W2), or the event cap (W1) | §C | A regression contradicting Slice 11 passes CI | Dedicated behavioural tests through the public store API (the W1 scenario above; a crossing landing on a step end for W2), independent of the fingerprint, before Slice 12 | M |
-| W3-4 | P2 | The mutation probe has no mutants for Wave 3 code | §C | Coverage of the newest, most subtle code is unmeasured | Add W1–W8 as M41–M48 (kept numbering, R20.7) | S |
+| W3-4 | P2 | The mutation probe has no mutants for the event code (B9, Wave 3; B3, Wave 1) or the ledger (S2) | §C | Coverage of the newest, most subtle code is unmeasured | Add W1–W8 as M41–M48 (kept numbering, R20.7) | S |
 | W3-5 | P2 | `deploy.yml` skips `test:scripts` and `test:a11y` and does not wait for CI | §B | A direct push could deploy a broken course | Gate deploy on CI success (`workflow_run`) or add the two jobs | S |
 | W3-6 | P2 | No timing trend for slow tests; the 2026-12-17 rules are not implemented | §B; #86 | The next timeout surprise looks like #86 | Record per-test timings from CI as an artifact; separate perf checks from correctness | M |
 | W3-7 | P2 | `verify:historical` never runs in CI (depth-1 clone) | §D | Bundler or engine drift goes unnoticed | A weekly or manual workflow with `fetch-depth: 0` | S |
@@ -162,7 +162,7 @@ No P0 findings.
 | --- | --- |
 | F-5 axe in CI | **Closed** (#75) |
 | F-6 Research experiments in CI | Open |
-| F-7 Mutation survivors | 40/40 dedicated on the original set; Wave 3 code not covered (W3-4) |
+| F-7 Mutation survivors | 40/40 dedicated on the original set; event and ledger code not covered (W3-4) |
 | F-8 CodeRabbit advisory | Holding (R18.8). Useful on #91, rate-limited again |
 | F-10 Lost helper scripts | Recurred: lesson interaction checks (W3-9) |
 | F-11 Screen reader and Safari | Open (#60) |

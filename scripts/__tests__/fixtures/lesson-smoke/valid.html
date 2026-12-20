@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lesson-smoke fixture: valid.html</title>
+<!-- Planted-defect fixture for scripts/lesson-smoke.mjs --self-test. No defect: every check must pass. -->
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body>
+<main>
+<section data-quiz aria-label="Check">
+  <div class="question" data-answer="b">
+    <p>Pick b.</p>
+    <div class="choices">
+      <button type="button" data-choice="a">A</button>
+      <button type="button" data-choice="b">B</button>
+    </div>
+    <p class="feedback" aria-live="polite"></p>
+    <p class="explain" hidden>Because b.</p>
+  </div>
+  <p class="score" data-score aria-live="polite"></p>
+  <button type="button" data-quiz-reset>Try again</button>
+</section>
+<section id="presets-sec" aria-label="Presets">
+  <button type="button" data-preset="one">One</button>
+  <button type="button" data-preset="two">Two</button>
+  <p id="preset-out">start</p>
+</section>
+<section id="full-sec" aria-label="Full reset">
+  <input type="range" id="level" min="0" max="10" value="3" aria-label="Level">
+  <button type="button" id="bump">Bump</button>
+  <p id="level-out">3</p>
+  <button type="button" id="level-reset">Reset</button>
+</section>
+<section id="run-sec" aria-label="Run">
+  <label><input type="radio" name="ex" value="A" checked> A</label>
+  <label><input type="radio" name="ex" value="B"> B</label>
+  <button type="button" id="step">Step</button>
+  <p id="count">0</p>
+  <button type="button" id="run-reset">Back to rest</button>
+</section>
+</main>
+<script>
+var out = document.getElementById('preset-out');
+document.querySelectorAll('[data-preset]').forEach(function (b) {
+  b.addEventListener('click', function () { out.textContent = 'preset ' + b.getAttribute('data-preset'); });
+});
+var level = document.getElementById('level');
+var levelOut = document.getElementById('level-out');
+level.addEventListener('input', function () { levelOut.textContent = level.value; });
+document.getElementById('bump').addEventListener('click', function () { levelOut.textContent += '+'; });
+document.getElementById('level-reset').addEventListener('click', function () { level.value = '3'; levelOut.textContent = '3'; });
+var count = document.getElementById('count');
+document.getElementById('step').addEventListener('click', function () { count.textContent = String(Number(count.textContent) + 1); });
+document.querySelectorAll('input[name="ex"]').forEach(function (r) { r.addEventListener('change', function () { count.textContent = '0'; }); });
+document.getElementById('run-reset').addEventListener('click', function () { count.textContent = '0'; });
+</script>
+</body>
+</html>
