@@ -31,9 +31,17 @@ After this slice you can:
 | 2 | Lesson: rank, draw the tornado, compare metrics, identifiability | Predict, Verify | Check 2 (lesson §6) | 20 min |
 | 3 | Lab stages 1–3: predict a ranking, diagnose a wrong one, build `rankBySensitivity` and `tornadoBars` test-first | Implement, Diagnose | Check 3 (lab, end of stage 3) | 20 min |
 | 4 | Tutorial §4 (sensitivity against uncertainty) and the limits; lab stage 4, the transfer | Transfer | Check 4 (end of this tutorial) | 15 min |
-| | **Required track** | | | **70 min** |
+| | **Required track** | | | **70 min** (planned) |
 
-Optional depth (L3), outside the budget: what a global sensitivity method adds, in a closed `<details>` block.
+The 70 minutes is the plan. A word count of the required material (about 8,000 words at 150 a minute, plus the hands-on lab) puts it at **75–80 minutes**, inside the contract's 80-minute limit (R3.1). Record the time you actually take in your learning record; that is the figure the next estimate will use.
+
+**Required and optional.** Everything is required except what is marked *optional* below. Skipping optional parts loses none of the four assessment checks.
+
+| Required | Optional (outside the budget) |
+| --- | --- |
+| Tutorial §1–§4, Examples A–C, Equations 1–4, checks 1 and 4 | The L3 `<details>` block: what a global sensitivity method adds |
+| Lesson §1–§6, including check 2 | None: all of the lesson is required |
+| Lab stages 1 and 2; stage 3 red, green and the first two wrong bodies (signed rank, in-place rank); check 3; stage 4 | Lab stage 3's last three wrong bodies and the comparison with the lesson's port |
 
 **Section map** (contract R5.1): objectives, prerequisites, intuition (§1), worked examples (§2), maths (§3), sensitivity against uncertainty and the code (§4), Why Not the Obvious Way?, Common Misconceptions and Model Assumptions and Limitations are here; prediction and check 2 are in the lesson; verification, check 3 and the transfer are in the lab; checks 1 and 4 are here.
 

@@ -154,7 +154,7 @@ describe('lab 13b: tornadoBars', () => {
 
 **Green.** Write both bodies: copy (`[...rows]`), sort with a comparator on `Math.abs`, map to keys; for the bars, compare `Math.max(Math.abs(low), Math.abs(high))` and take the largest absolute value with `reduce`, starting from 0. Both right passes **6 of 6**.
 
-**Break it on purpose.** Swap in each wrong body below (keep the right body for the other function), predict first which tests fail, then run:
+**Break it on purpose.** The first two rows are required; the last three are *optional*. Swap in each wrong body below (keep the right body for the other function), predict first which tests fail, then run:
 
 | Wrong body | Tests failed (measured) |
 | --- | --- |
@@ -164,7 +164,7 @@ describe('lab 13b: tornadoBars', () => {
 | Bars by signed longest side: `Math.max(b.low, b.high)` | 1 of 6: the bar sort |
 | Axis from the spread: `half = Math.max(...bars.map((b) => Math.abs(b.high - b.low)))` | 2 of 6: the bar sort (its half is 0.06) and the empty chart (`Math.max()` of nothing is `-Infinity`) |
 
-**Compare with the lesson's port** (contract R16.3): lesson 0013b's script has a block between `PORT-BEGIN` and `PORT-END` with a hand-ported `rankBySensitivity` and `tornadoBars`. The port copies with `rows.slice()`, the pre-2015 spelling of `[...rows]`. The slice's number tests run the port against the data script: `node --test --test-name-pattern="hand port" scripts/__tests__/slice-13b-numbers.test.mjs`.
+**Compare with the lesson's port** (*optional*; contract R16.3): lesson 0013b's script has a block between `PORT-BEGIN` and `PORT-END` with a hand-ported `rankBySensitivity` and `tornadoBars`. The port copies with `rows.slice()`, the pre-2015 spelling of `[...rows]`. The slice's number tests run the port against the data script: `node --test --test-name-pattern="hand port" scripts/__tests__/slice-13b-numbers.test.mjs`.
 
 Keep the scratch file until the Clean up section.
 
