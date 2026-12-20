@@ -10,16 +10,20 @@
 //   2. every quiz ([data-quiz], course/assets/quiz.js): all right answers give
 //      "Score: N / N", "Try again" clears every question, all wrong answers give
 //      "Score: 0 / N", and "Try again" clears it again;
-//   3. every preset button ([data-preset]): clicking it changes its section, and
-//      the presets do not all leave the section in the same state;
+//   0. the lesson has at least one quiz, and every quiz at least one question;
+//   3. every preset button ([data-preset]): clicked after each other preset in its
+//      section (or, for a lone preset, after the section is disturbed), it changes
+//      the section at least once, and the presets' results are not all the same;
 //   4. every reset button (an id ending in "reset", not a quiz's "Try again"): its
 //      section is disturbed, the disturbance is confirmed, and the button must
 //      restore the section's initial state (text, input values, checked states).
 //      A button labelled exactly "Reset" restores everything, so the section is
 //      disturbed through all its controls (ranges, radios, checkboxes, selects,
 //      number inputs, other buttons). Any other label (e.g. 0008's "Back to rest")
-//      restarts a run but keeps the learner's chosen inputs, so only the section's
-//      other buttons (e.g. "Step") disturb it.
+//      restarts a run but keeps the learner's chosen inputs: the inputs are moved
+//      off their defaults first and must survive the reset, then only the section's
+//      other buttons (e.g. "Step") disturb it. A "Reset" button without such an id
+//      is reported, so it cannot be skipped silently.
 // No error leaves the page unreported: every page and width is checked, then all
 // problems are printed and the exit code is 1.
 //
@@ -50,11 +54,19 @@ function sectionState(section) {
   return `${section.innerText}\n--controls--\n${controls.join('\n')}`;
 }
 
+/** Runs in the page: only the form controls' values and checked states. */
+function controlsState(section) {
+  return [...section.querySelectorAll('input, select, textarea')]
+    .map((el) => `${el.id || el.name}=${el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value}`)
+    .join('\n');
+}
+
 /**
  * Runs in the page: moves every control in `section` away from its current value,
- * or with `buttonsOnly` just clicks the section's action buttons.
+ * then clicks its action buttons. With `buttonsOnly` it only clicks the buttons;
+ * with `inputsOnly` it only moves the controls.
  */
-function disturbSection(section, buttonsOnly) {
+function disturbSection(section, buttonsOnly, inputsOnly = false) {
   const fire = (el) => {
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -84,7 +96,7 @@ function disturbSection(section, buttonsOnly) {
     el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
     fire(el);
   }
-  clickButtons(section);
+  if (!inputsOnly) clickButtons(section);
 }
 
 /** Runs in the page: clicks every enabled action button that is not a reset, quiz or preset. */
@@ -105,10 +117,17 @@ const DISTURB_SOURCE = `${clickButtons}\n${disturbSection}`;
 async function checkQuizzes(page, label) {
   const problems = [];
   const quizzes = await page.locator('[data-quiz]').all();
+  // Every Phase 2 lesson ends its increments with a retrieval quiz (contract R12.1),
+  // so finding none means the markup lost its data-quiz hook and quiz.js bound nothing.
+  if (quizzes.length === 0) problems.push(`${label}: no [data-quiz] section found; a Phase 2 lesson must have at least one quiz`);
   for (const [qi, quiz] of quizzes.entries()) {
     const name = `${label} quiz ${qi + 1}`;
     const questions = await quiz.locator('.question').all();
     const n = questions.length;
+    if (n === 0) {
+      problems.push(`${name}: no .question inside the quiz, so "Score: 0 / 0" would pass`);
+      continue;
+    }
     const answerAll = async (pickRight) => {
       for (const q of questions) {
         const answer = await q.getAttribute('data-answer');
@@ -121,12 +140,22 @@ async function checkQuizzes(page, label) {
       }
     };
     const score = async () => (await quiz.locator('[data-score]').textContent())?.trim();
+    // quiz.js's reset: no result, every choice enabled and unmarked, feedback empty and
+    // unclassed, explanation hidden, and the score back to its unanswered text.
     const cleared = async () => {
       for (const q of questions) {
         if ((await q.getAttribute('data-result')) !== null) return false;
         if ((await q.locator('button[data-choice]:disabled').count()) > 0) return false;
+        if ((await q.locator('button[data-choice].correct, button[data-choice].incorrect').count()) > 0) return false;
+        const feedback = q.locator('.feedback');
+        if ((await feedback.count()) > 0) {
+          if (((await feedback.first().textContent()) ?? '').trim() !== '') return false;
+          if ((await q.locator('.feedback.ok, .feedback.bad').count()) > 0) return false;
+        }
+        const explain = q.locator('.explain');
+        if ((await explain.count()) > 0 && !(await explain.first().evaluate((el) => el.hidden))) return false;
       }
-      return true;
+      return (await score()) === `0 correct so far · 0 of ${n} answered`;
     };
     await answerAll(true);
     if ((await score()) !== `Score: ${n} / ${n}`) problems.push(`${name}: all right answers scored "${await score()}", expected "Score: ${n} / ${n}"`);
@@ -147,22 +176,47 @@ async function checkQuizzes(page, label) {
 async function checkPresets(page, label) {
   const problems = [];
   const presets = await page.locator('button[data-preset]').all();
-  const statesBySection = new Map();
+  const bySection = new Map();
   for (const btn of presets) {
-    const name = `${label} preset "${(await btn.textContent())?.trim()}"`;
     const section = btn.locator('xpath=ancestor::section[1]');
     const key = await section.evaluate((s) => s.getAttribute('aria-labelledby') ?? s.id ?? '');
-    const before = await section.evaluate(sectionState);
+    if (!bySection.has(key)) bySection.set(key, { section, buttons: [] });
+    bySection.get(key).buttons.push(btn);
+  }
+  const click = async (btn, section) => {
     await btn.click({ timeout: CLICK_TIMEOUT_MS });
     await page.waitForTimeout(50);
-    const after = await section.evaluate(sectionState);
-    if (!statesBySection.has(key)) statesBySection.set(key, new Set([before]));
-    statesBySection.get(key).add(after);
-    // A preset may match the state it starts from (e.g. the default scenario), so
-    // "changed" is judged over the whole set below, not click by click.
-  }
-  for (const [key, states] of statesBySection) {
-    if (states.size < 2) problems.push(`${label} presets in section "${key}": no preset changed the section`);
+    return section.evaluate(sectionState);
+  };
+  for (const [key, { section, buttons }] of bySection) {
+    const names = await Promise.all(buttons.map(async (b) => `${label} preset "${(await b.textContent())?.trim()}"`));
+    if (buttons.length === 1) {
+      // One preset: move the section away first (it may already show the preset's
+      // state, e.g. a default scenario), then the preset must change it.
+      await section.evaluate((s, src) => new Function('s', `${src}\nreturn disturbSection(s, false);`)(s), DISTURB_SOURCE);
+      await page.waitForTimeout(50);
+      const away = await section.evaluate(sectionState);
+      if ((await click(buttons[0], section)) === away) problems.push(`${names[0]}: clicking it did not change its section`);
+      continue;
+    }
+    // Several presets: each is clicked from the state each other preset leaves, and
+    // it works if it changes the section from at least one of them. So one dead
+    // preset cannot hide behind working ones (it changes nothing from any state), a
+    // working preset is not blamed for a dead neighbour, and a preset that matches
+    // the starting state still counts. Diversity uses post-click states only.
+    const results = [];
+    for (let i = 0; i < buttons.length; i += 1) {
+      let changed = false;
+      for (let j = 0; j < buttons.length && !changed; j += 1) {
+        if (j === i) continue;
+        const from = await click(buttons[j], section);
+        const to = await click(buttons[i], section);
+        changed = to !== from;
+        results.push(to);
+      }
+      if (!changed) problems.push(`${names[i]}: clicking it after each other preset in its section changed nothing`);
+    }
+    if (new Set(results).size < 2) problems.push(`${label} presets in section "${key}": every preset leaves the section in the same state`);
   }
   return { problems, count: presets.length };
 }
@@ -171,6 +225,12 @@ async function checkPresets(page, label) {
 async function checkResets(page, label) {
   const problems = [];
   const buttons = await page.locator('button[id]').all();
+  // A button labelled "Reset" without a reset id would be skipped below, and the
+  // page would report "0 reset(s)" as a pass, so name it.
+  const undiscovered = await page.locator('button').evaluateAll((els) =>
+    els.filter((el) => el.textContent.trim() === 'Reset' && !el.hasAttribute('data-quiz-reset') && !/(^|-)reset$/i.test(el.id))
+      .map((el) => el.id || el.outerHTML.slice(0, 60)));
+  for (const b of undiscovered) problems.push(`${label}: a button labelled "Reset" (${b}) has no id ending in "reset", so the smoke test cannot find and check it`);
   let count = 0;
   for (const btn of buttons) {
     const id = await btn.getAttribute('id');
@@ -180,6 +240,17 @@ async function checkResets(page, label) {
     const fullReset = (await btn.textContent())?.trim() === 'Reset';
     const name = `${label} #${id}${fullReset ? '' : ' (run reset: inputs kept)'}`;
     const section = btn.locator('xpath=ancestor::section[1]');
+    if (!fullReset) {
+      // A run reset must keep the learner's inputs, so first move them off their
+      // defaults (without pressing any button) and check that the reset keeps them.
+      await section.evaluate((s, src) => new Function('s', `${src}\nreturn disturbSection(s, false, true);`)(s), DISTURB_SOURCE);
+      await page.waitForTimeout(50);
+      const chosen = await section.evaluate(controlsState);
+      await btn.click({ timeout: CLICK_TIMEOUT_MS });
+      await page.waitForTimeout(50);
+      const kept = await section.evaluate(controlsState);
+      if (kept !== chosen) problems.push(`${name}: it changed the learner's inputs (first difference: ${firstDifference(chosen, kept)})`);
+    }
     // Reset first, so the reference is the state Reset itself produces (some
     // widgets start mid-animation or with a computed table), then disturb.
     await btn.click({ timeout: CLICK_TIMEOUT_MS });

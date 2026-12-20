@@ -81,6 +81,10 @@ test('missingMathProblem: a Phase 2 lesson with no <math> is a problem; with <ma
   assert.equal(missingMathProblem('course/lessons/0009-how-wrong.html', '<math display="block"><mi>x</mi></math>'), null);
   assert.equal(missingMathProblem('course/lessons/0003-seam.html', '<p>no maths</p>'), null);
   assert.equal(missingMathProblem('course/index.html', '<p>no maths</p>'), null);
+  // Commented-out or quoted MathML is not a math element.
+  assert.match(missingMathProblem('course/lessons/0009-how-wrong.html', '<!-- <math><mi>x</mi></math> -->'), /no <math> element/);
+  assert.match(missingMathProblem('course/lessons/0009-how-wrong.html', '<script>const s = "<math>";</script>'), /no <math> element/);
+  assert.equal(missingMathProblem('course/lessons/0009-how-wrong.html', '<!-- note --><math><mi>x</mi></math>'), null);
 });
 
 test('every Phase 2 lesson on disk passes the presence rule', () => {
