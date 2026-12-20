@@ -138,20 +138,169 @@ function checkAttributes(name, attrs, index, report) {
 }
 
 /**
+ * True when `html` has a real <math> start tag, found the way the HTML tokenizer
+ * (WHATWG HTML §13.2.5) finds one, with scripting enabled as in a browser tab:
+ *
+ * - comments are skipped, including the abbreviated `<!-->` and `<!--->` and the
+ *   `--!>` close; doctypes, `<?…>` and other bogus comments run to the next `>`;
+ * - start and end tags are read with their attributes, so a quoted value such as
+ *   `title="<math>"` or `</p title=">">` is not markup, and a quote only opens a
+ *   value right after `=`;
+ * - the tag name must be exactly `math` (so `<math-x>` is not one);
+ * - raw-text and RCDATA elements (script, style, textarea, title, xmp, iframe,
+ *   noembed, noframes, noscript) end only at an *appropriate end tag*: `</` plus
+ *   their own name followed by whitespace, `/` or `>`. So `</scripture>` and
+ *   `</styles>` do not end them. Script text also follows the escaped and
+ *   double-escaped states (`<!--` … `<script>` … `</script>` … `-->`);
+ * - after `<plaintext>` everything is text.
+ *
+ * Checked against Chromium's own parser (wave 4 #108 evidence); the unit cases in
+ * scripts/__tests__/validate-mathml.test.mjs carry the browser's answers.
+ */
+const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript']);
+const isSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\f' || c === '\r';
+const isAlpha = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+
+/** True when `lower` has `</name` at `at` followed by whitespace, `/` or `>`. */
+function appropriateEndTag(lower, at, name) {
+  if (!lower.startsWith(`</${name}`, at)) return false;
+  const c = lower[at + 2 + name.length];
+  return c !== undefined && (isSpace(c) || c === '/' || c === '>');
+}
+
+/** Skips a tag's name-and-attributes part from `j`; returns the index after its `>` (or the end). */
+function skipTagRest(html, j) {
+  const n = html.length;
+  for (;;) {
+    while (j < n && (isSpace(html[j]) || html[j] === '/')) j += 1;
+    if (j >= n) return n;
+    if (html[j] === '>') return j + 1;
+    // Attribute name: the first character may be `=`; then up to whitespace, `/`, `>` or `=`.
+    j += 1;
+    while (j < n && !isSpace(html[j]) && html[j] !== '/' && html[j] !== '>' && html[j] !== '=') j += 1;
+    while (j < n && isSpace(html[j])) j += 1;
+    if (html[j] !== '=') continue;
+    j += 1;
+    while (j < n && isSpace(html[j])) j += 1;
+    const q = html[j];
+    if (q === '"' || q === "'") {
+      const close = html.indexOf(q, j + 1);
+      if (close < 0) return n;
+      j = close + 1;
+    } else {
+      while (j < n && !isSpace(html[j]) && html[j] !== '>') j += 1;
+    }
+  }
+}
+
+/** From `i` (just after `<script…>`), the index where the script's end tag starts, or -1. */
+function scriptEnd(html, lower, i) {
+  const n = html.length;
+  let state = 'data'; // data | escaped | double
+  let dashes = 0; // consecutive '-' just read while escaped or double-escaped
+  while (i < n) {
+    const c = html[i];
+    if (state === 'data') {
+      if (c === '<') {
+        if (appropriateEndTag(lower, i, 'script')) return i;
+        if (html.startsWith('<!--', i)) { state = 'escaped'; dashes = 2; i += 4; continue; }
+      }
+      i += 1;
+      continue;
+    }
+    if (c === '-') { dashes += 1; i += 1; continue; }
+    if (c === '>' && dashes >= 2) { state = 'data'; dashes = 0; i += 1; continue; }
+    dashes = 0;
+    if (c === '<') {
+      if (state === 'escaped') {
+        if (appropriateEndTag(lower, i, 'script')) return i;
+        const d = lower[i + 7];
+        if (lower.startsWith('<script', i) && d !== undefined && (isSpace(d) || d === '/' || d === '>')) {
+          state = 'double';
+          i += 7;
+          continue;
+        }
+      } else if (appropriateEndTag(lower, i, 'script')) {
+        state = 'escaped';
+        i += 8;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+export function hasMathStartTag(html) {
+  const lower = html.toLowerCase();
+  const n = html.length;
+  let i = 0;
+  while (i < n) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) return false;
+    if (html.startsWith('<!--', lt)) {
+      // Comment: `<!-->` and `<!--->` close at once; otherwise the first `-->` or `--!>`.
+      if (html.startsWith('<!-->', lt)) { i = lt + 5; continue; }
+      if (html.startsWith('<!--->', lt)) { i = lt + 6; continue; }
+      const m = /--!?>/g;
+      m.lastIndex = lt + 4;
+      const close = m.exec(html);
+      if (!close) return false;
+      i = close.index + close[0].length;
+      continue;
+    }
+    const next = html[lt + 1];
+    if (next === '!' || next === '?') {
+      // Doctype or bogus comment: to the next `>`.
+      const gt = html.indexOf('>', lt);
+      if (gt < 0) return false;
+      i = gt + 1;
+      continue;
+    }
+    if (next === '/') {
+      if (isAlpha(html[lt + 2] ?? '')) {
+        // End tag: its name, then attributes (which may quote a `>`).
+        let j = lt + 2;
+        while (j < n && !isSpace(html[j]) && html[j] !== '/' && html[j] !== '>') j += 1;
+        i = skipTagRest(html, j);
+      } else if (html[lt + 2] === '>') {
+        i = lt + 3;
+      } else {
+        const gt = html.indexOf('>', lt);
+        if (gt < 0) return false;
+        i = gt + 1;
+      }
+      continue;
+    }
+    if (!isAlpha(next ?? '')) { i = lt + 1; continue; }
+    let j = lt + 1;
+    while (j < n && !isSpace(html[j]) && html[j] !== '/' && html[j] !== '>') j += 1;
+    const name = lower.slice(lt + 1, j);
+    if (name === 'math') return true;
+    i = skipTagRest(html, j);
+    if (name === 'plaintext') return false;
+    if (name === 'script') {
+      const end = scriptEnd(html, lower, i);
+      if (end < 0) return false;
+      i = end;
+    } else if (RAW_TEXT.has(name)) {
+      let end = lower.indexOf(`</${name}`, i);
+      while (end >= 0 && !appropriateEndTag(lower, end, name)) end = lower.indexOf(`</${name}`, end + 1);
+      if (end < 0) return false;
+      i = end;
+    }
+  }
+  return false;
+}
+
+/**
  * A page with no <math> is invisible to the checks above, so a Phase 2 lesson that
  * lost its MathML would pass (Wave 3 retro W3-8). Every Phase 2 lesson must contain
  * at least one <math> element (contract R17.2). Returns the problem, or null.
  */
-/** The HTML with comments and the contents of raw-text elements (script, style, textarea, title) removed. */
-export function withoutCommentsAndRawText(html) {
-  return html
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-    .replace(/<(script|style|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '<$1></$1>');
-}
-
 export function missingMathProblem(path, html) {
   const n = phase2LessonNumber(path);
-  if (n === null || /<math\b/i.test(withoutCommentsAndRawText(html))) return null;
+  if (n === null || hasMathStartTag(html)) return null;
   return `Phase 2 lesson ${String(n).padStart(4, '0')} has no <math> element: its equations must be native MathML (contract R17.2)`;
 }
 

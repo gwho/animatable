@@ -81,6 +81,12 @@ function disturbSection(section, buttonsOnly, inputsOnly = false) {
     el.value = String(Number(el.value) === max ? min : max);
     fire(el);
   }
+  // Text-like inputs and textareas: an empty default must change too, or a reset that
+  // clears the learner's text would look like it kept it.
+  for (const el of section.querySelectorAll('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"]')) {
+    el.value = `${el.value}~smoke`;
+    fire(el);
+  }
   for (const el of section.querySelectorAll('input[type="number"]')) {
     el.value = String(Number(el.value || 0) + 1.5);
     fire(el);
@@ -182,7 +188,8 @@ async function checkPresets(page, label) {
   const bySection = new Map();
   for (const btn of presets) {
     const section = btn.locator('xpath=ancestor::section[1]');
-    const key = await section.evaluate((s) => s.getAttribute('aria-labelledby') ?? s.id ?? '');
+    // Keyed by the section's position, so two unlabelled sections never share a group.
+    const key = await section.evaluate((s) => [...document.querySelectorAll('section')].indexOf(s));
     if (!bySection.has(key)) bySection.set(key, { section, buttons: [] });
     bySection.get(key).buttons.push(btn);
   }
@@ -219,7 +226,7 @@ async function checkPresets(page, label) {
       }
       if (!changed) problems.push(`${names[i]}: clicking it after each other preset in its section changed nothing`);
     }
-    if (new Set(results).size < 2) problems.push(`${label} presets in section "${key}": every preset leaves the section in the same state`);
+    if (new Set(results).size < 2) problems.push(`${label} presets in section #${key}: every preset leaves the section in the same state`);
   }
   return { problems, count: presets.length };
 }
@@ -329,7 +336,8 @@ async function checkPage(context, urlPath, label, fixtureDir = null) {
 /**
  * The planted-defect fixtures (scripts/__tests__/fixtures/lesson-smoke/): each is a
  * small lesson with one known defect and the problem text the gate must report.
- * `valid.html` has none and must pass, so the checks are not simply failing everything.
+ * `valid.html` and `two-unlabelled-preset-sections.html` have none and must pass, so the
+ * checks are not simply failing everything.
  */
 export const SELF_TEST_FIXTURES = [
   ['valid.html', null],
@@ -340,6 +348,8 @@ export const SELF_TEST_FIXTURES = [
   ['identical-presets.html', 'every preset leaves the section in the same state'],
   ['unfound-reset.html', 'a button labelled "Reset" (wipe) has no id ending in "reset"'],
   ['run-reset-reverts-input.html', 'it changed the learner\'s inputs'],
+  ['two-unlabelled-preset-sections.html', null],
+  ['run-reset-clears-text.html', 'it changed the learner\'s inputs'],
 ];
 export const FIXTURE_DIR = fileURLToPath(new URL('./__tests__/fixtures/lesson-smoke/', import.meta.url));
 

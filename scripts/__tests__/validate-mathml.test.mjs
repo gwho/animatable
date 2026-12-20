@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { missingMathProblem, validateMathml } from '../validate-mathml.mjs';
+import { hasMathStartTag, missingMathProblem, validateMathml } from '../validate-mathml.mjs';
 import { phase2LessonNumber } from '../lib/course-pages.mjs';
+import { MATH_START_TAG_CASES, closingTagPrefixCases } from './fixtures/math-start-tag-cases.mjs';
 
 const wrap = (inner, attrs = 'display="block"') => `<p>x</p>\n<math ${attrs}>${inner}</math>`;
 const messages = (html) => validateMathml(html).map((p) => p.message);
@@ -92,4 +93,14 @@ test('every Phase 2 lesson on disk passes the presence rule', () => {
   const lessons = readdirSync(dir).filter((f) => phase2LessonNumber(`lessons/${f}`) !== null);
   assert.ok(lessons.length >= 4, `found ${lessons.length}`);
   for (const f of lessons) assert.equal(missingMathProblem(`lessons/${f}`, readFileSync(new URL(f, dir), 'utf8')), null, f);
+});
+
+test('hasMathStartTag agrees with the browser on every recorded case', () => {
+  // Each case's expected answer is checked against Chromium by scripts/math-tag-browser-check.mjs.
+  assert.equal(new Set(MATH_START_TAG_CASES.map((c) => c.why)).size, MATH_START_TAG_CASES.length, 'case names are unique');
+  for (const c of MATH_START_TAG_CASES) assert.equal(hasMathStartTag(c.html), c.math, c.why);
+});
+
+test('hasMathStartTag: a false closing-tag prefix never ends a raw-text element', () => {
+  for (const c of closingTagPrefixCases()) assert.equal(hasMathStartTag(c.html), c.math, c.why);
 });

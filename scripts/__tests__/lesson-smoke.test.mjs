@@ -30,9 +30,9 @@ test('firstDifference names the first line that changed', () => {
   assert.equal(firstDifference('same', 'same'), 'none');
 });
 
-test('the self-test lists every planted-defect fixture on disk, one valid fixture, and an expected problem for the rest', () => {
+test('the self-test lists every planted-defect fixture on disk, the valid fixtures, and an expected problem for the rest', () => {
   const onDisk = readdirSync(FIXTURE_DIR).filter((f) => f.endsWith('.html')).sort();
   assert.deepEqual(SELF_TEST_FIXTURES.map(([f]) => f).sort(), onDisk);
-  assert.deepEqual(SELF_TEST_FIXTURES.filter(([, e]) => e === null).map(([f]) => f), ['valid.html']);
+  assert.deepEqual(SELF_TEST_FIXTURES.filter(([, e]) => e === null).map(([f]) => f), ['valid.html', 'two-unlabelled-preset-sections.html']);
   assert.ok(SELF_TEST_FIXTURES.length >= 8);
 });
