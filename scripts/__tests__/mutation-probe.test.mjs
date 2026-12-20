@@ -3,13 +3,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { EQUIVALENT, FINGERPRINT_TESTS, MUTANTS, PHYSICS_DIR, WITHOUT_FINGERPRINT_PATTERN, applyMutant, classifyRun } from '../mutation-probe.mjs';
 
 const root = new URL('../../', import.meta.url);
 
-test('the probe keeps the 40 original mutants, in order', () => {
-  assert.equal(MUTANTS.length, 40);
+test('the probe keeps the 40 original mutants unchanged, then M41–M48, in order', () => {
+  assert.equal(MUTANTS.length, 48);
   MUTANTS.forEach(([name], i) => assert.match(name, new RegExp(`^M${i + 1} `)));
+  // M1–M40 exactly as at 9732d36 (name, file, find, replace), so kill counts stay comparable.
+  const original = createHash('sha256').update(JSON.stringify(MUTANTS.slice(0, 40))).digest('hex');
+  assert.equal(original, '81d7431e6a534c9af3566cb10dd50b6e6b68b2786d7feb695445867195e35b25');
 });
 
 for (const mutant of MUTANTS) {

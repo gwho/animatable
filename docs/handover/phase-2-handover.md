@@ -116,7 +116,6 @@ The full slice plan (objectives, time budgets, transfer tasks, mermaid dependenc
 | **Validation tolerances** per metric | R2's table: 0–100 ±10 %, trap speed ±5 %, coast-down 115→15 km/h ±10 %, quarter-mile ET report-only until the rollout convention is known | Slice 17 planning | [R2 §12](../research/R2-vehicle-parameter-provenance.md); retro F-4 |
 | ~~**B6 display behaviour**~~ **Decided 2026-12-14** | One decimal, through a pure formatter | B6 (#63) | Audit card F13 |
 | ~~**SimParams shape** (P1)~~ **Decided 2026-12-14** | Vehicle group only, groups added per slice; fail fast with a `RangeError`; wheel radius fixed. `DEFAULT_PARAMS`, `createSimulationStore({ params })`, `getParams()`, default bit-identical | feat P1 | [ADR 0007](../adr/0007-sim-params.md) |
-
 | **R12.1** six-skill check per increment: keep, or refine | A keep as written · B one full check per slice plus a one-question check per increment | Revisit after the owner has done one slice's checks | [Wave 3 retro §A](../retros/wave-3.md) |
 
 Settled decisions, which should not be reopened:
@@ -187,7 +186,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 **Wave 4, after the owner approves its roadmap** (proposed 2026-12-19, in the owner's planning notes at `phase-2-planning/wave-4/wave-4-roadmap.md`). The proposal:
 
 1. Merge the Wave 3 closure docs.
-2. Add a test for the B9 onset at exactly the step end, and mutants M41–M48 for the Wave 3 code (debt TD-1, TD-2).
+2. Add a test for the B9 onset at exactly the step end, and mutants M41–M48 for the event and ledger code (debt TD-1, TD-2).
 3. Gate the Pages deploy on CI, record slow-test timings and run `verify:historical` in CI (TD-3 to TD-5).
 4. Fail Phase 2 lessons without MathML, and commit a lesson smoke script (TD-6, TD-7).
 5. Build Slice 12 (exact first-order lag), which closes Track A.
