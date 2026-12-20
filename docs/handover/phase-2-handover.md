@@ -217,7 +217,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 **Wave 5, after the owner approves its roadmap** (proposed 2026-12-20, in the owner's planning notes at `phase-2-planning/wave-5/wave-5-roadmap.md`). The proposal:
 
 1. Merge the Wave 4 closure docs and #108 (gate hardening, TD-19).
-2. The owner runs one `deploy.yml` dry run from `master` (TD-20).
+2. The owner runs one `deploy.yml` dry run and one live manual redeploy of the `master` tip; only the live one closes TD-20.
 3. **feat P2 equivalent mass**, opt-in with `J` = 0 by default. Design, hand example and ADR 0013 go to the owner before any code (rules below).
 4. **Slice 14** "Why does first gear make the car feel heavier?", after P2 merges.
 5. A pinned `actionlint` step and a timing-trend script (TD-21, TD-22).

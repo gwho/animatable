@@ -148,7 +148,7 @@ It ran green for `ea7b3d5` and `5d5a6bc`. The weekly run has not fired yet.
 | ID | P | Finding | Evidence | Impact | Action | Effort |
 | --- | --- | --- | --- | --- | --- | --- |
 | W4-1 | P2 | Gate hardening from #98's round-2 review is unmerged | #107, #108 | Two false-pass paths remain in the gates (no current lesson affected) | Owner approves #108 | S |
-| W4-2 | P2 | `workflow_dispatch` (manual redeploy, dry run) never exercised | §B | Recovery path untested live | Owner runs one dry run from `master` | S (owner) |
+| W4-2 | P2 | `workflow_dispatch` (manual redeploy, dry run) never exercised | §B | Recovery path untested live | Owner runs one live manual redeploy of the `master` tip; a dry run alone skips the push and branch checks and publishes nothing | S (owner) |
 | W4-3 | P2 | Concurrency was designed without interaction tests | §B | Owner caught it in review | For any workflow change, list run interactions and test them; add this to the spec review prompt | S |
 | W4-4 | P2 | No workflow linter in CI | §E | YAML mistakes are caught only at run time | A pinned `actionlint` step in `static-checks`, owner-approved (needs a download from GitHub releases) | S |
 | W4-5 | P3 | Timing artifacts are collected but no one reads a trend | §B | Slow drift still invisible until a warning | A small script that compares the last N artifacts, run in the retro | S |
