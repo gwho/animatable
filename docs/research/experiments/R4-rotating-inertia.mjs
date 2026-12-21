@@ -54,6 +54,12 @@ const C = {
 };
 console.log('# 1. constants (retyped) vs production');
 check('mass', C.m, P.VEHICLE_PARAMS.massKg, 0);
+check('drag coefficient', C.cd, P.VEHICLE_PARAMS.dragCoefficient, 0);
+check('frontal area', C.A, P.VEHICLE_PARAMS.frontalAreaM2, 0);
+check('air density', C.rho, P.VEHICLE_PARAMS.airDensityKgM3, 0);
+check('rolling resistance coefficient', C.crr, P.VEHICLE_PARAMS.rollingResistanceCoefficient, 0);
+check('gravity', C.g, P.VEHICLE_PARAMS.gravityMps2, 0);
+check('ICE efficiency', C.iceEta, D.ICE_DRIVETRAIN_EFFICIENCY, 0);
 check('wheel radius', C.r, D.WHEEL_RADIUS_M, 0);
 check('final drive', C.final, D.ICE_FINAL_DRIVE, 0);
 check('reverse ratio', C.reverse, D.ICE_REVERSE_RATIO, 0);
@@ -83,8 +89,21 @@ for (const [name, s] of Object.entries(SETS)) {
   console.log(name.padEnd(14) + cells.join('') + `${fmt(rev, 1)} (${fmt(rev / C.m, 3)})`.padStart(15) + `${fmt(ev, 1)} (${fmt(ev / C.m, 4)})`.padStart(16));
 }
 const I = SETS.ILLUSTRATIVE;
-check('hand: illustrative EV m_eq = 1650 + 4/0.1024 + 0.04*81/0.1024', 1650 + 39.0625 + 31.640625, meqEv(I), 1e-9);
-check('hand: illustrative ICE gear-1 m_eq = 1650 + 39.0625 + 0.2*13.3^2/0.1024', 1650 + 39.0625 + 345.48828125, meqIce(I, 3.8 * 3.5), 1e-9);
+// Report values (R4 §7), typed from the report's text, not computed from the helpers above.
+check('R4 §7.1 wheel term (kg)', 39.06, I.wheels / r2, 5e-3);
+check('R4 §7.2 ICE gear-1 m_eq (kg)', 2034.55, meqIce(I, C.gears[0] * C.final), 5e-3);
+check('R4 §7.3 ICE gear-6 factor', 1.033, meqIce(I, C.gears[5] * C.final) / C.m, 5e-4);
+check('R4 §7.4 EV m_eq (kg)', 1720.70, meqEv(I), 5e-3);
+check('R4 §11 LOW gear-1 factor', 1.145, meqIce(SETS.LOW, C.gears[0] * C.final) / C.m, 5e-4);
+check('R4 §11 HIGH gear-1 factor', 1.350, meqIce(SETS.HIGH, C.gears[0] * C.final) / C.m, 5e-4);
+// η-weighted variant (R4 §4.3): the engine and rotor terms multiplied by the drivetrain efficiency.
+const engTerm1 = (I.engine * (C.gears[0] * C.final) ** 2) / r2;
+const rotorTerm = (I.rotor * C.evRatio ** 2) / r2;
+console.log(`η-weighted: ICE gear-1 engine term ${fmt(C.iceEta * engTerm1, 2)} kg (lossless ${fmt(engTerm1, 2)}), factor ${fmt((C.m + I.wheels / r2 + C.iceEta * engTerm1) / C.m, 3)}; EV rotor term ${fmt(C.evEta * rotorTerm, 2)} kg`);
+check('R4 §7.2 η-weighted ICE gear-1 engine term (kg)', 304.03, C.iceEta * engTerm1, 5e-3);
+check('R4 §7.2 η-weighted ICE gear-1 factor', 1.208, (C.m + I.wheels / r2 + C.iceEta * engTerm1) / C.m, 5e-4);
+check('R4 §7.2 lossless minus η-weighted factor', 0.025, ((1 - C.iceEta) * engTerm1) / C.m, 5e-4);
+check('R4 §7.4 η-weighted EV rotor term (kg)', 30.06, C.evEta * rotorTerm, 5e-3);
 
 // ---------------------------------------------------------------------------
 // 3. Empirical passenger-car mass factor (Wong; excerpt only, R4 §9 "Unavailable evidence"):
@@ -170,6 +189,10 @@ for (const [name, s] of Object.entries(SETS)) {
   const me = meqEv(s);
   const t = evT100(me);
   console.log(`${name.padEnd(13)} m_eq ${fmt(me, 2)} kg  t100 ${fmt(t, 4)} s  (+${fmt(100 * (t / base - 1), 2)} %;  m_eq/m - 1 = ${fmt(100 * (me / C.m - 1), 2)} %)`);
+  // Identity (R4 §4.2): every force on the EV depends on v only (rolling resistance uses the
+  // physical m), so dv/dt = F(v)/m_eq and t100 scales exactly with m_eq/m. RK4 at a fixed step
+  // is linear in 1/m_eq only up to its truncation error, hence the 1e-6 relative tolerance.
+  check(`${name}: t100(m_eq)/t100(m) = m_eq/m (identity)`, me / C.m, t / base, 1e-6);
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAIL`}`);
