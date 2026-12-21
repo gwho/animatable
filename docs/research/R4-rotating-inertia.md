@@ -68,10 +68,10 @@ $$F_x = \frac{\eta\, i_g i_f}{r}\,(\tau_e - J_e \dot\omega_e) \;\Rightarrow\; m_
 
 If instead the loss is tied to the engine torque only, the inertial torque passes without loss (**lossless form**, $J_e (i_g i_f)^2/r^2$). Both forms conserve energy if booked consistently. Under the model's own loss assumption (a fixed fraction $\eta$ of the torque *entering* the gearbox is passed on), the **η-weighted form is the consistent derivation** and the lossless form is a simplification. The lossless form is still defensible as a modelling choice (§12), but it is the less faithful of the two. In bookkeeping terms:
 
-- **η-weighted:** the vehicle boundary sees $\tfrac12 \eta J_e \omega_e^2$ of engine energy. The remaining $(1-\eta)$ share is gearbox loss on the inertial power, upstream.
+- **η-weighted:** $\eta J_e$ is an *effective coefficient* in the acceleration equation, not a change to the engine's energy, which stays physically $\tfrac12 J_e\omega_e^2$. The gearbox loss power is $(1-\eta)(\tau_e - J_e\dot\omega_e)\,\omega_e$: while the engine speeds up, its inertial power never enters the gearbox, so it *reduces* the loss compared with $(1-\eta)\tau_e\omega_e$. It is not an extra dissipated share of the stored energy.
 - **Lossless:** the booked rotational energy is exactly the physical $\tfrac12 J_e\omega_e^2$.
 
-While decelerating, power flows from the wheels to the engine. A proportional-loss model then gives $1/\eta$ on that path, not $\eta$, so the η-weighted form itself becomes direction-dependent. The model applies $\eta$ in both directions today (TD-12), which is why this question belongs with B11.
+When power flows from the wheels to the engine (for example engine braking, $\tau_e - J_e\dot\omega_e < 0$), a proportional-loss model gives $1/\eta$ on that path, not $\eta$, so the η-weighted form itself becomes direction-dependent. Deceleration alone does not decide this: with a locked clutch, zero engine torque and $\dot\omega_e < 0$, the gearbox input torque $-J_e\dot\omega_e$ is positive, so the slowing engine still delivers power to the wheels. The model applies $\eta$ in both directions today (TD-12), which is why this question belongs with B11.
 
 ### 4.4 Equivalent mass, physical mass and test weight [EMPIRICAL + UNVERIFIED interpretation]
 
@@ -178,7 +178,7 @@ The engine-side inertia in the low gears dominates the uncertainty. The range LO
 2. **D5-3** [RECOMMENDATION]: **lossless reflection.** Reasons:
    - the η-weighted form is the consistent one under today's loss model (§4.3), so this is a simplification, chosen knowingly;
    - the effect (0.025 in first gear's factor, 0.1 % for the EV) is roughly an order of magnitude (about 8×) smaller than the LOW–HIGH parameter range (0.205);
-   - $\eta$ is itself a lumped constant with an open direction problem (TD-12): while decelerating, a proportional-loss model would need $1/\eta$, so a correct η-weighted form needs B11's direction-dependent efficiency first;
+   - $\eta$ is itself a lumped constant with an open direction problem (TD-12): when power flows from the wheels to the engine, a proportional-loss model would need $1/\eta$, so a correct η-weighted form needs B11's direction-dependent efficiency first;
    - an independent kinematic oracle works for either form ($\tfrac12 J\omega^2$ or $\tfrac12 \eta J\omega^2$), so testability does not decide it.
 
    An unverified lead only: search excerpts of U1 suggest a textbook form that keeps $\eta$ on the engine torque (§9); nothing here rests on it.
@@ -217,7 +217,7 @@ For P2 (in its own PR):
 ## Reproduction
 
 - **Command:** `node docs/research/experiments/R4-rotating-inertia.mjs`
-- **Inputs, expected results, actual results, tolerances:** printed by the experiment; 42 checks, `ALL PASS` at `506611a`.
+- **Inputs, expected results, actual results, tolerances:** printed by the experiment; 41 checks, `ALL PASS` at `506611a`.
 - **Software:** Node 22.23.5, TypeScript as locked in `package-lock.json`, Linux.
 - **Production comparison:** `npx tsc src/physics/index.ts --ignoreConfig --outDir <tmp> --module commonjs --target es2022` (read-only build; the script requires the output).
 
@@ -228,7 +228,7 @@ Reviewer: a separate Claude reviewer instance that did not write the report, giv
 ### Reviewer findings
 
 1. **Blocking.** Executive summary gave the η difference as "about 0.05" in first gear's factor; it is 0.025.
-2. **Should-fix.** Under the model's own loss assumption the η-weighted form is the consistent derivation; the report did not say so, the oracle argument applies to both forms, and the U1 reason rested on an unopened source. Deceleration would need $1/\eta$.
+2. **Should-fix.** Under the model's own loss assumption the η-weighted form is the consistent derivation; the report did not say so, the oracle argument applies to both forms, and the U1 reason rested on an unopened source. Reverse power flow would need $1/\eta$.
 3. **Should-fix.** The EV "same fraction" result is an identity ($t_{100} \propto m_{eq}$), not a measurement, and the script did not assert it.
 4. **Should-fix.** Clutch disc and input shaft stay coupled during slip; lumping them into $J_e$ drops 17–35 kg in first gear.
 5. **Should-fix.** The empirical $\gamma_m$ implies wheel and engine inertias above the HIGH bounds; not discussed.
@@ -238,11 +238,11 @@ Reviewer: a separate Claude reviewer instance that did not write the report, giv
 ### Author responses
 
 1. Fixed (§1).
-2. Accepted. §4.3 now says the η-weighted form is consistent and lossless is a simplification, and adds the deceleration ($1/\eta$) point. §12 rewritten: reason "testability" dropped as non-deciding, U1 demoted to an unverified lead. The recommendation (lossless) stands, on simplicity and the size of the effect relative to the parameter spread, until B11.
+2. Accepted. §4.3 now says the η-weighted form is consistent and lossless is a simplification, and adds the reverse-power-flow ($1/\eta$) point. §12 rewritten: reason "testability" dropped as non-deciding, U1 demoted to an unverified lead. The recommendation (lossless) stands, on simplicity and the size of the effect relative to the parameter spread, until B11.
 3. Accepted. Identity stated in §4.2 and §1; §13 test reframed as an analytic oracle; the experiment now asserts $t_{100}(m_{eq})/t_{100}(m) = m_{eq}/m$ to $10^{-6}$ for each set.
 4. Accepted. §4.4 item 4 now separates $J_{in}$ (coupled whenever a gear is engaged) and states the error of lumping it into $J_e$. Carried to the ADR 0013 revision as an open design point.
 5. Accepted. §9 U2 notes the implied values and that the range may be biased low; not widened because the form is unverified.
-6. Accepted. The experiment now checks all vehicle constants and $\eta_{ICE}$ against production, replaces the tautological checks with checks against the report's typed values, and asserts the η-weighted numbers (42 checks, `ALL PASS`).
+6. Accepted. The experiment now checks all vehicle constants and $\eta_{ICE}$ against production, replaces the tautological checks with checks against the report's typed values, and asserts the η-weighted numbers (41 checks, `ALL PASS`).
 7. All fixed.
 
 ### Unresolved disagreements

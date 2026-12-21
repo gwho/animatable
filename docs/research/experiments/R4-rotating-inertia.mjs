@@ -24,7 +24,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-let buildDir = process.env.R4_BUILD_DIR;
+// Resolve a relative override: createRequire needs an absolute path.
+let buildDir = process.env.R4_BUILD_DIR ? resolve(process.env.R4_BUILD_DIR) : undefined;
 if (!buildDir) {
   buildDir = mkdtempSync(join(tmpdir(), 'r4-physics-'));
   execFileSync('npx', ['tsc', 'src/physics/index.ts', '--ignoreConfig', '--outDir', buildDir, '--module', 'commonjs', '--target', 'es2022'], { cwd: repoRoot, stdio: 'inherit' });
