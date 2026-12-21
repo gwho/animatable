@@ -45,4 +45,4 @@ jobs:
         run: npm ci
 
       - name: verify:historical
-        run: npm run verify:historical -- ${{ github.planted_typo }}
+        run: npm run verify:historical
