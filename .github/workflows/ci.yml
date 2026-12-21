@@ -30,6 +30,26 @@ jobs:
           # so don't leave the job token in .git/config.
           persist-credentials: false
 
+      # Workflow linter (TD-21, #113): parses the workflows the way GitHub does and
+      # catches bad expressions, unknown contexts, wrong `needs` and untrusted input
+      # in scripts. Pinned release; the archive must match the SHA-256 recorded here
+      # before it is unpacked or run, so a replaced release asset cannot execute.
+      # To upgrade, change both values from the release's checksums file.
+      # The shellcheck and pyflakes integrations are off: the runner image's versions
+      # are not pinned, so their findings could change without a commit here.
+      - name: Lint workflows (actionlint)
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -version
+          "$RUNNER_TEMP/actionlint" -no-color -shellcheck= -pyflakes=
+
       # Node 22 matches local development; the npm cache keys on package-lock.json.
       - uses: actions/setup-node@v7
         with:
