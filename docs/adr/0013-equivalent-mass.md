@@ -2,7 +2,7 @@
 
 - **Status:** Proposed (accepted on the merge of the P2 PR, #117)
 - **Date:** 2026-12-22
-- **Text:** revision 2.2: the owner-approved revision 2.1 (2026-12-22), brought into line with the code. What changed is listed at the end.
+- **Text:** revision 2.3: the owner-approved revision 2.1 (2026-12-22), brought into line with the code. What changed is listed at the end.
 - **Evidence:** research report R4 (`docs/research/R4-rotating-inertia.md`); measured numbers from `docs/research/experiments/P2-equivalent-mass.mjs`
 - **Owner decisions:** D5-3 lossless reflection, D5-9 `gearboxInputKgM2`, D5-10 downshift at the step start, D5-11 located lock-up and release
 
@@ -108,7 +108,7 @@ Not every coupling change is speed-matched. In the cases below the model forces 
 | S7 | `setVehicleSpeed` | Every coupled part jumps with $v$ | None (a test teleport) |
 | S8 | Park pawl | The car and every coupled part stop in one step | Pawl impact |
 | S9 | Clutch release while stalled (setter) | Engine set to idle; at the next step the clutch opens or slips, or stays locked if the wheels already turn it at the slip target or faster | Restart |
-| S10 | Late detection: crossings after the event cap, and every setter-driven change | Coupling changes at the step boundary, not at its crossing | Continuous engagement |
+| S10 | Late detection: crossings after the event cap or exactly at a step's end, and every setter-driven change | Coupling changes at the step boundary, not at its crossing | Continuous engagement |
 | S11 | Selector change D ↔ R at low speed (allowed below the B2 thresholds) | Input side reverses its reflected ratio instantly; engine re-evaluated | Gear clash or creep |
 
 The located lock-up and release (§4.3) are the only genuinely speed-matched couplings: at the crossing, the prescribed slip speed equals the coupled speed.
@@ -148,6 +148,8 @@ At a sub-interval boundary $t$:
    - **Simultaneous events**, the same $s^*$ to within one ULP of the step time: shift end first, then upshift onset, then lock-up or release.
    - Lock-up and release cannot both be due in one sub-interval, because the acceleration is constant over a sub-interval (explicit Euler), so only one threshold direction can be crossed.
    - The probe runs on a scratch copy of the drivetrain before step 3's live call; both see the same state, so the order of effects is as listed.
+   - **The search uses the state that call will leave, not the state it starts from.** A control can cancel a running shift (`locked-4th`, N, P, R), and the call can change down. So a cancelled shift counts as over and its old timer is no event, and the onset and clutch thresholds use the probed gear. Without an engine inertia, the step is still cut at the old timer, as since B9 (an extra Euler sub-step), because the default results are pinned.
+   - **A crossing exactly at the end of a step belongs to the next step.** Until then the clutch reports slipping or locked as before, and the ledger holds the same coupled set. So a `setVehicleSpeed` in between moves that set, and the engine joins or leaves at the new speed. An onset or shift end at the end of a step is applied there, because it changes the shift state itself; an engine that locks after a shift end also waits for the next call.
    - Several changes at one instant are booked separately. They sum to the net change, because $v(t)$ is common to all of them.
 
 #### 4.3 Clutch lock-up and release (D5-11)
@@ -226,7 +228,9 @@ The cap is a **guard, not a bound that valid parameters respect**.
 - A second clutch crossing needs another gear's threshold (after a downshift) or an onset. Adjacent gears put the lowest target, 800 rpm, at least 1.2 m/s apart, which needs 12 m/s²; the car slows at about 1.6 m/s² there on the steepest grade.
 - A lock-up and an onset are 8.5 m/s apart in first gear; the largest acceleration, about 8 m/s², covers 0.8 m/s.
 
-So the longest orders are shift end then clutch, and shift end then onset. A sweep in the tests, and 1.2 million random steps in the independent review, never exceeded two.
+Controls act only between steps, so they cannot add events within one. A control that cancels a shift removes events: outside automatic D, at most one crossing is left.
+
+So the longest orders are shift end then clutch, and shift end then onset. Sweeps in the tests, and random steps in two independent reviews (1.2 million, then about 29 million with controls set at any moment), never exceeded two.
 
 **Extreme but valid parameters go further.** A 20 kg car does shift end, lock-up and onset in one step. Under gravity of 1,000 m/s² the car releases, downshifts (which leaves the clutch locked) and releases again through four gears in 0.1 s, which reaches the cap. The rest of that step then runs unsplit: later changes are noticed at the next drivetrain call (S10). The state stays finite and the ledger closes. The cap stays at 4 because it costs nothing in any realistic run, and raising it would only move the point where absurd parameters reach it.
 
@@ -266,7 +270,7 @@ Oracles never import `equivalentMassKg`, the coupling predicate or any productio
 In the repository:
 
 - T1–T18 in `equivalentMass.test.ts`, `rotatingInertia.test.ts`, `rotatingInertiaEvents.test.ts` and `rotatingInertiaConvergence.test.ts`;
-- mutants M49–M62 in `scripts/mutation-probe.mjs`;
+- mutants M49–M63 in `scripts/mutation-probe.mjs`;
 - convergence: first order for the EV and ICE 0–100 km/h, the ICE 400 m time and trap speed, and the clutch release on a grade. The coast-down is §4.4.
 
 ### 7. Worked examples (three-parameter cases, `gearboxInputKgM2 = 0`, wheels 3.6, engine 0.20)
@@ -319,4 +323,6 @@ No decision, equation, parameter or booking rule changed. Corrected or added whi
 - **§4.4, downshift.** Added the case where the lower gear also locks a slipping clutch.
 - **§6.1, reference model.** The EV reference is an independent Simpson quadrature of $dt = dv/a(v)$ instead of R4's RK4 model.
 - **§4.4, D5-10.** The exact coast-down reference, the measured convergence, and the owner's decision.
+- **§4.2, state used by the search.** The owner's review found that a control cancelling a shift hid a clutch crossing in the same step: the search read `isShifting` before the drivetrain cleared it. The energy ledger closed all the same. Fixed, with the same mistake in the onset search after a downshift (extreme parameters only).
+- **§4.2, crossing at a step's end.** The convention is now stated.
 - **Consequences.** Measured times and costs.
