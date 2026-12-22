@@ -428,6 +428,12 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   function stepIce(dt: number, selector: GearSelector): void {
     const c = state.controls;
     const ice = state.ice;
+    // Outside automatic D the next drivetrain call cancels a running shift: it is over
+    // before anything is searched for, and its old timer is no event. Without an engine
+    // inertia the step is still cut at that timer, as since B9 (one more Euler sub-step),
+    // because the default results are pinned.
+    const shiftsRun = selector === 'D' && c.iceGearMode === 'auto';
+    const cutsAtTimer = shiftsRun || !locatesClutch;
     let elapsed = 0;
     let left = dt;
     let clutchCrossing: ClutchCrossing | undefined;
@@ -444,12 +450,13 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       let h = left;
       let onset = false;
       clutchCrossing = undefined;
+      const wasShifting = ice.isShifting && shiftsRun;
       if (events < MAX_ICE_EVENTS_PER_STEP) {
-        if (ice.isShifting && ice.shiftTimerS < left) {
+        if (ice.isShifting && cutsAtTimer && ice.shiftTimerS < left) {
           h = ice.shiftTimerS; // the shift ends inside this step
         } else {
           const mayShift = canIceUpshift(ice, c.iceGearMode, selector);
-          const mayCross = locatesClutch && !ice.isShifting && !ice.isStalled && c.iceClutchMode === 'auto-slip' && selectorDirection(selector) !== 0;
+          const mayCross = locatesClutch && !wasShifting && !ice.isStalled && c.iceClutchMode === 'auto-slip' && selectorDirection(selector) !== 0;
           const a = mayShift || mayCross ? probeAcceleration(input) : Number.NaN;
           const crossing = mayShift ? upshiftCrossingS(input, a) : Infinity;
           if (crossing !== Infinity) {
@@ -464,11 +471,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
           }
         }
       }
-      const wasShifting = ice.isShifting;
       const wheelTorque = stepIceDrivetrain(ice, h === left ? input : { ...input, dt: h });
-      // A shift that ran out in this call was still in progress during the sub-interval
-      // it describes; one cancelled by a selector or gear-mode change was not.
-      const shiftEnded = wasShifting && !ice.isShifting && selector === 'D' && c.iceGearMode === 'auto';
+      // A shift that ran out in this call was still in progress during the sub-interval it describes.
+      const shiftEnded = wasShifting && !ice.isShifting;
       bookIceCoupling(selector, ice.isShifting || shiftEnded);
       const before = { d: ice.distanceM, v: ice.velocityMps };
       integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg);
