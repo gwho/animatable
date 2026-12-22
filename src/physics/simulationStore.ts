@@ -534,7 +534,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
    */
   function upshiftCrossingS(input: Readonly<IceDrivetrainInput>, a: number): number {
     const ice = state.ice;
-    const vStar = iceUpshiftSpeedMps(ice.gear);
+    const vStar = iceUpshiftSpeedMps(iceProbe.gear); // the gear after any downshift at this instant
     if (ice.velocityMps >= vStar) return Infinity; // the drivetrain starts it at the step start
     if (!(a > 0)) return Infinity;
     const s = (vStar - ice.velocityMps) / a;
