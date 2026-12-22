@@ -25,6 +25,7 @@ import {
   EV_DIRECTION_INHIBIT_MPS,
   stepEvDrivetrain,
   stepIceDrivetrain,
+  copyIceDrivetrainState,
   beginIceUpshift,
   canIceUpshift,
   iceOverallRatio,
@@ -40,6 +41,7 @@ import type {
   EvVehicleState,
   GearSelector,
   IceClutchMode,
+  IceDrivetrainState,
   IceGearMode,
   IceVehicleState,
   ViewId,
@@ -313,8 +315,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   // Per-store scratch for the EV torque-cliff step (allocation-free hot path).
   const evBoundary = createEvWheelBoundary();
-  // Scratch for the ICE upshift probe (B9): a copy of the drivetrain and its forces.
-  const iceProbe = createIceVehicleState();
+  // Scratch for the ICE event probe (B9, P2): a copy of the drivetrain and its forces.
+  const iceProbe = createIceDrivetrainState();
   const probeForces = createForceBreakdown();
   const iceCoupling: IceCoupling = { gear: 1, isShifting: false, clutchState: 'open', velocityMps: 0 };
   const evBoundaryResult = createBoundaryStepResult();
@@ -496,25 +498,24 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     iceMassKg = after;
   }
 
-  function iceCoupledMassKg(ice: Readonly<IceVehicleState>, selector: GearSelector, isShifting: boolean): number {
-    iceCoupling.gear = ice.gear;
+  function iceCoupledMassKg(drivetrain: Readonly<IceDrivetrainState>, selector: GearSelector, isShifting: boolean): number {
+    iceCoupling.gear = drivetrain.gear;
     iceCoupling.isShifting = isShifting;
-    iceCoupling.clutchState = ice.clutchState;
-    iceCoupling.velocityMps = ice.velocityMps;
+    iceCoupling.clutchState = drivetrain.clutchState;
+    iceCoupling.velocityMps = state.ice.velocityMps;
     return equivalentMassKg(params, 'ice', iceCoupling, selector);
   }
 
   /**
    * Acceleration (m/s²) the ICE will keep over the next sub-step, or NaN if the
-   * drivetrain starts an upshift at once. The probe runs the drivetrain on `iceProbe`, a scratch copy of the whole ICE
-   * state (shallow: its `forces` and `quarterMile` alias the live objects, which
-   * stepIceDrivetrain never writes), so the live state is untouched. Exact because
-   * the coupled drive torque does not depend on dt (only the Neutral free-rev and
-   * the clutch temperature do), so probing with `input.dt` gives the sub-step's torque.
+   * drivetrain starts an upshift at once. The probe runs the drivetrain on
+   * `iceProbe`, a scratch copy, so the live state is untouched. Exact because the
+   * coupled drive torque does not depend on dt (only the Neutral free-rev and the
+   * clutch temperature do), so probing with `input.dt` gives the sub-step's torque.
    */
   function probeAcceleration(input: Readonly<IceDrivetrainInput>): number {
     const ice = state.ice;
-    Object.assign(iceProbe, ice);
+    copyIceDrivetrainState(iceProbe, ice);
     const torque = stepIceDrivetrain(iceProbe, input);
     if (iceProbe.isShifting) return Number.NaN;
     const inertialMassKg = hasIceRotation ? iceCoupledMassKg(iceProbe, input.gearSelector, false) : massKg;

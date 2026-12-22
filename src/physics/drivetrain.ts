@@ -171,6 +171,23 @@ export function createIceDrivetrainState(): IceDrivetrainState {
   };
 }
 
+/** Copies the drivetrain into `to`. Written out because Object.assign dominated the cost of an event probe. */
+export function copyIceDrivetrainState(to: IceDrivetrainState, from: Readonly<IceDrivetrainState>): void {
+  to.gear = from.gear;
+  to.targetGear = from.targetGear;
+  to.engineRpm = from.engineRpm;
+  to.engineTorqueNm = from.engineTorqueNm;
+  to.isShifting = from.isShifting;
+  to.shiftTimerS = from.shiftTimerS;
+  to.isStalled = from.isStalled;
+  to.clutchState = from.clutchState;
+  to.clutchSlipPowerW = from.clutchSlipPowerW;
+  to.clutchTempC = from.clutchTempC;
+  to.clutchEnergyJ = from.clutchEnergyJ;
+  to.inputShaftRpm = from.inputShaftRpm;
+  to.isDirectionInhibited = from.isDirectionInhibited;
+}
+
 /** The clutch event a sub-interval ended on (P2, ADR 0013 §4.3). */
 export type ClutchCrossing = 'lock-up' | 'release';
 
