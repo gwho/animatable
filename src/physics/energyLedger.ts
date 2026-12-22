@@ -95,7 +95,8 @@ export function resetVehicleEnergyLedger(ledger: MutableVehicleEnergyLedger): vo
  * Books one integration sub-interval. `forces` are the forces that acted over
  * it (not the end-of-step telemetry), `v1Unconstrained` the Euler velocity
  * before any clamp or snap, `v1` the velocity the integrator wrote.
- * `inertialMassKg` is the m_eq the integrator used over the sub-interval.
+ * `inertialMassKg` is the m_eq the integrator used over the sub-interval; left
+ * out, nothing turns with the wheels (Lab 10 calls it this way).
  */
 export function addSubIntervalWork(
   ledger: MutableVehicleEnergyLedger,
@@ -106,7 +107,7 @@ export function addSubIntervalWork(
   h: number,
   massKg: number,
   drivelineEfficiency: number,
-  inertialMassKg: number,
+  inertialMassKg: number = massKg,
 ): void {
   const dx = 0.5 * (v0 + v1) * h;
   const tractiveJ = forces.tractiveN * dx;

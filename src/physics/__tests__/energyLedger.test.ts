@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EV_DRIVETRAIN_EFFICIENCY, ICE_DRIVETRAIN_EFFICIENCY } from '../drivetrain';
-import { ENERGY_LEDGER_FIELDS, ledgerResidualJ, ledgerWorkMagnitudeJ, type VehicleEnergyLedger } from '../energyLedger';
+import { ENERGY_LEDGER_FIELDS, addSubIntervalWork, createVehicleEnergyLedger, ledgerResidualJ, ledgerWorkMagnitudeJ, type VehicleEnergyLedger } from '../energyLedger';
 import { PARK_PAWL_ENGAGE_MPS, createSimulationStore, type SimulationStore, type SimulationStoreOptions } from '../simulationStore';
 import {
   computeLongitudinalForces,
@@ -515,5 +515,16 @@ describe('energy ledger: numerical accuracy (not closure)', () => {
     const [w1, w2, w4] = [drag(60), drag(120), drag(240)];
     const ratio = (w1 - w2) / (w2 - w4);
     expect(Math.abs(ratio - 2)).toBeLessThan(0.1);
+  });
+});
+
+describe('energy ledger: addSubIntervalWork called without an inertial mass', () => {
+  it('nothing turns with the wheels: finite, no rotational energy (Lab 10 calls it this way)', () => {
+    const ledger = createVehicleEnergyLedger();
+    const forces = { tractiveN: 0, aeroN: 0, rollingN: -200, gradeN: 0, netN: -200, accelerationMps2: -0.125 };
+    addSubIntervalWork(ledger, forces, 0.001, -0.0115, 0, 0.1, 1_600, 0.88); // stopped by the zero-speed clamp
+    expect(ledger.rotationalKineticEnergyJ).toBe(0);
+    expect(ledger.constraintWorkJ).toBeCloseTo(0.5 * 1_600 * 0.001 * 0.0115, 12);
+    expect(ledger.kineticEnergyJ).toBe(0);
   });
 });
