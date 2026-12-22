@@ -295,6 +295,25 @@ describe('controls set at any moment: the next step equals its split', () => {
     });
   }
 
+  // Found by the independent review. The integrator stops a car whose speed changes sign, so in this step it never gets past 0.
+  for (const gear of [1, 6]) {
+    it(`a very light car rolling back in D, from ${gear === 1 ? '1st' : '6th'}: it stops at 0, so no upshift starts at standstill`, () => {
+      const build: Build = () => {
+        const store = make({ throttle: 1 }, { vehicle: { massKg: 60 } });
+        const { ice } = store.getMutableState();
+        runUntil(store, 0.02, () => ice.gear === gear && !ice.isShifting);
+        store.setVehicleSpeed(-0.1);
+        return store;
+      };
+      const store = build();
+      store.step(0.1);
+      const { ice } = store.getMutableState();
+      expect(ice.velocityMps).toBe(0);
+      expect([ice.gear, ice.isShifting]).toEqual([1, false]);
+      expect(check(build, 0.1)).toEqual([]);
+    });
+  }
+
   it('a crossing exactly at the end of a step belongs to the next step: until then the clutch slips and the books say so', () => {
     const build: Build = () => {
       const store = make({ throttle: 1 });
