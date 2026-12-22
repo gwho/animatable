@@ -2,6 +2,9 @@
  * Rotating parts as an equivalent mass (P2, #117; ADR 0013).
  * Pure TypeScript — no React, no DOM.
  */
+import { EV_REDUCTION_RATIO, iceOverallRatio, selectorDirection } from './drivetrain';
+import type { SimParams } from './params';
+import type { ClutchState, GearSelector } from './types';
 
 /** Rotational inertias of the whole car (kg·m²), each about its own axis. 0 = not modelled. */
 export interface InertiaParams {
@@ -22,3 +25,48 @@ export const INERTIA_PARAMS: Readonly<InertiaParams> = Object.freeze({
   engineKgM2: 0,
   evRotorKgM2: 0,
 });
+
+/** What decides whether the ICE's rotating parts turn with the wheels. An `IceVehicleState` satisfies it. */
+export interface IceCoupling {
+  gear: number;
+  isShifting: boolean;
+  clutchState: ClutchState;
+  velocityMps: number;
+}
+
+/**
+ * The mass that has the same kinetic energy as the car and every part turning
+ * with its wheels: m_eq = m + Σ J·G²/r², G the part's speed ratio to the wheels.
+ * Only the inertial term uses it; weight and rolling resistance keep m.
+ *
+ * ICE coupling (`selector` is the Effective Gear: N while a direction change is inhibited):
+ *  - wheels: always;
+ *  - input side: a gear engaged and no shift running, for any sign of the speed
+ *    (rolling against the gear really turns the shaft backwards), clutch open or not;
+ *  - engine: also needs a locked clutch and motion in the selected direction,
+ *    because the model holds an engine driven backwards at 0 rpm.
+ *
+ * The reflection is lossless (owner decision D5-3): an approximation until the
+ * driveline efficiency depends on the power-flow direction (B11).
+ */
+export function equivalentMassKg(params: Readonly<SimParams>, car: 'ev'): number;
+export function equivalentMassKg(params: Readonly<SimParams>, car: 'ice', coupling: Readonly<IceCoupling>, selector: GearSelector): number;
+export function equivalentMassKg(
+  params: Readonly<SimParams>,
+  car: 'ice' | 'ev',
+  coupling?: Readonly<IceCoupling>,
+  selector: GearSelector = 'N',
+): number {
+  const { massKg, wheelRadiusM: r } = params.vehicle;
+  const { wheelsKgM2, gearboxInputKgM2, engineKgM2, evRotorKgM2 } = params.inertia;
+  if (car === 'ev') return massKg + (wheelsKgM2 + evRotorKgM2 * EV_REDUCTION_RATIO * EV_REDUCTION_RATIO) / (r * r);
+
+  const direction = selectorDirection(selector);
+  let gearedKgM2 = 0;
+  if (coupling && direction !== 0 && !coupling.isShifting) {
+    const engineTurns = coupling.clutchState === 'locked' && direction * coupling.velocityMps > 0;
+    const ratio = iceOverallRatio(coupling.gear, direction);
+    gearedKgM2 = (gearboxInputKgM2 + (engineTurns ? engineKgM2 : 0)) * ratio * ratio;
+  }
+  return massKg + (wheelsKgM2 + gearedKgM2) / (r * r);
+}

@@ -96,6 +96,11 @@ export function getIceGearRatio(gear: number): number {
   return ICE_GEAR_RATIOS[index] ?? 1;
 }
 
+/** Overall ratio (gearbox × final drive) from the wheels to the input shaft, in the selected direction. */
+export function iceOverallRatio(gear: number, direction: -1 | 0 | 1): number {
+  return (direction < 0 ? ICE_REVERSE_RATIO : getIceGearRatio(gear)) * ICE_FINAL_DRIVE;
+}
+
 /**
  * Engine speed imposed by the wheels through a fully locked clutch.
  * Only motion in the selected direction spins the engine forwards; motion
@@ -231,8 +236,7 @@ function computeIceWheelTorque(
     state.targetGear = state.gear;
   }
 
-  const overall = (gear: number): number =>
-    (isReverse ? ICE_REVERSE_RATIO : getIceGearRatio(gear)) * ICE_FINAL_DRIVE;
+  const overall = (gear: number): number => iceOverallRatio(gear, direction);
   const coupled = (gear: number): number => wheelCoupledRpm(v, direction, overall(gear));
   const inputShaft = (gear: number): number => signedInputShaftRpm(v, direction, overall(gear));
 
