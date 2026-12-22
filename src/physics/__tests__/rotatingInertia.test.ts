@@ -138,6 +138,8 @@ describe('T18: the EV torque cliff (ADR 0008) with the rotor on', () => {
 
 const J = ILLUSTRATIVE;
 const J_BOTH = J.engineKgM2 + J.gearboxInputKgM2;
+/** First gear, clutch slipping or open: wheels and input side (ADR 0013 §1.3). */
+const m1st = 1_714.974121;
 
 /** What the test says turns with the wheels now, from discrete public state and the sign of v only. */
 function icePartsNow(store: SimulationStore): IceParts {
@@ -250,5 +252,85 @@ describe('T4: 1→2 upshift', () => {
     stepUntil(store, 1 / 60, () => ice.isShifting);
     store.step(1 / 60);
     expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_689.0625, 10);
+  });
+});
+
+describe('T13: setVehicleSpeed moves whatever is coupled; the next step re-judges at the new speed', () => {
+  const m = { wheels: 1_689.0625, slipping: 1_714.974121, locked: 2_060.462402 };
+
+  it('before any step, D: wheels and input side are already coupled, so external work is ½·1,714.974·v²', () => {
+    const store = make({ throttle: 1 });
+    store.setVehicleSpeed(5);
+    expect(store.getEnergyLedger().ice.externalWorkJ).toBeCloseTo(0.5 * m.slipping * 25, 4);
+    expect(coupling(store)).toBe(0);
+    store.step(1 / 60);
+    expect(coupling(store)).toBeCloseTo(0, 6); // 5 m/s is below 2,800 rpm: still slipping
+    expectIceClosed(store);
+  });
+
+  it('before any step, N: wheels only', () => {
+    const store = make({ gearSelector: 'N' });
+    store.setVehicleSpeed(5);
+    expect(store.getEnergyLedger().ice.externalWorkJ).toBeCloseTo(0.5 * m.wheels * 25, 4);
+    store.step(1 / 60);
+    expect(coupling(store)).toBe(0);
+    expectIceClosed(store);
+  });
+
+  it('locked → below the target: external work with the engine in, then −½·J_e·ω² at the new speed', () => {
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.clutchState === 'locked');
+    const [v0, x0, c0] = [ice.velocityMps, store.getEnergyLedger().ice.externalWorkJ, coupling(store)];
+    store.setVehicleSpeed(4);
+    expect(store.getEnergyLedger().ice.externalWorkJ - x0).toBeCloseTo(0.5 * m.locked * (16 - v0 * v0), 3);
+    store.step(1 / 60);
+    expect(coupling(store) - c0).toBeCloseTo(-spinEnergyJ(J.engineKgM2, omegaAt(4, 13.3)), 6);
+    expectIceClosed(store);
+  });
+
+  it('during a shift: wheels only', () => {
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.isShifting);
+    const [v0, x0] = [ice.velocityMps, store.getEnergyLedger().ice.externalWorkJ];
+    store.setVehicleSpeed(18);
+    expect(store.getEnergyLedger().ice.externalWorkJ - x0).toBeCloseTo(0.5 * m.wheels * (324 - v0 * v0), 4);
+    stepUntil(store, 1 / 60, () => !ice.isShifting);
+  });
+});
+
+describe('T14: reset and isolation', () => {
+  it('reset mid-shift: the ledger is zero and the next launch repeats the first one exactly', () => {
+    const run = (store: SimulationStore): string => {
+      for (let i = 0; i < 200; i += 1) store.step(1 / 60);
+      return JSON.stringify([store.getMutableState(), store.getEnergyLedger()]);
+    };
+    const used = make({ throttle: 1 });
+    const { ice } = used.getMutableState();
+    stepUntil(used, 1 / 60, () => ice.isShifting);
+    used.reset();
+    expect(Object.values(JSON.parse(JSON.stringify(used.getEnergyLedger().ice)) as object).every((x) => x === 0)).toBe(true);
+    expect(run(used)).toBe(run(make({ throttle: 1 })));
+  });
+
+  it('reset, then setVehicleSpeed: the external work is that of a fresh store', () => {
+    const used = make({ throttle: 1 });
+    for (let i = 0; i < 100; i += 1) used.step(1 / 60);
+    used.reset();
+    used.setVehicleSpeed(5);
+    expect(used.getEnergyLedger().ice.externalWorkJ).toBeCloseTo(0.5 * m1st * 25, 4);
+  });
+
+  it('two stores with different inertias do not affect each other', () => {
+    const alone = make({ throttle: 1 });
+    const [a, b] = [make({ throttle: 1 }), make({ throttle: 1 }, { ...J, engineKgM2: 0.3 })];
+    for (let i = 0; i < 300; i += 1) {
+      alone.step();
+      a.step();
+      b.step();
+    }
+    expect(a.getMutableState().ice.velocityMps).toBe(alone.getMutableState().ice.velocityMps);
+    expect(b.getMutableState().ice.velocityMps).toBeLessThan(a.getMutableState().ice.velocityMps);
   });
 });
