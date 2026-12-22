@@ -246,6 +246,18 @@ describe('controls set at any moment: the next step equals its split', () => {
     expect(most).toBeLessThanOrEqual(2);
   }, 30_000);
 
+  it('a step that begins with a downshift looks for the next onset in the gear it lands in (a 100 kg car: nothing heavier gets that far)', () => {
+    const build: Build = () => {
+      const store = make({ throttle: 1 }, { vehicle: { massKg: 100 } });
+      store.setVehicleSpeed(15.7);
+      for (let i = 0; i < 4; i += 1) store.step(0.1);
+      store.setVehicleSpeed(7.97); // 2nd turns 1,998 rpm: down to 1st at once
+      return store;
+    };
+    expect(build().getMutableState().ice.gear).toBe(2);
+    expect(check(build, 0.1)).toEqual(['onset']);
+  });
+
   it('a crossing exactly at the end of a step belongs to the next step: until then the clutch slips and the books say so', () => {
     const build: Build = () => {
       const store = make({ throttle: 1 });
