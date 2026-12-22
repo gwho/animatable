@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers (M41–M48 from Wave 4, M49–M64 from P2). The test pins a hash of M1–M40.
+// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -87,7 +87,7 @@ export const MUTANTS = [
  ['M46 ledger rolling work drops dx', 'energyLedger.ts', 'ledger.rollingWorkJ += forces.rollingN * dx;', 'ledger.rollingWorkJ += forces.rollingN;'],
  ['M47 ledger driveline loss sign', 'energyLedger.ts', 'tractiveJ * (1 / drivelineEfficiency - 1)', 'tractiveJ * (1 - 1 / drivelineEfficiency)'],
  ['M48 crossing located at the step end', 'vehicleDynamics.ts', 'const tc = clamp((vb - v0) / a0, 0, step);', 'const tc = step;'],
- // M49–M64 (P2, #117; design §6): equivalent mass, coupling rules, coupling work.
+ // M49–M65 (P2, #117; design §6): equivalent mass, coupling rules, coupling work.
  ['M49 inertial term uses m', 'vehicleDynamics.ts', 'netN / inertialMassKg; // rotating', 'netN / m; // rotating'],
  ['M50 gravity uses m_eq', 'vehicleDynamics.ts', 'const gradeN = -m * g', 'const gradeN = -inertialMassKg * g'],
  ['M51 rolling resistance uses m_eq', 'vehicleDynamics.ts', 'params.rollingResistanceCoefficient * m * g', 'params.rollingResistanceCoefficient * inertialMassKg * g'],
@@ -104,6 +104,7 @@ export const MUTANTS = [
  ['M62 EV rotor out in N and under a B2 latch', 'simulationStore.ts', 'evLedger, bookEv, evMassKg, evBoundary', "evLedger, bookEv, evSelector === 'N' ? evMassKg - (params.inertia.evRotorKgM2 * EV_REDUCTION_RATIO ** 2) / WHEEL_RADIUS_M ** 2 : evMassKg, evBoundary"],
  ['M63 clutch search trusts a shift that a control cancels', 'simulationStore.ts', 'locatesClutch && !wasShifting', 'locatesClutch && !ice.isShifting'],
  ['M64 onset search ruled out by the gear before a downshift', 'simulationStore.ts', ' || leavesIceTopGear(ice, input)', ''],
+ ['M65 onset searched through a change of direction', 'simulationStore.ts', '!(a > 0) || ice.velocityMps < 0', '!(a > 0)'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */

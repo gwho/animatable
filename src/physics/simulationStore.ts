@@ -537,7 +537,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const ice = state.ice;
     const vStar = iceUpshiftSpeedMps(iceProbe.gear); // the gear after any downshift at this instant
     if (ice.velocityMps >= vStar) return Infinity; // the drivetrain starts it at the step start
-    if (!(a > 0)) return Infinity;
+    if (!(a > 0) || ice.velocityMps < 0) return Infinity; // a car rolling back is stopped at 0 first
     const s = (vStar - ice.velocityMps) / a;
     return s <= input.dt ? s : Infinity;
   }
