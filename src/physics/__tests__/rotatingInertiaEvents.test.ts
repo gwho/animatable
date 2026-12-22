@@ -34,7 +34,7 @@ function nextEvent(replay: Build, leftS: number): { kind: Kind; s: number } | nu
   // Not shifting any more: a control cancelled it, and its old timer means nothing.
   if (ice.isShifting) return now.ice.isShifting && now.ice.shiftTimerS < leftS ? { kind: 'shift end', s: now.ice.shiftTimerS } : null;
   const direction = controls.gearSelector === 'D' ? 1 : controls.gearSelector === 'R' ? -1 : 0;
-  if (direction * v < 0) return null; // moving against the gear: the integrator stops the car at 0 before any threshold
+  if (direction * v < -1e-9) return null; // moving against the gear: the integrator stops the car at 0 before any threshold
   const a = ice.accelerationMps2;
   const found: { kind: Kind; s: number }[] = [];
   if (direction === 1 && controls.iceGearMode === 'auto' && ice.gear < 6 && a > 0) {

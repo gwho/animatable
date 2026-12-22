@@ -36,7 +36,7 @@ import {
   type ClutchCrossing,
   type IceDrivetrainInput,
 } from './drivetrain';
-import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS } from './math';
+import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS, ZERO_VELOCITY_EPSILON } from './math';
 import { EV_POLE_PAIRS, ICE_IDLE_RPM, getEvElectromagneticsAtTorque, getEvTorqueDiscontinuity } from './powertrains';
 import type {
   EvVehicleState,
@@ -537,7 +537,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const ice = state.ice;
     const vStar = iceUpshiftSpeedMps(iceProbe.gear); // the gear after any downshift at this instant
     if (ice.velocityMps >= vStar) return Infinity; // the drivetrain starts it at the step start
-    if (!(a > 0) || ice.velocityMps < 0) return Infinity; // a car rolling back is stopped at 0 first
+    if (!(a > 0) || ice.velocityMps < -ZERO_VELOCITY_EPSILON) return Infinity; // a car rolling back is stopped at 0 first
     const s = (vStar - ice.velocityMps) / a;
     return s <= input.dt ? s : Infinity;
   }
@@ -555,7 +555,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const v = direction * input.velocityMps; // speed in the selected direction
     const closing = direction * a;
     const targetMps = (rpmToRadPerS(iceSlipTargetRpm(input.throttle)) * WHEEL_RADIUS_M) / iceOverallRatio(iceProbe.gear, direction);
-    if (v < 0 || !(iceProbe.clutchState === 'locked' ? closing < 0 : closing > 0)) return Infinity;
+    if (v < -ZERO_VELOCITY_EPSILON || !(iceProbe.clutchState === 'locked' ? closing < 0 : closing > 0)) return Infinity;
     const s = Math.max(0, (targetMps - v) / closing); // 0 when rounding left v a hair past the target
     return s < input.dt ? s : Infinity;
   }
