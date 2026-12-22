@@ -1,14 +1,17 @@
 /**
  * Simulation parameters, injected once at store creation (P1, #68; ADR 0007).
  *
- * P1 defines only the vehicle group. Each later feature PR adds the group its
- * slice needs (inertias, battery, motor) with its own defaults and tests.
+ * P1 defines the vehicle group and P2 the inertia group (ADR 0013). Each later
+ * feature PR adds the group its slice needs with its own defaults and tests.
  * Pure TypeScript — no React, no DOM.
  */
+import { INERTIA_PARAMS, type InertiaParams } from './equivalentMass';
 import { VEHICLE_PARAMS, type VehicleParams } from './vehicleDynamics';
 
 export interface SimParams {
   readonly vehicle: Readonly<VehicleParams>;
+  /** Rotational inertias, all 0 by default (ADR 0013). */
+  readonly inertia: Readonly<InertiaParams>;
 }
 
 /**
@@ -16,7 +19,7 @@ export interface SimParams {
  * object), so the default path runs the same operations on the same values
  * and stays bit-identical to the pre-P1 store.
  */
-export const DEFAULT_PARAMS: Readonly<SimParams> = Object.freeze({ vehicle: VEHICLE_PARAMS });
+export const DEFAULT_PARAMS: Readonly<SimParams> = Object.freeze({ vehicle: VEHICLE_PARAMS, inertia: INERTIA_PARAMS });
 
 /**
  * Vehicle fields a caller may override. The wheel radius is excluded: the
@@ -27,6 +30,7 @@ export type VehicleParamOverrides = Partial<Omit<VehicleParams, 'wheelRadiusM'>>
 
 export interface SimParamOverrides {
   vehicle?: VehicleParamOverrides;
+  inertia?: Partial<InertiaParams>;
 }
 
 type Bound = 'positive' | 'non-negative';
@@ -40,7 +44,14 @@ const VEHICLE_BOUNDS: Readonly<Record<keyof VehicleParamOverrides, Bound>> = Obj
   gravityMps2: 'positive',
 });
 
-const GROUPS: readonly string[] = ['vehicle'];
+const INERTIA_BOUNDS: Readonly<Record<keyof InertiaParams, Bound>> = Object.freeze({
+  wheelsKgM2: 'non-negative',
+  gearboxInputKgM2: 'non-negative',
+  engineKgM2: 'non-negative',
+  evRotorKgM2: 'non-negative',
+});
+
+const GROUPS: readonly string[] = ['vehicle', 'inertia'];
 
 function fail(path: string, problem: string): never {
   throw new RangeError(`SimParams: ${path} ${problem}`);
@@ -83,6 +94,23 @@ function checkOwnKeys(path: string, value: object): void {
   }
 }
 
+/** Checks one group and returns its own overrides (empty when the group is absent). */
+function checkGroup(group: string, given: unknown, bounds: Readonly<Record<string, Bound>>): Record<string, unknown> {
+  if (given === undefined) return {};
+  if (!isPlainObject(given)) fail(group, 'must be a plain object');
+  checkOwnKeys(group, given);
+  const own: Record<string, unknown> = { ...given };
+  for (const key of Object.keys(own)) {
+    const path = `${group}.${key}`;
+    if (path === 'vehicle.wheelRadiusM') fail(path, 'is not overridable: the drivetrain reads WHEEL_RADIUS_M directly (ADR 0007)');
+    // Own keys only: `constructor`, `toString` and friends are inherited, not parameters.
+    const bound = Object.hasOwn(bounds, key) ? bounds[key] : undefined;
+    if (bound === undefined) fail(path, `is an unknown ${group} parameter`);
+    checkValue(path, own[key], bound);
+  }
+  return own;
+}
+
 /**
  * Merges `overrides` onto DEFAULT_PARAMS, validates every given field and
  * returns a new deep-frozen object. With no overrides (or empty groups) it
@@ -95,25 +123,14 @@ export function resolveSimParams(overrides: SimParamOverrides = {}): Readonly<Si
   if (!isPlainObject(overrides)) fail('params', 'must be a plain object');
   checkOwnKeys('params', overrides);
   for (const group of Object.keys(overrides)) {
-    if (!GROUPS.includes(group)) fail(group, `is an unknown parameter group (P1 has: ${GROUPS.join(', ')})`);
+    if (!GROUPS.includes(group)) fail(group, `is an unknown parameter group (known: ${GROUPS.join(', ')})`);
   }
-  if (overrides.vehicle !== undefined) {
-    if (!isPlainObject(overrides.vehicle)) fail('vehicle', 'must be a plain object');
-    checkOwnKeys('vehicle', overrides.vehicle);
-  }
+  const vehicle = checkGroup('vehicle', overrides.vehicle, VEHICLE_BOUNDS);
+  const inertia = checkGroup('inertia', overrides.inertia, INERTIA_BOUNDS);
+  if (Object.keys(vehicle).length === 0 && Object.keys(inertia).length === 0) return DEFAULT_PARAMS;
 
-  const vehicleOverrides: Record<string, unknown> = { ...overrides.vehicle };
-  const keys = Object.keys(vehicleOverrides);
-  if (keys.length === 0) return DEFAULT_PARAMS;
-
-  for (const key of keys) {
-    const path = `vehicle.${key}`;
-    if (key === 'wheelRadiusM') fail(path, 'is not overridable: the drivetrain reads WHEEL_RADIUS_M directly (ADR 0007)');
-    // Own keys only: `constructor`, `toString` and friends are inherited, not parameters.
-    if (!Object.hasOwn(VEHICLE_BOUNDS, key)) fail(path, 'is an unknown vehicle parameter');
-    checkValue(path, vehicleOverrides[key], VEHICLE_BOUNDS[key as keyof VehicleParamOverrides]);
-  }
-
-  const vehicle: VehicleParams = Object.freeze({ ...VEHICLE_PARAMS, ...(vehicleOverrides as VehicleParamOverrides) });
-  return Object.freeze({ vehicle });
+  return Object.freeze({
+    vehicle: Object.freeze({ ...VEHICLE_PARAMS, ...vehicle }),
+    inertia: Object.freeze({ ...INERTIA_PARAMS, ...inertia }),
+  });
 }

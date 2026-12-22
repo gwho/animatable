@@ -3,6 +3,7 @@ export * from './math';
 export * from './powertrains';
 export * from './drivetrain';
 export * from './vehicleDynamics';
+export * from './equivalentMass';
 export * from './curves';
 export * from './pmsm';
 export * from './simulationStore';
