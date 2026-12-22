@@ -74,6 +74,17 @@ export function worksJ(ledger: OracleLedger): { sum: number; magnitude: number }
   return { sum, magnitude };
 }
 
+/** Engine torque (Nm) between 800 and 3,800 rpm: a smoothstep 3x² − 2x³ from 180 to 360 Nm, scaled by the pedal. */
+export function engineTorqueNm(rpm: number, throttle: number): number {
+  const x = (rpm - 800) / 3_000;
+  return throttle * (180 + 180 * (3 * x * x - 2 * x * x * x));
+}
+
+/** Acceleration (m/s²) on the flat with `torque` at the engine side of overall ratio `ratio` (driveline efficiency 0.88). */
+export function driveAccelMps2(mEq: number, v: number, torque: number, ratio: number): number {
+  return ((torque * ratio * 0.88) / R - HALF_RHO_CDA * v * v - C_RR * MASS * G_GRAVITY) / mEq;
+}
+
 /** Time (s) to coast from v0 down to v1 on the flat with mass mEq, from m_eq·v̇ = −(k·v² + R) solved exactly. */
 export function coastTimeS(mEq: number, v0: number, v1: number): number {
   const rolling = C_RR * MASS * G_GRAVITY; // weight uses the car's own mass

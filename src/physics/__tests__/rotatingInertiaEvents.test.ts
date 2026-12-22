@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
-import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, iceKineticJ, omegaAt, radPerS, speedAt, spinEnergyJ, runUntil, worksJ } from './inertiaOracle';
+import { ILLUSTRATIVE, MASS, OVERALL, OVERALL_REVERSE, R, driveAccelMps2, engineTorqueNm, iceKineticJ, omegaAt, radPerS, speedAt, spinEnergyJ, runUntil, worksJ } from './inertiaOracle';
 
 type Build = () => SimulationStore;
 type Kind = 'shift end' | 'onset' | 'clutch';
@@ -26,12 +26,13 @@ const GLANCE_S = 1e-12;
 
 function nextEvent(replay: Build, leftS: number): { kind: Kind; s: number } | null {
   const now = replay().getMutableState();
-  if (now.ice.isShifting) return now.ice.shiftTimerS < leftS ? { kind: 'shift end', s: now.ice.shiftTimerS } : null;
   const v = now.ice.velocityMps;
   const glance = replay();
   glance.step(GLANCE_S);
   const { ice, controls } = glance.getMutableState();
-  if (ice.isShifting) return null; // starts at once and outlasts the step
+  // Still shifting after a glance: a running shift, or one that starts at once and outlasts the step.
+  // Not shifting any more: a control cancelled it, and its old timer means nothing.
+  if (ice.isShifting) return now.ice.isShifting && now.ice.shiftTimerS < leftS ? { kind: 'shift end', s: now.ice.shiftTimerS } : null;
   const direction = controls.gearSelector === 'D' ? 1 : controls.gearSelector === 'R' ? -1 : 0;
   const a = ice.accelerationMps2;
   const found: { kind: Kind; s: number }[] = [];
@@ -146,6 +147,70 @@ describe('T15: a step equals its own split at the events', () => {
     const input = spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, radPerS(1_400)) - spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, omegaAt(v, 13.3));
     expect(store.getEnergyLedger().ice.couplingWorkJ).toBeCloseTo(input, 6);
   });
+});
+
+/**
+ * Found by the owner's review of #118: a control that cancels the running shift
+ * takes effect on the first drivetrain call of the next step, so the event search
+ * must not trust the shift state that call is about to clear.
+ */
+describe('a control cancels the running shift: the clutch crossing in that step is still found', () => {
+  it('locked-4th at the 1→2 onset, throttle 0.661: the engine locks 6.59 ms into the step (hand calculation)', () => {
+    const throttle = 0.661;
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    runUntil(store, 1 / 60, () => ice.isShifting);
+    store.setControls({ iceGearMode: 'locked-4th', throttle });
+    const [v0, before] = [ice.velocityMps, store.getEnergyLedger().ice.couplingWorkJ];
+    store.step(1 / 60);
+
+    // Slipping in 4th at 2,122 rpm, input side in; then the engine joins at the target and the rest of the step is locked.
+    const g = OVERALL[4]!;
+    const slipping = MASS + ILLUSTRATIVE.wheelsKgM2 / R ** 2 + (ILLUSTRATIVE.gearboxInputKgM2 * g * g) / R ** 2;
+    const locked = slipping + (ILLUSTRATIVE.engineKgM2 * g * g) / R ** 2;
+    const vLock = speedAt(800 + 2_000 * throttle, g);
+    const torque = engineTorqueNm(2_122, throttle);
+    const s = (vLock - v0) / driveAccelMps2(slipping, v0, torque, g);
+    const v1 = vLock + driveAccelMps2(locked, vLock, torque, g) * (1 / 60 - s);
+    const work = spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, omegaAt(v0, g)) + spinEnergyJ(ILLUSTRATIVE.engineKgM2, omegaAt(vLock, g));
+    // The owner's own figures for the same case.
+    expect(v0).toBeCloseTo(15.6212766553, 9);
+    expect(s).toBeCloseTo(0.00659140957, 10);
+    expect(v1).toBeCloseTo(15.6388597764, 9);
+    expect(work).toBeCloseTo(5_307.978001, 5);
+
+    expect(ice.clutchState).toBe('locked');
+    expect(ice.velocityMps).toBeCloseTo(v1, 9);
+    expect(store.getEnergyLedger().ice.couplingWorkJ - before).toBeCloseTo(work, 6);
+  });
+
+  // `leftS` 0.2: the old shift would have run on past the step. 0.004: its timer would have expired inside it.
+  for (const leftS of [0.2, 0.004]) {
+    const midShift = (v: number, patch: Partial<SimulationControls>, params?: SimParamOverrides): Build => () => {
+      const store = duringFirstShift(v, leftS, params);
+      store.setControls(patch);
+      return store;
+    };
+    const near = (rpm: number, dv: number): number => speedAt(rpm, OVERALL[4]!) + dv;
+    it(`${leftS} s of shift left, to locked-4th: lock-up, release, no crossing, and no inertia at all`, () => {
+      expect(check(midShift(near(2_800, -0.02), { iceGearMode: 'locked-4th' }), 1 / 60)).toEqual(['clutch']);
+      expect(check(midShift(near(1_400, 0.01), { iceGearMode: 'locked-4th', throttle: 0.3, gradePercent: 15 }), 1 / 60)).toEqual(['clutch']);
+      expect(check(midShift(near(2_800, 2), { iceGearMode: 'locked-4th' }), 1 / 60)).toEqual([]);
+      expect(check(midShift(near(2_800, -2), { iceGearMode: 'locked-4th' }), 1 / 60)).toEqual([]);
+      expect(check(midShift(near(2_800, 2), { iceGearMode: 'locked-4th' }, { inertia: {} }), 1 / 60)).toEqual([]);
+    });
+
+    it(`${leftS} s of shift left, selector: N and P cancel it, R at speed is refused, R near rest engages`, () => {
+      expect(check(midShift(15, { gearSelector: 'N' }), 1 / 60)).toEqual([]);
+      expect(check(midShift(0.05, { gearSelector: 'P' }), 1 / 60)).toEqual([]);
+      expect(check(midShift(15, { gearSelector: 'R' }), 1 / 60)).toEqual([]);
+      expect(check(midShift(0.3, { gearSelector: 'R', throttle: 0.5 }), 1 / 60)).toEqual([]);
+    });
+
+    it(`${leftS} s of shift left, clutch pedal: locked-clutch does not cancel it`, () => {
+      expect(check(midShift(15, { iceClutchMode: 'locked-clutch' }), 1 / 60)).toEqual(leftS < 1 / 60 ? ['shift end'] : []);
+    });
+  }
 });
 
 describe('order at one instant (ADR 0013 §4.2)', () => {
