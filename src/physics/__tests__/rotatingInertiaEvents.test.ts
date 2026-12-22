@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
-import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, iceKineticJ, omegaAt, radPerS, speedAt, spinEnergyJ, worksJ } from './inertiaOracle';
+import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, iceKineticJ, omegaAt, radPerS, speedAt, spinEnergyJ, runUntil, worksJ } from './inertiaOracle';
 
 type Build = () => SimulationStore;
 type Kind = 'shift end' | 'onset' | 'clutch';
@@ -98,7 +98,7 @@ function check(build: Build, dt: number): Kind[] {
 function duringFirstShift(v: number, leftS: number, params?: SimParamOverrides): SimulationStore {
   const store = make({ throttle: 1 }, params);
   const { ice } = store.getMutableState();
-  while (!ice.isShifting) store.step(0.01);
+  runUntil(store, 0.01, () => ice.isShifting);
   store.step(0.1);
   store.step(0.1);
   store.step(ice.shiftTimerS - leftS);
@@ -171,7 +171,7 @@ describe('order at one instant (ADR 0013 §4.2)', () => {
     const build: Build = () => {
       const store = make({ throttle: 1 }, { inertia: ILLUSTRATIVE, vehicle: { massKg: 6_000 } });
       const { ice } = store.getMutableState();
-      while (!(ice.gear === 2 && ice.clutchState === 'locked')) store.step(0.02);
+      runUntil(store, 0.02, () => ice.gear === 2 && ice.clutchState === 'locked');
       store.setControls({ throttle, gradePercent: 15 });
       store.setVehicleSpeed(speedAt(2_001, OVERALL[2]!));
       return store;
@@ -250,7 +250,7 @@ describe('T16: how many events one step can hold', () => {
           const build: Build = () => {
             const store = make({ throttle: 1 });
             const { ice } = store.getMutableState();
-            while (!(ice.gear === gear && !ice.isShifting && ice.clutchState === 'locked')) store.step(0.05);
+            runUntil(store, 0.05, () => ice.gear === gear && !ice.isShifting && ice.clutchState === 'locked');
             store.setControls({ throttle, gradePercent: 15 });
             store.setVehicleSpeed(speedAt(rpm + 2, OVERALL[gear]!));
             return store;

@@ -73,3 +73,9 @@ export function worksJ(ledger: OracleLedger): { sum: number; magnitude: number }
   }
   return { sum, magnitude };
 }
+
+/** Steps until `done`; throws after `limitS`, so a broken physics fails a test instead of hanging it. */
+export function runUntil(store: { step(dt: number): void }, dt: number, done: () => boolean, limitS = 60): void {
+  for (let i = 0; i < limitS / dt && !done(); i += 1) store.step(dt);
+  if (!done()) throw new Error(`the awaited event did not happen within ${limitS} s`);
+}

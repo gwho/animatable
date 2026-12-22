@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, evKineticJ, iceKineticJ, speedAt, worksJ } from './inertiaOracle';
+import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, evKineticJ, iceKineticJ, speedAt, runUntil, worksJ } from './inertiaOracle';
 
 const V100 = 100 / 3.6;
 const RATIO = 1_720.703125 / MASS; // EV: wheels and rotor
@@ -97,7 +97,7 @@ describe('T17: the ICE converges at first order through lock-up, shifts and rele
     const runs = HZ.map((hz) => {
       const store = make({ throttle: 1 });
       const { ice } = store.getMutableState();
-      while (ice.quarterMile === null) store.step(1 / hz);
+      runUntil(store, 1 / hz, () => ice.quarterMile !== null);
       return ice.quarterMile;
     });
     for (const r of [...ratios(runs.map((x) => x.timeS)), ...ratios(runs.map((x) => x.trapSpeedMps))]) {
@@ -119,6 +119,7 @@ describe('T17: the ICE converges at first order through lock-up, shifts and rele
       while (first.getMutableState().ice.velocityMps > target) {
         first.step(1 / hz);
         steps += 1;
+        if (steps > 60 * hz) throw new Error('the car never slowed to the release speed');
       }
       // The release splits its step, so v(t) bends there: use the acceleration of the part before it.
       const before = build();

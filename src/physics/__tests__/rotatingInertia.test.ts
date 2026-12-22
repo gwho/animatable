@@ -27,6 +27,7 @@ import {
   radPerS,
   speedAt,
   spinEnergyJ,
+  runUntil,
   worksJ,
   type IceParts,
   type Inertias,
@@ -215,11 +216,11 @@ describe('T4: 1→2 upshift', () => {
   function shift(inertia: Inertias, hz = 60) {
     const store = make({ throttle: 1 }, inertia);
     const { ice } = store.getMutableState();
-    while (ice.clutchState !== 'locked') store.step(1 / hz);
+    runUntil(store, 1 / hz, () => ice.clutchState === 'locked');
     const beforeOnset = coupling(store);
-    while (!ice.isShifting) store.step(1 / hz);
+    runUntil(store, 1 / hz, () => ice.isShifting);
     const out = coupling(store) - beforeOnset;
-    while (ice.shiftTimerS > 1 / hz) store.step(1 / hz);
+    runUntil(store, 1 / hz, () => ice.shiftTimerS <= 1 / hz);
     store.step(ice.shiftTimerS);
     expect(ice.isShifting).toBe(false);
     return { store, out, afterOnset: beforeOnset + out, vDone: ice.velocityMps };
