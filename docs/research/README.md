@@ -48,3 +48,16 @@ Each report owns exactly one block below and edits only its own block, so parall
 - **Feeds:** B2 behaviour decision and spec (#41), Slice 18
 
 <!-- R3 block end -->
+
+<!-- R4 block start -->
+
+### R4: Rotating-inertia parameters and equivalent-mass equation forms
+
+- **Status:** Draft
+- **Issue:** [#115](https://github.com/gwho/animatable/issues/115)
+- **Report:** `R4-rotating-inertia.md`
+- **Investigated SHA:** `506611a1ee55b79db8f7bca11edbbb3001c9da50`
+- **Merged SHA:** pending
+- **Feeds:** feat P2 equivalent mass (ADR 0013, decision D5-3), Slice 14, Slice 17 conventions
+
+<!-- R4 block end -->
