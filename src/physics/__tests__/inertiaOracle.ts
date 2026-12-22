@@ -74,6 +74,44 @@ export function worksJ(ledger: OracleLedger): { sum: number; magnitude: number }
   return { sum, magnitude };
 }
 
+/** Time (s) to coast from v0 down to v1 on the flat with mass mEq, from m_eq·v̇ = −(k·v² + R) solved exactly. */
+export function coastTimeS(mEq: number, v0: number, v1: number): number {
+  const rolling = C_RR * MASS * G_GRAVITY; // weight uses the car's own mass
+  const c = Math.sqrt(rolling / HALF_RHO_CDA);
+  return (mEq / Math.sqrt(HALF_RHO_CDA * rolling)) * (Math.atan(v0 / c) - Math.atan(v1 / c));
+}
+
+/** Speed (m/s) after coasting for t seconds: the same solution, solved for v. */
+export function coastSpeedMps(mEq: number, v0: number, t: number): number {
+  const rolling = C_RR * MASS * G_GRAVITY;
+  const c = Math.sqrt(rolling / HALF_RHO_CDA);
+  return c * Math.tan(Math.atan(v0 / c) - (Math.sqrt(HALF_RHO_CDA * rolling) / mEq) * t);
+}
+
+/**
+ * Exact time (s) of a closed-throttle coast v0 → v1 in automatic D, starting in
+ * 1st with a locked clutch (v1 above 2 m/s, where 1st would fall below the 800 rpm
+ * slip target). Upshifts chain while the gear just reached turns the engine at
+ * 6,200 rpm or more; each takes 0.3 s with only the wheels turning. Then each gear
+ * lasts until 2,000 rpm, and the next one down takes over at that very instant.
+ */
+export function autoCoastS(j: Inertias, v0: number, v1: number): number {
+  const wheelsOnly = MASS + j.wheelsKgM2 / (R * R);
+  const inGear = (gear: number): number => wheelsOnly + ((j.gearboxInputKgM2 + j.engineKgM2) * OVERALL[gear]! * OVERALL[gear]!) / (R * R);
+  let [gear, v, t] = [1, v0, 0];
+  while (gear < 6 && v >= speedAt(6_200, OVERALL[gear]!)) {
+    v = coastSpeedMps(wheelsOnly, v, 0.3);
+    t += 0.3;
+    gear += 1;
+  }
+  for (; v > v1; gear -= 1) {
+    const until = gear > 1 ? Math.max(v1, speedAt(2_000, OVERALL[gear]!)) : v1;
+    t += coastTimeS(inGear(gear), v, until);
+    v = until;
+  }
+  return t;
+}
+
 /** Steps until `done`; throws after `limitS`, so a broken physics fails a test instead of hanging it. */
 export function runUntil(store: { step(dt: number): void }, dt: number, done: () => boolean, limitS = 60): void {
   for (let i = 0; i < limitS / dt && !done(); i += 1) store.step(dt);

@@ -181,7 +181,24 @@ $W_c$ is $+\tfrac12 J_e\omega_{tgt}^2$ at lock-up and $-\tfrac12 J_e\omega_{tgt}
 | Automatic downshift (D5-10) | Start of a sub-interval, not located (S4) | ratio change; the engine may also join | $\tfrac12 J_{in}(\omega_{new}^2-\omega_{old}^2)$ plus the engine: $\tfrac12 J_e(\omega_{new}^2-\omega_{old}^2)$ if locked before and after, $\tfrac12 J_e\omega_{new}^2$ if the lower gear locks a slipping clutch |
 | `locked-4th` switch | Next step start (S5) | ratio change and/or a shift cancelled | closed form, as above |
 
-D5-10 measurement: on a 30 → 5 m/s coast the successive-difference ratios are erratic (1.30 to 3.07), because the downshift is noticed up to one step late and the delay depends on the step size. The error stays proportional to the step: a fit over 64 rates gives order 1.02 ± 0.01 with a fitted limit, and 1.00 ± 0.01 against the limit of a scratch build that locates the downshift (that build's ratios are 2.000 at every rate). **Owner decision pending:** keep the step start and judge by the fit, or locate the downshift.
+**D5-10, decided by the owner on 2026-12-22: the downshift stays at the step start.** Its timing may be late by up to one integration step. No new event type is added.
+
+*Exact reference.* With a closed throttle every phase obeys $m_{eq}\,\dot v = -(kv^2 + R)$ with constant $m_{eq}$, so its time is $\frac{m_{eq}}{\sqrt{kR}}\left(\arctan\frac{v_0}{c} - \arctan\frac{v_1}{c}\right)$, $c = \sqrt{R/k}$. A 30 → 5 m/s coast in automatic D starts with two 0.3 s upshifts (wheels only), then 3rd, 2nd and 1st gear, changing at 2,000 rpm: **148.717308453 s**. The owner derived the same value separately. The calculation uses no production helper.
+
+*Measured* over 64 rates, 30 to 7,043 Hz, error = simulated − exact:
+
+| | |
+| --- | --- |
+| Order against the exact reference (primary) | 1.0018 ± 0.0101 |
+| Order against a limit fitted to the same runs (secondary) | 1.0232 ± 0.0116 |
+| Error at 60 Hz | −9.335 ms (0.00628 %) |
+| Largest error | −18.836 ms, at 30 Hz |
+| Error / step size | −0.503 to −0.647 |
+| Halving ratios (2 when clean) | 1.09 to 3.29 over the 64 rates; 1.30 to 3.07 on the 30·2ᵏ Hz series |
+
+*Why the ratios are erratic.* A downshift noticed $\delta$ late applies the lower gear's larger mass $\delta$ late, which shortens the coast by $\delta(m_{new}/m_{old} - 1)$: at most 0.042·h (3→2) plus 0.122·h (2→1). $\delta$ is anywhere between 0 and $h$ and jumps when $h$ changes. The error stays proportional to $h$, but its factor varies within that band, and a ratio of small differences amplifies it.
+
+*Trade-off.* A scratch build that locates the downshift gives ratios of 2.000 and an error of 8.3 ms at 60 Hz instead of 9.3 ms. One millisecond in 149 s does not pay for another event type in every ICE step, more orderings to test and a new argument for the event cap. The other scenarios keep the ratio test. **Revisit** only if a feature, lesson or validation requirement makes downshift timing materially important.
 
 #### 4.5 Setters, external changes, reset and the park pawl
 
@@ -301,5 +318,5 @@ No decision, equation, parameter or booking rule changed. Corrected or added whi
 - **§3 S9 and §4.5, clutch release while stalled.** The clutch stays locked when the wheels already turn it at the slip target.
 - **§4.4, downshift.** Added the case where the lower gear also locks a slipping clutch.
 - **§6.1, reference model.** The EV reference is an independent Simpson quadrature of $dt = dv/a(v)$ instead of R4's RK4 model.
-- **§4.4, D5-10.** The measured convergence, with the owner's decision pending.
+- **§4.4, D5-10.** The exact coast-down reference, the measured convergence, and the owner's decision.
 - **Consequences.** Measured times and costs.

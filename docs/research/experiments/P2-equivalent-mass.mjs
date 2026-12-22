@@ -2,8 +2,8 @@
 // P2 (#117, ADR 0013): the measured numbers the ADR quotes. Standalone Node >= 22; writes nothing.
 //   node docs/research/experiments/P2-equivalent-mass.mjs
 // Prints, for the illustrative inertias of R4: the change in 0-100 km/h and 400 m times at 60 Hz;
-// step-size convergence at 30·2^k Hz (k = 0..8) plus 45, 75, 105 Hz; the coast-down fit over 64
-// rates (D5-10); and the largest ledger residual met. Error = Q_h - Q* (R13.5a). About 45 s.
+// step-size convergence at 30·2^k Hz (k = 0..8) plus 45, 75, 105 Hz; the coast-down over 64 rates
+// against its exact solution (D5-10); and the largest ledger residual met. Error = Q_h - Q* (R13.5a). About 45 s.
 import { loadPhysics } from '../../../scripts/lib/physics-bundle.mjs';
 
 const P = await loadPhysics();
@@ -56,20 +56,54 @@ for (const [name, f] of Object.entries(Q)) {
   console.log(`\n## Effect at 60 Hz\nEV 0–100 +${percent(t100('ev'))} %, EV 400 m +${percent(t400('ev'))} %, ICE 0–100 +${percent(t100('ice'))} %, ICE 400 m +${percent(t400('ice'))} %`);
 }
 {
-  // D5-10: straight-line fit Q = Q* + C·h, then the slope of log|Q - Q*| against log h.
+  // D5-10: the coast against its exact solution, m_eq·dv/dt = -(k·v² + R) in each phase.
+  // Every constant is retyped; no production mass or event helper is used.
+  const [M, r, k, roll] = [1650, 0.32, 0.5 * 1.225 * 0.28 * 2.3, 0.012 * 1650 * 9.81];
+  const ratio = [0, 13.3, 8.4, 5.95, 4.55, 3.5, 2.8];
+  const c = Math.sqrt(roll / k);
+  const speed = (rpm, g) => (((rpm * Math.PI) / 30) * r) / ratio[g];
+  const wheels = M + 4 / r ** 2;
+  const mass = (g) => wheels + (0.215 * ratio[g] ** 2) / r ** 2;
+  const time = (m, a, b) => (m / Math.sqrt(k * roll)) * (Math.atan(a / c) - Math.atan(b / c));
+  let [g, v, exact] = [1, 30, 0];
+  const phases = [];
+  while (g < 6 && v >= speed(6200, g)) {
+    const v1 = c * Math.tan(Math.atan(v / c) - (Math.sqrt(k * roll) / wheels) * 0.3);
+    phases.push(`| shift ${g}→${g + 1} | ${wheels.toFixed(4)} | ${v.toFixed(6)} | ${v1.toFixed(6)} | 0.300000000 |`);
+    [g, v, exact] = [g + 1, v1, exact + 0.3];
+  }
+  for (; v > 5; g -= 1) {
+    const v1 = g > 1 ? Math.max(5, speed(2000, g)) : 5;
+    const t = time(mass(g), v, v1);
+    phases.push(`| gear ${g} | ${mass(g).toFixed(4)} | ${v.toFixed(6)} | ${v1.toFixed(6)} | ${t.toFixed(9)} |`);
+    exact += t;
+    v = v1;
+  }
+  console.log(`\n## Coast-down 30 → 5 m/s, auto D: exact solution\n\n| Phase | m_eq (kg) | from (m/s) | to (m/s) | time (s) |\n|---|---|---|---|---|\n${phases.join('\n')}\n\nExact total: ${exact.toFixed(9)} s`);
+
   const fit = (x, y) => {
     const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length;
     const [mx, my] = [mean(x), mean(y)];
     const sxx = x.reduce((p, xi) => p + (xi - mx) ** 2, 0);
-    const slope = x.reduce((p, xi, k) => p + (xi - mx) * (y[k] - my), 0) / sxx;
-    const rss = x.reduce((p, xi, k) => p + (y[k] - my - slope * (xi - mx)) ** 2, 0);
+    const slope = x.reduce((p, xi, i) => p + (xi - mx) * (y[i] - my), 0) / sxx;
+    const rss = x.reduce((p, xi, i) => p + (y[i] - my - slope * (xi - mx)) ** 2, 0);
     return { slope, intercept: my - slope * mx, twoSe: 2 * Math.sqrt(rss / (x.length - 2) / sxx) };
   };
-  const h = Array.from({ length: 64 }, (_, k) => 1 / (30 * 2 ** (k / 8)));
+  const h = Array.from({ length: 64 }, (_, i) => 1 / (30 * 2 ** (i / 8)));
   const q = h.map(Q['Coast 30→5 m/s, auto D (s)']);
-  const star = fit(h, q).intercept;
-  const order = fit(h.map(Math.log), q.map((x) => Math.log(Math.abs(x - star))));
-  const scaled = q.map((x, k) => (x - star) / h[k]);
-  console.log(`\n## Coast-down fit, 64 rates 30–${(1 / h[63]).toFixed(0)} Hz\nQ* = ${star.toFixed(6)} s, order ${order.slope.toFixed(3)} ± ${order.twoSe.toFixed(3)} (2 s.e.), error/h from ${Math.min(...scaled).toFixed(3)} to ${Math.max(...scaled).toFixed(3)}`);
+  const order = (star) => fit(h.map(Math.log), q.map((x) => Math.log(Math.abs(x - star))));
+  const [toExact, star] = [order(exact), fit(h, q).intercept];
+  const toFit = order(star);
+  const e = q.map((x) => x - exact);
+  const scaled = e.map((x, i) => x / h[i]);
+  console.log(`\n### 64 rates, 30–${(1 / h[63]).toFixed(0)} Hz, error = simulated − exact\n`);
+  console.log(`- Order against the exact solution (primary): ${toExact.slope.toFixed(4)} ± ${toExact.twoSe.toFixed(4)} (2 s.e.)`);
+  console.log(`- Order against the fitted limit ${star.toFixed(6)} s (secondary): ${toFit.slope.toFixed(4)} ± ${toFit.twoSe.toFixed(4)}`);
+  console.log(`- Largest error: ${(Math.max(...e.map(Math.abs)) * 1000).toFixed(3)} ms at ${(1 / h[e.map(Math.abs).indexOf(Math.max(...e.map(Math.abs)))]).toFixed(1)} Hz; every error negative: ${e.every((x) => x < 0)}`);
+  console.log(`- Error / step size: ${Math.min(...scaled).toFixed(3)} to ${Math.max(...scaled).toFixed(3)}`);
+  const halving = q.slice(0, -16).map((_, i) => (q[i] - q[i + 8]) / (q[i + 8] - q[i + 16]));
+  console.log(`- Halving ratios (2 for a clean first order): ${Math.min(...halving).toFixed(2)} to ${Math.max(...halving).toFixed(2)}`);
+  console.log('\n| Hz | simulated (s) | signed error (ms) | absolute (ms) | error / h |\n|---|---|---|---|---|');
+  h.forEach((x, i) => { if (i % 8 === 0) console.log(`| ${(1 / x).toFixed(0)} | ${q[i].toFixed(9)} | ${(e[i] * 1000).toFixed(4)} | ${(Math.abs(e[i]) * 1000).toFixed(4)} | ${scaled[i].toFixed(4)} |`); });
 }
 console.log('\nLargest ledger residual over every run:', worst);

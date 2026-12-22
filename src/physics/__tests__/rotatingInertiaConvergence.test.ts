@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, evKineticJ, iceKineticJ, speedAt, runUntil, worksJ } from './inertiaOracle';
+import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, autoCoastS, coastTimeS, evKineticJ, iceKineticJ, speedAt, runUntil, worksJ } from './inertiaOracle';
 
 const V100 = 100 / 3.6;
 const RATIO = 1_720.703125 / MASS; // EV: wheels and rotor
@@ -164,14 +164,24 @@ describe('D5-10: the automatic downshift is noticed at a step start, up to one s
     for (const r of ratios([60, 120, 240, 480].map((hz) => coast(hz, { wheelsKgM2: 4 })))) expect(Math.abs(r - 2)).toBeLessThan(0.05);
   }, 30_000);
 
+  it('the analytical reference: owner’s value for 30 → 5 m/s, and the exact solution agrees with a direct quadrature of dt = m_eq·dv/F', () => {
+    expect(autoCoastS(ILLUSTRATIVE, 30, 5)).toBeCloseTo(148.717308453, 8); // derived separately by the owner, 2026-12-22
+    const [a, b, n] = [5, 16, 2_000];
+    const f = (v: number): number => 2_060.462402 / (HALF_RHO_CDA * v * v + C_RR * MASS * G_GRAVITY);
+    let sum = f(a) + f(b);
+    for (let i = 1; i < n; i += 1) sum += (i % 2 ? 4 : 2) * f(a + ((b - a) * i) / n);
+    expect(coastTimeS(2_060.462402, b, a)).toBeCloseTo((sum * (b - a)) / (3 * n), 9);
+  });
+
   /**
-   * With it, the delay changes how long the heavier 1st-gear mass acts, and the
-   * delay depends on where the crossing falls in its step. Successive ratios are
-   * then erratic (1.3–3.1 on the 30 → 5 m/s coast) although the error stays
-   * proportional to h, so the ratio test is INCONCLUSIVE here and is replaced by
-   * a fit over many rates. Q* is the intercept of Q = Q* + C·h over all rates.
+   * With engine inertia, the delay decides how long the heavier 1st-gear mass acts,
+   * and it depends on where the crossing falls in its step. Halving the step then
+   * gives erratic ratios (1.3–3.1 on the 30 → 5 m/s coast) although the error stays
+   * proportional to h. So the primary oracle is the exact solution (autoCoastS),
+   * error = Q_h − Q_exact, and the order is fitted over many rates. The owner
+   * accepted the delay on 2026-12-22 (D5-10): order ≥ 0.9 against the exact solution.
    */
-  it('with it the error stays O(h): fitted order 1 ± 0.1, and error/h stays within a narrow band', () => {
+  it('against the exact solution: order 1 ± 0.1, always early, error below 0.35·h; the fitted limit agrees', () => {
     const h = HZ.map((hz) => 1 / hz);
     const q = HZ.map((hz) => coast(hz, ILLUSTRATIVE));
     const fit = (x: number[], y: number[]): { slope: number; intercept: number } => {
@@ -180,12 +190,19 @@ describe('D5-10: the automatic downshift is noticed at a step start, up to one s
       const slope = x.reduce((s, xi, i) => s + (xi - mx) * (y[i]! - my), 0) / x.reduce((s, xi) => s + (xi - mx) ** 2, 0);
       return { slope, intercept: my - slope * mx };
     };
+    const orderAgainst = (star: number): number => fit(h.map(Math.log), q.map((x) => Math.log(Math.abs(x - star)))).slope;
+    const exact = autoCoastS(ILLUSTRATIVE, 16, 5);
+    expect(Math.abs(orderAgainst(exact) - 1)).toBeLessThan(0.1);
+    q.forEach((x, i) => {
+      expect(x - exact, `${HZ[i]} Hz`).toBeLessThan(0);
+      expect(Math.abs(x - exact) / h[i]!, `${HZ[i]} Hz`).toBeLessThan(0.35);
+    });
+    // A delay δ ≤ h gives the new gear's mass too late: −δ·(m₁/m₂ − 1), at most 0.1215·h. It is all that varies.
+    const scaled = q.map((x, i) => (x - exact) / h[i]!);
+    expect(Math.max(...scaled) - Math.min(...scaled)).toBeLessThan(2_060.462402 / 1_837.2109375 - 1 + 0.003);
+    // Secondary: the limit estimated from the same runs.
     const star = fit(h, q).intercept;
-    const order = fit(h.map(Math.log), q.map((x) => Math.log(Math.abs(x - star)))).slope;
-    expect(order).toBeGreaterThan(0.9);
-    expect(order).toBeLessThan(1.1);
-    const band = q.map((x, i) => (x - star) / h[i]!);
-    expect(Math.min(...band) / Math.max(...band)).toBeGreaterThan(0);
-    expect(Math.max(...band.map(Math.abs)) / Math.min(...band.map(Math.abs))).toBeLessThan(2);
+    expect(Math.abs(orderAgainst(star) - 1)).toBeLessThan(0.1);
+    expect(Math.abs(star - exact)).toBeLessThan(1e-3);
   }, 30_000);
 });
