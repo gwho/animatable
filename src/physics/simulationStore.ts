@@ -28,6 +28,7 @@ import {
   copyIceDrivetrainState,
   beginIceUpshift,
   canIceUpshift,
+  mayReachIceUpshift,
   iceOverallRatio,
   iceSlipTargetRpm,
   iceUpshiftSpeedMps,
@@ -455,10 +456,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         if (ice.isShifting && cutsAtTimer && ice.shiftTimerS < left) {
           h = ice.shiftTimerS; // the shift ends inside this step
         } else {
-          const mayShift = canIceUpshift(ice, c.iceGearMode, selector);
+          const mayShift = mayReachIceUpshift(ice, input);
           const mayCross = locatesClutch && !wasShifting && !ice.isStalled && c.iceClutchMode === 'auto-slip' && selectorDirection(selector) !== 0;
           const a = mayShift || mayCross ? probeAcceleration(input) : Number.NaN;
-          const crossing = mayShift ? upshiftCrossingS(input, a) : Infinity;
+          const crossing = mayShift && canIceUpshift(iceProbe, c.iceGearMode, selector) ? upshiftCrossingS(input, a) : Infinity;
           if (crossing !== Infinity) {
             h = crossing;
             onset = true;
