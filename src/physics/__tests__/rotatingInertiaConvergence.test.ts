@@ -100,7 +100,7 @@ describe('T17: the ICE converges at first order through lock-up, shifts and rele
       runUntil(store, 1 / hz, () => ice.quarterMile !== null);
       return ice.quarterMile;
     });
-    for (const r of [...ratios(runs.map((x) => x.timeS)), ...ratios(runs.map((x) => x.trapSpeedMps))]) {
+    for (const r of [...ratios(runs.map((x) => x!.timeS)), ...ratios(runs.map((x) => x!.trapSpeedMps))]) {
       expect(r).toBeGreaterThan(1.8);
       expect(r).toBeLessThan(2.2);
     }
