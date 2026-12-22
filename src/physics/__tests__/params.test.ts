@@ -276,3 +276,60 @@ describe('P1 timestep: a non-default mass still converges at first order', () =>
     expect(Math.abs(ratio - 2)).toBeLessThanOrEqual(0.1);
   });
 });
+
+describe('P2 inertia group: opt-in, validated, frozen (#117, ADR 0013 §2)', () => {
+  const KEYS = ['wheelsKgM2', 'gearboxInputKgM2', 'engineKgM2', 'evRotorKgM2'] as const;
+
+  it('every inertia is 0 by default, and the group is frozen', () => {
+    expect(DEFAULT_PARAMS.inertia).toEqual({ wheelsKgM2: 0, gearboxInputKgM2: 0, engineKgM2: 0, evRotorKgM2: 0 });
+    expect(Object.isFrozen(DEFAULT_PARAMS.inertia)).toBe(true);
+    expect(createSimulationStore().getParams().inertia).toBe(DEFAULT_PARAMS.inertia);
+  });
+
+  it('each inertia is configurable on its own; the others and the vehicle group keep their defaults', () => {
+    for (const key of KEYS) {
+      const store = createSimulationStore({ params: { inertia: { [key]: 0.25 } } });
+      expect(store.getParams().inertia).toEqual({ ...DEFAULT_PARAMS.inertia, [key]: 0.25 });
+      expect(store.getParams().vehicle).toEqual(VEHICLE_PARAMS);
+      expect(Object.isFrozen(store.getParams().inertia)).toBe(true);
+    }
+  });
+
+  it('a vehicle override and an inertia override combine; an empty inertia group is the default object', () => {
+    const both = resolveSimParams({ vehicle: { massKg: 1_800 }, inertia: { wheelsKgM2: 4 } });
+    expect([both.vehicle.massKg, both.inertia.wheelsKgM2]).toEqual([1_800, 4]);
+    expect(resolveSimParams({ inertia: {} })).toBe(DEFAULT_PARAMS);
+  });
+
+  for (const key of KEYS) {
+    for (const [label, value, message] of [
+      ['negative', -0.001, '≥ 0'],
+      ['NaN', Number.NaN, 'finite'],
+      ['infinite', Number.POSITIVE_INFINITY, 'finite'],
+      ['too large', 1e7, '≤ 1000000'],
+      ['a string', '0.2', 'finite'],
+    ] as const) {
+      it(`${key}: ${label} → RangeError naming inertia.${key}`, () => {
+        const params = { inertia: { [key]: value } } as unknown as SimParamOverrides;
+        expect(() => createSimulationStore({ params })).toThrow(RangeError);
+        expect(() => createSimulationStore({ params })).toThrow(`inertia.${key}`);
+        expect(() => createSimulationStore({ params })).toThrow(message);
+      });
+    }
+  }
+
+  it('an unknown key, a class instance or null as the group is refused', () => {
+    expect(() => resolveSimParams({ inertia: { flywheelKgM2: 1 } } as never)).toThrow(/inertia\.flywheelKgM2 is an unknown inertia parameter/);
+    expect(() => resolveSimParams({ inertia: new Map() } as never)).toThrow(/inertia must be a plain object/);
+    expect(() => resolveSimParams({ inertia: null } as never)).toThrow(/inertia must be a plain object/);
+  });
+
+  it('zeros spelled out give the default trajectory', () => {
+    const run = (params?: SimParamOverrides): string => {
+      const store = createSimulationStore({ initialControls: { throttle: 1 }, ...(params ? { params } : {}) });
+      for (let i = 0; i < 600; i += 1) store.step();
+      return JSON.stringify([store.getMutableState(), store.getEnergyLedger()]);
+    };
+    expect(run({ inertia: { wheelsKgM2: 0, gearboxInputKgM2: 0, engineKgM2: 0, evRotorKgM2: 0 } })).toBe(run());
+  });
+});
