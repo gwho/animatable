@@ -81,8 +81,8 @@ export function engineTorqueNm(rpm: number, throttle: number): number {
 }
 
 /** Acceleration (m/s²) on the flat with `torque` at the engine side of overall ratio `ratio` (driveline efficiency 0.88). */
-export function driveAccelMps2(mEq: number, v: number, torque: number, ratio: number): number {
-  return ((torque * ratio * 0.88) / R - HALF_RHO_CDA * v * v - C_RR * MASS * G_GRAVITY) / mEq;
+export function driveAccelMps2(mEq: number, v: number, torque: number, ratio: number, mass = MASS): number {
+  return ((torque * ratio * 0.88) / R - HALF_RHO_CDA * v * v - C_RR * mass * G_GRAVITY) / mEq;
 }
 
 /** Time (s) to coast from v0 down to v1 on the flat with mass mEq, from m_eq·v̇ = −(k·v² + R) solved exactly. */

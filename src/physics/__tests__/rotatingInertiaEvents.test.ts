@@ -258,6 +258,43 @@ describe('controls set at any moment: the next step equals its split', () => {
     expect(check(build, 0.1)).toEqual(['onset']);
   });
 
+  /** 100 kg car, full throttle, in 6th; then placed at 7.97 m/s, where 6th to 2nd all turn below 2,000 rpm: down to 1st at once. */
+  const sixthToFirst = (engineKgM2: number): Build => () => {
+    const store = make({ throttle: 1 }, { vehicle: { massKg: 100 }, inertia: { engineKgM2 } });
+    const { ice } = store.getMutableState();
+    runUntil(store, 0.02, () => ice.gear === 6 && !ice.isShifting);
+    store.setVehicleSpeed(7.97);
+    return store;
+  };
+
+  // Both cars: the point mass (no clutch search either) and one whose engine has inertia.
+  for (const engineKgM2 of [0, 0.001]) {
+    it(`a step that begins in 6th and changes down to 1st still finds the 6,200 rpm onset (engine ${engineKgM2} kg·m², hand calculation)`, () => {
+      const store = sixthToFirst(engineKgM2)();
+      const { ice } = store.getMutableState();
+      const [v0, g, before] = [7.97, OVERALL[1]!, store.getEnergyLedger().ice.couplingWorkJ];
+      expect([ice.gear, ice.clutchState, ice.isShifting]).toEqual([6, 'locked', false]);
+      expect(ice.velocityMps).toBe(v0);
+      store.step(0.1);
+
+      // Locked in 1st at 3,163 rpm with the torque of the sub-interval's start, up to 6,200 rpm; then the car coasts, alone, mid-shift.
+      const inFirst = 100 + (engineKgM2 * g * g) / R ** 2;
+      const vOnset = speedAt(6_200, g);
+      const a = driveAccelMps2(inFirst, v0, engineTorqueNm((omegaAt(v0, g) * 30) / Math.PI, 1), g, 100);
+      const s = (vOnset - v0) / a;
+      expect(s).toBeGreaterThan(0.05);
+      expect(s).toBeLessThan(0.07);
+      const v1 = vOnset + driveAccelMps2(100, vOnset, 0, g, 100) * (0.1 - s);
+      const work = spinEnergyJ(engineKgM2, omegaAt(v0, g)) - spinEnergyJ(engineKgM2, omegaAt(v0, OVERALL[6]!)) - spinEnergyJ(engineKgM2, radPerS(6_200));
+
+      expect([ice.gear, ice.targetGear, ice.isShifting, ice.clutchState]).toEqual([1, 2, true, 'open']);
+      expect(ice.shiftTimerS).toBeCloseTo(0.3 - (0.1 - s), 9);
+      expect(ice.velocityMps).toBeCloseTo(v1, 9);
+      expect(store.getEnergyLedger().ice.couplingWorkJ - before).toBeCloseTo(work, 6);
+      expect(check(sixthToFirst(engineKgM2), 0.1)).toEqual(['onset']);
+    });
+  }
+
   it('a crossing exactly at the end of a step belongs to the next step: until then the clutch slips and the books say so', () => {
     const build: Build = () => {
       const store = make({ throttle: 1 });
