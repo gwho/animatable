@@ -190,11 +190,12 @@ function controlsEqual(a: Readonly<SimulationControls>, b: Readonly<SimulationCo
 }
 
 /**
- * Most located events the ICE handles inside one step (B9, P2). A step
- * (≤ MAX_STEP_DT = 0.1 s) is shorter than a shift (0.3 s), so it holds at most
- * one shift end, one clutch lock-up or release and one onset, in that order:
- * three. Past the cap the rest of the step runs without splitting, so a step can
- * never loop forever, and the ledger still books every change (ADR 0013 §4.6).
+ * Most located events the ICE handles inside one step (B9, P2): a guard, so a
+ * step can never loop forever. The default car needs at most two (a shift that
+ * ends, then a clutch crossing or a new onset). Extreme but valid parameters can
+ * reach the cap, e.g. a release and downshift in several gears within 0.1 s
+ * under 100 g. The rest of such a step runs without splitting: later events are
+ * noticed late, and the ledger still books every change (ADR 0013 §4.6).
  */
 const MAX_ICE_EVENTS_PER_STEP = 4;
 
@@ -258,8 +259,8 @@ function integrateVehicle(
   vehicle.wheelTorqueNm = wheelTorqueNm;
   if (controls.gearSelector === 'P' && Math.abs(vehicle.velocityMps) < PARK_PAWL_ENGAGE_MPS) {
     // Park pawl locks the transmission output: the car is held exactly still.
-    // Idealisation: velocity is zeroed in one step, so up to ½·m·(0.5 m/s)²
-    // ≈ 206 J of kinetic energy vanishes with no impulse modelled; the ledger
+    // Idealisation: velocity is zeroed in one step, so up to ½·m_eq·(0.5 m/s)²
+    // (≈ 206 J without inertias) vanishes with no impulse modelled; the ledger
     // books it as park-pawl work −½·m_eq·v₀² (ADR 0011, 0013).
     computeLongitudinalForces(0, 0, controls.gradePercent, vehicleParams, vehicle.forces);
     vehicle.forces.netN = 0;
@@ -540,8 +541,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
    * up) or releases (they fall below it) at the probed acceleration `a`, or
    * Infinity if neither happens within `input.dt` (ADR 0013 §4.3). `iceProbe`
    * holds the probed drivetrain, so a downshift at this instant is included.
-   * Engine torque is the same on both sides of the target, so the acceleration
-   * keeps its sign across it and the clutch cannot chatter.
+   * Engine torque is the same on both sides of the target, so the crossing is
+   * transversal: the clutch does not chatter.
    */
   function clutchCrossingS(input: Readonly<IceDrivetrainInput>, a: number): number {
     const direction = selectorDirection(input.gearSelector);

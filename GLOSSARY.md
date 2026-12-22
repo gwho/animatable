@@ -230,7 +230,7 @@ The gear a car actually acts on: its Commanded Gear, or N while a Direction Inhi
 
 ## SimParams
 
-The parameters that describe the simulated car, fixed when a store is created and readable with `getParams()`. P1 has one group, `vehicle` (mass, drag coefficient, frontal area, rolling resistance coefficient, air density, gravity); later features add groups. Not to be confused with controls, which a learner changes while the simulation runs. See ADR 0007.
+The parameters that describe the simulated car, fixed when a store is created and readable with `getParams()`. It has two groups: `vehicle` (mass, drag coefficient, frontal area, rolling resistance coefficient, air density, gravity) and `inertia` (four moments of inertia, all 0 by default, ADR 0013). Later features add groups. Not to be confused with controls, which a learner changes while the simulation runs. See ADR 0007.
 
 *Code:* `SimParams`, `resolveSimParams` in `params.ts`; `createSimulationStore({ params })`.
 
@@ -308,7 +308,7 @@ Per-car running totals of every energy flow since reset, booked once per integra
 
 ## Constraint Work
 
-The energy change caused when the integrator overrides its own Euler velocity: the zero-speed stop, the deadband snap and the snap to a cliff speed. With Δx = ½(v₀ + v₁)h it equals ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly, where v₁ᵘ = v₀ + a·h is the Euler velocity before the override (an **exact identity** of the scheme). Booked from that formula, never as a balancing residual.
+The energy change caused when the integrator overrides its own Euler velocity: the zero-speed stop, the deadband snap and the snap to a cliff speed. With Δx = ½(v₀ + v₁)h it equals ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly (with rotating parts, m is the Equivalent Mass), where v₁ᵘ = v₀ + a·h is the Euler velocity before the override (an **exact identity** of the scheme). Booked from that formula, never as a balancing residual.
 
 *Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; `eulerVelocity` in `src/physics/vehicleDynamics.ts`.
 
@@ -384,7 +384,7 @@ A zig-zag about a discontinuity that the step creates: an explicit step evaluate
 
 ## Bounded Event Loop
 
-A loop that handles the events inside one step one at a time and stops after a fixed number of them, so a step always finishes, whatever the inputs (no Zeno hang, where events arrive ever faster). Past the cap the rest of the step runs unsplit, so the bound guarantees termination, not correctness. The ICE's loop allows 4 events a step; at the store's step sizes (at most 0.1 s, against a 0.3 s shift) it needs at most 2.
+A loop that handles the events inside one step one at a time and stops after a fixed number of them, so a step always finishes, whatever the inputs (no Zeno hang, where events arrive ever faster). Past the cap the rest of the step runs unsplit, so the bound guarantees termination, not correctness. The ICE's loop allows 4 events a step; with the default car and step sizes (at most 0.1 s, against a 0.3 s shift) it needs at most 2. Extreme but valid parameters can reach the cap (ADR 0013 §4.6).
 
 *Code:* `stepIce` and `MAX_ICE_EVENTS_PER_STEP` in `src/physics/simulationStore.ts`; taught in Slice 11.
 

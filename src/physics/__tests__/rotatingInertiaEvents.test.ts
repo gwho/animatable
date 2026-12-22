@@ -3,7 +3,7 @@
  *
  * T15: one public step(dt) must equal the same time taken as public steps that
  * end at each event. T16: how many events one step can hold, and that the cap
- * is enough. The event times come from a splitter written here: it reads public
+ * is a safe guard. The event times come from a splitter written here: it reads public
  * state only and finds each next event from the constant acceleration of the
  * sub-interval, (v_event − v)/a, or from the shift time left.
  *
@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
-import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, omegaAt, radPerS, speedAt, spinEnergyJ } from './inertiaOracle';
+import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, iceKineticJ, omegaAt, radPerS, speedAt, spinEnergyJ, worksJ } from './inertiaOracle';
 
 type Build = () => SimulationStore;
 type Kind = 'shift end' | 'onset' | 'clutch';
@@ -205,7 +205,7 @@ describe('T16: how many events one step can hold', () => {
     expect(input).toBeLessThan(spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, radPerS(2_800)));
   });
 
-  it('three, the maximum: shift end, lock-up and the next onset. It needs an absurdly light car (20 kg), a valid parameter', () => {
+  it('three: shift end, lock-up and the next onset. It needs an absurdly light car (20 kg), a valid parameter', () => {
     const params: SimParamOverrides = { vehicle: { massKg: 20 }, inertia: { engineKgM2: 1e-4 } };
     const build: Build = () => duringFirstShift(speedAt(2_800, OVERALL[2]!) - 0.3, 0.02, params);
     expect(check(build, 0.1)).toEqual(['shift end', 'clutch', 'onset']);
@@ -215,11 +215,11 @@ describe('T16: how many events one step can hold', () => {
     expect([ice.gear, ice.targetGear, ice.isShifting]).toEqual([2, 3, true]);
   });
 
-  it('a sweep of speeds, pedals, grades, gear modes and masses never needs more than three, and every step equals its split', () => {
-    let most = 0;
+  it('a sweep over speeds, pedals, grades and modes: every step equals its split, and the default car never needs more than two', () => {
+    const most = { light: 0, standard: 0 };
     let withEvents = 0;
-    for (const massKg of [20, 1_650]) {
-      const params: SimParamOverrides = { vehicle: { massKg }, inertia: massKg === 20 ? { engineKgM2: 1e-4 } : ILLUSTRATIVE };
+    for (const car of ['light', 'standard'] as const) {
+      const params: SimParamOverrides = car === 'light' ? { vehicle: { massKg: 20 }, inertia: { engineKgM2: 1e-4 } } : { inertia: ILLUSTRATIVE };
       for (const throttle of [0, 0.3, 1]) {
         for (const gradePercent of [0, 15]) {
           for (const v of [1, 2.02, 4.1, 7.0, 10.3, 11.1, 15.6, 24.7]) {
@@ -231,7 +231,7 @@ describe('T16: how many events one step can hold', () => {
                 return store;
               };
               const n = check(build, 0.1).length;
-              most = Math.max(most, n);
+              most[car] = Math.max(most[car], n);
               if (n > 0) withEvents += 1;
             }
           }
@@ -239,6 +239,49 @@ describe('T16: how many events one step can hold', () => {
       }
     }
     expect(withEvents).toBeGreaterThan(20);
-    expect(most).toBeLessThanOrEqual(3);
+    expect(most.standard).toBeLessThanOrEqual(2);
+    expect(most.light).toBeLessThanOrEqual(3);
+  });
+
+  it('the default car, slowing from every gear near its slip target and downshift speed: at most two, and equal to the split', () => {
+    for (const gear of [2, 3, 4]) {
+      for (const throttle of [0, 0.5, 0.595, 0.7]) {
+        for (const rpm of [800 + 2_000 * throttle, 2_000]) {
+          const build: Build = () => {
+            const store = make({ throttle: 1 });
+            const { ice } = store.getMutableState();
+            while (!(ice.gear === gear && !ice.isShifting && ice.clutchState === 'locked')) store.step(0.05);
+            store.setControls({ throttle, gradePercent: 15 });
+            store.setVehicleSpeed(speedAt(rpm + 2, OVERALL[gear]!));
+            return store;
+          };
+          expect(check(build, 0.1).length).toBeLessThanOrEqual(2);
+        }
+      }
+    }
+  });
+
+  /**
+   * Found by the independent review: with 100 g of gravity the car slows so hard
+   * that it releases and downshifts in four gears inside one 0.1 s step. The cap
+   * is then reached. It must stay harmless: finite, closed, and close to the answer.
+   */
+  it('the cap can be reached under absurd valid parameters (gravity 1,000 m/s²), and the ledger still closes', () => {
+    const run = (dt: number): SimulationStore => {
+      const store = make({ throttle: 0.5, iceGearMode: 'locked-4th' }, { vehicle: { gravityMps2: 1_000 }, inertia: ILLUSTRATIVE });
+      store.setVehicleSpeed(15.2);
+      store.step(1e-6);
+      store.setControls({ iceGearMode: 'auto', gradePercent: 15 });
+      for (let i = 0; i < Math.round(0.1 / dt); i += 1) store.step(dt);
+      return store;
+    };
+    const [one, fine] = [run(0.1), run(1e-4)];
+    const [a, b] = [one.getMutableState().ice, fine.getMutableState().ice];
+    expect(b.gear).toBe(1);
+    expect([a.gear, a.clutchState]).toEqual([b.gear, b.clutchState]);
+    expect(Math.abs(a.velocityMps - b.velocityMps)).toBeLessThan(0.05 * 15.2);
+    const { sum, magnitude } = worksJ(one.getEnergyLedger().ice);
+    const kinetic = iceKineticJ(ILLUSTRATIVE, a.velocityMps, { ratio: OVERALL[a.gear]!, engine: a.clutchState === 'locked' && a.velocityMps > 0 });
+    expect(Math.abs(kinetic - sum)).toBeLessThanOrEqual(1e-6 + 1e-12 * magnitude);
   });
 });

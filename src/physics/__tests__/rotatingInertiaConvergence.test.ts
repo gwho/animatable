@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, speedAt } from './inertiaOracle';
+import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, evKineticJ, iceKineticJ, speedAt, worksJ } from './inertiaOracle';
 
 const V100 = 100 / 3.6;
 const RATIO = 1_720.703125 / MASS; // EV: wheels and rotor
@@ -132,6 +132,22 @@ describe('T17: the ICE converges at first order through lock-up, shifts and rele
       expect(r).toBeLessThan(2.2);
     }
   });
+});
+
+describe('T17: the ledger closes at every step rate, 30 to 7,680 Hz and 45, 75, 105 Hz', () => {
+  it('launch through lock-up and three upshifts, 10 s, both cars', () => {
+    for (const hz of [30, 45, 60, 75, 105, 120, 240, 480, 960, 1_920, 3_840, 7_680]) {
+      const store = make({ throttle: 1 });
+      for (let i = 0; i < 10 * hz; i += 1) store.step(1 / hz);
+      const { ice, ev } = store.getMutableState();
+      const ledgers = store.getEnergyLedger();
+      const parts = { ratio: ice.isShifting ? 0 : OVERALL[ice.gear]!, engine: ice.clutchState === 'locked' };
+      for (const [kinetic, ledger] of [[iceKineticJ(ILLUSTRATIVE, ice.velocityMps, parts), ledgers.ice], [evKineticJ(ILLUSTRATIVE, ev.velocityMps), ledgers.ev]] as const) {
+        const { sum, magnitude } = worksJ(ledger);
+        expect(Math.abs(kinetic - sum), `${hz} Hz`).toBeLessThanOrEqual(1e-6 + 1e-12 * magnitude);
+      }
+    }
+  }, 30_000);
 });
 
 describe('D5-10: the automatic downshift is noticed at a step start, up to one step late', () => {

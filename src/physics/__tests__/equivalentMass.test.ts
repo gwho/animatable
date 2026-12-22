@@ -77,7 +77,7 @@ describe('the oracle is independent of production (ADR 0013 §6.1)', () => {
     expect(source).not.toMatch(/^\s*import\b|\brequire\(|\bimport\(/m);
   });
 
-  for (const file of ['rotatingInertia.test.ts', 'rotatingInertiaEvents.test.ts']) {
+  for (const file of ['rotatingInertia.test.ts', 'rotatingInertiaEvents.test.ts', 'rotatingInertiaConvergence.test.ts']) {
     it(`${file} uses neither the production equivalent mass nor its ratios`, () => {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       expect(source).not.toMatch(/equivalentMassKg|IceCoupling/);

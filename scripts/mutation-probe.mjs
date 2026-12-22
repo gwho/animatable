@@ -122,6 +122,8 @@ export const FINGERPRINT_TESTS = [
   ['params.test.ts', 'params: {} and every default spelled out give the same fingerprint'],
   ['params.test.ts', 'the same overrides give a bit-identical trace'],
   // B9 (#83): hash pins of the EV and the locked-4th ICE trace, fingerprints by construction.
+  // P2 (#117): the same trace with the illustrative inertias.
+  ['rotatingInertia.test.ts', 'characterisation: the illustrative inertias reproduce their pinned fingerprint'],
   ['shiftEvent.test.ts', 'characterisation: every EV state leaf after every step of every trace scenario'],
   ['shiftEvent.test.ts', 'characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)'],
 ];

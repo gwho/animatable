@@ -3,7 +3,7 @@
 - **Status:** Proposed (accepted on the merge of the P2 PR, #117)
 - **Date:** 2026-12-22
 - **Text:** revision 2.2: the owner-approved revision 2.1 (2026-12-22), brought into line with the code. What changed is listed at the end.
-- **Evidence:** research report R4 (`docs/research/R4-rotating-inertia.md`)
+- **Evidence:** research report R4 (`docs/research/R4-rotating-inertia.md`); measured numbers from `docs/research/experiments/P2-equivalent-mass.mjs`
 - **Owner decisions:** D5-3 lossless reflection, D5-9 `gearboxInputKgM2`, D5-10 downshift at the step start, D5-11 located lock-up and release
 
 ## Context
@@ -107,7 +107,7 @@ Not every coupling change is speed-matched. In the cases below the model forces 
 | S6 | Upshift onset and completion | The synchroniser lerp prescribes the input side; the engine decouples. Completion matches by construction, unless the new coupled speed is below idle | Synchroniser friction heat |
 | S7 | `setVehicleSpeed` | Every coupled part jumps with $v$ | None (a test teleport) |
 | S8 | Park pawl | The car and every coupled part stop in one step | Pawl impact |
-| S9 | Clutch release while stalled (setter) | Engine set to idle; the clutch opens at the next step | Restart |
+| S9 | Clutch release while stalled (setter) | Engine set to idle; at the next step the clutch opens or slips, or stays locked if the wheels already turn it at the slip target or faster | Restart |
 | S10 | Late detection: crossings after the event cap, and every setter-driven change | Coupling changes at the step boundary, not at its crossing | Continuous engagement |
 | S11 | Selector change D ↔ R at low speed (allowed below the B2 thresholds) | Input side reverses its reflected ratio instantly; engine re-evaluated | Gear clash or creep |
 
@@ -147,6 +147,7 @@ At a sub-interval boundary $t$:
 5. Compute the next sub-interval's $m_{eq}$. Probe the next event with it: the earliest of shift end, upshift onset, and the lock-up or release crossing.
    - **Simultaneous events**, the same $s^*$ to within one ULP of the step time: shift end first, then upshift onset, then lock-up or release.
    - Lock-up and release cannot both be due in one sub-interval, because the acceleration is constant over a sub-interval (explicit Euler), so only one threshold direction can be crossed.
+   - The probe runs on a scratch copy of the drivetrain before step 3's live call; both see the same state, so the order of effects is as listed.
    - Several changes at one instant are booked separately. They sum to the net change, because $v(t)$ is common to all of them.
 
 #### 4.3 Clutch lock-up and release (D5-11)
@@ -157,7 +158,7 @@ When `engineKgM2 > 0`, both crossings are **located**. The crossing speed is $v_
 
 - at the threshold the engine torque is continuous (`getIceTorque` at the same rpm on both branches);
 - so $F$ is continuous, and $a$ keeps its sign across the $m_{eq}$ jump;
-- so no chatter can occur.
+- so no chatter occurs. (One exception in explicit Euler: if an equilibrium speed falls inside a sub-interval, the clutch can cross and return at the same instant, once, with no net transfer.)
 
 Rounding can leave $v$ one ULP on the wrong side of the target. The store therefore tells the next drivetrain call which crossing it located (`clutchCrossing`); the drivetrain honours it only within 1e-6 rpm of the target. If that same call downshifts, the coupled speed jumps far above the target, the note is ignored and the clutch stays locked.
 
@@ -177,10 +178,10 @@ $W_c$ is $+\tfrac12 J_e\omega_{tgt}^2$ at lock-up and $-\tfrac12 J_e\omega_{tgt}
 | --- | --- | --- | --- |
 | Upshift onset | Located (ADR 0010), or at the step start | engine and input side leave | $-\tfrac12 (J_e + J_{in})\,\omega_{old}^2$ |
 | Upshift completion | Located (shift timer) | input side joins at order step 1; the engine joins at step 3 if the call locks | $+\tfrac12 J_{in}\omega_{new}^2$, then $+\tfrac12 J_e\omega_{new}^2$ |
-| Automatic downshift (D5-10) | Step start, not located (S4) | ratio change; coupled parts stay coupled | $\tfrac12 (J_e^{*}+J_{in})(\omega_{new}^2-\omega_{old}^2)$, with $J_e^{*}$ only if locked |
+| Automatic downshift (D5-10) | Start of a sub-interval, not located (S4) | ratio change; the engine may also join | $\tfrac12 J_{in}(\omega_{new}^2-\omega_{old}^2)$ plus the engine: $\tfrac12 J_e(\omega_{new}^2-\omega_{old}^2)$ if locked before and after, $\tfrac12 J_e\omega_{new}^2$ if the lower gear locks a slipping clutch |
 | `locked-4th` switch | Next step start (S5) | ratio change and/or a shift cancelled | closed form, as above |
 
-D5-10 measurement: on a 30 → 5 m/s coast the successive-difference ratios are erratic (1.30 to 3.07), because the downshift is noticed up to one step late and the delay depends on the step size. The error stays proportional to the step: a fit over 64 rates gives order 1.00 ± 0.01. **Owner decision pending:** keep the step start and judge by the fit, or locate the downshift.
+D5-10 measurement: on a 30 → 5 m/s coast the successive-difference ratios are erratic (1.30 to 3.07), because the downshift is noticed up to one step late and the delay depends on the step size. The error stays proportional to the step: a fit over 64 rates gives order 1.02 ± 0.01 with a fitted limit, and 1.00 ± 0.01 against the limit of a scratch build that locates the downshift (that build's ratios are 2.000 at every rate). **Owner decision pending:** keep the step start and judge by the fit, or locate the downshift.
 
 #### 4.5 Setters, external changes, reset and the park pawl
 
@@ -189,7 +190,7 @@ D5-10 measurement: on a 30 → 5 m/s coast the successive-difference ratios are 
 | Throttle or clutch-mode setter across the threshold (S1–S3) | booked at the next step start, at $\omega_{coupled}(v)$ |
 | Selector D/R ↔ N/P, B2 latch or unlatch, D ↔ R (S11) | booked at the next step start from the effective selector (§1.2) |
 | Stall (locked-clutch below 750 rpm) | **no change**: the clutch stays locked and the dead engine is dragged; $W_c = 0$ |
-| Clutch release while stalled (S9) | engine leaves at the next step: $-\tfrac12 J_e\omega_{coupled}^2$ |
+| Clutch release while stalled (S9) | coupled speed below the slip target: the engine leaves at the next step, $-\tfrac12 J_e\omega_{coupled}^2$. At or above it: the clutch stays locked, $W_c = 0$ |
 | Rollback or zero crossing | the engine leaves at $v = 0$: $W_c = 0$. It joins at $v = 0$ too, except from rest (§1.3, stalled car). The input side is unaffected (§1.3) |
 | `setVehicleSpeed` (S7) | **external work** $\tfrac12 m_{eq}^{booked}(v_1^2 - v_0^2)$ with the coupled set held; any change the next drivetrain call makes is booked at $v_1$ |
 | `reset()` | ledger zeroed; `iceMassKg` set from the reset state ($v = 0$, so no transfer) |
@@ -200,24 +201,28 @@ D5-10 measurement: on a 30 → 5 m/s coast the successive-difference ratios are 
 
 `MAX_ICE_EVENTS_PER_STEP` stays 4. The located candidates are shift end, upshift onset, and lock-up or release.
 
-**At most three located events fit in one public step**, for any valid parameters:
+The cap is a **guard, not a bound that valid parameters respect**.
 
-- `MAX_STEP_DT` = 0.1 s is shorter than a shift (0.3 s). So a step holds at most one shift end and at most one onset, and nothing is located after an onset, because the new shift outlasts the step.
-- Within a sub-interval the acceleration is constant, so at most one clutch threshold is crossed. The crossing is transversal (§4.3), so it is not crossed back. A second crossing would need the net force to change sign at the first, that is, an equilibrium speed inside one Euler sub-interval; then the clutch leaves as it came, at the same instant, and the car no longer accelerates towards an onset.
-- The longest order is therefore shift end, lock-up, onset: **three**.
+**With the default car, at most two events fit in one public step** (`MAX_STEP_DT` = 0.1 s):
 
-With the default mass a lock-up and an onset cannot share a step: first gear needs 8.5 m/s between 2,800 and 6,200 rpm, and the largest acceleration (about 8 m/s²) gives 0.8 m/s in 0.1 s. A 20 kg car, a valid if absurd parameter, reaches all three, and a test does so. The cap of 4 is never reached. Past it, the rest of the step would run unsplit, with changes still booked at the drivetrain call (S10), so the ledger stays closed.
+- A shift lasts 0.3 s, so a step holds at most one shift end and one onset, and nothing after an onset.
+- A second clutch crossing needs another gear's threshold (after a downshift) or an onset. Adjacent gears put the lowest target, 800 rpm, at least 1.2 m/s apart, which needs 12 m/s²; the car slows at about 1.6 m/s² there on the steepest grade.
+- A lock-up and an onset are 8.5 m/s apart in first gear; the largest acceleration, about 8 m/s², covers 0.8 m/s.
+
+So the longest orders are shift end then clutch, and shift end then onset. A sweep in the tests, and 1.2 million random steps in the independent review, never exceeded two.
+
+**Extreme but valid parameters go further.** A 20 kg car does shift end, lock-up and onset in one step. Under gravity of 1,000 m/s² the car releases, downshifts (which leaves the clutch locked) and releases again through four gears in 0.1 s, which reaches the cap. The rest of that step then runs unsplit: later changes are noticed at the next drivetrain call (S10). The state stays finite and the ledger closes. The cap stays at 4 because it costs nothing in any realistic run, and raising it would only move the point where absurd parameters reach it.
 
 No artificial seam is added to reach the cap. The behavioural regressions are:
 
 - the existing two-event repro (shift end + new onset in one step: cap 4 leaves the car shifting with 0.259144 s left, while cap 1 does not);
 - a new P2 repro with a shift end followed by a lock-up crossing in the same step. `setVehicleSpeed` during a 1→2 shift puts the gear-2 coupled speed at completion just below the 2,800 rpm target, so the car slips and then locks within the step;
-- the three-event step of the 20 kg car, and a sweep of 288 steps that each equal their own split at the events.
+- the three-event step of the 20 kg car, the capped step under 1,000 m/s², and a sweep of steps that each equal their own split at the events.
 
 ### 5. Interfaces
 
 - `SimParams.inertia: { wheelsKgM2, gearboxInputKgM2, engineKgM2, evRotorKgM2 }`. Each is finite, 0 ≤ J ≤ `SIM_PARAM_MAX`, default 0, with a `RangeError` naming the field path (ADR 0007). `DEFAULT_PARAMS.inertia` is frozen all-zero.
-- `equivalentMassKg(params, car, coupling)`, pure and exported, is the **single** definition, used by the integrator, the event probes, the ledger and the store. Tests never use it as an oracle (§6.1).
+- `equivalentMassKg(params, 'ev')` and `equivalentMassKg(params, 'ice', coupling, effectiveSelector)`, pure and exported, is the **single** definition, used by the integrator, the event probes, the ledger and the store. Tests never use it as an oracle (§6.1).
 - `computeLongitudinalForces` and `integrateLongitudinalWithBoundary` take an optional inertial mass, defaulting to `params.massKg`. Filippov classification (ADR 0008) divides by a positive mass, so the class is unchanged; it uses the same inertial mass for consistency.
 - Ledger:
   - new `rotationalKineticEnergyJ` (state: $\tfrac12(m_{eq}^{booked} - m)v^2$);
@@ -237,7 +242,7 @@ Oracles never import `equivalentMassKg`, the coupling predicate or any productio
 - **parameters and ratios retyped in the test file**. A source-text test asserts that oracle files do not import the production helper;
 - **event-time state**: the store stepped *to* the event through public `step(h)` calls, reading $v$, `gear`, `clutchState`, `isShifting` and the selector;
 - **closed forms**: $m_{eq}$ per coupling set (§1.3 table), $\tfrac12 J\omega^2$ with $\omega = |v| G/r$, and $W_c$ per event (§4);
-- **analytic or independent numeric references**: the EV time-scaling identity; the exact coast ODE for the shift interval (§7); and R4's RK4 model.
+- **analytic or independent numeric references**: the EV time-scaling identity; the exact coast ODE for the shift interval (§7); and an independent quadrature of $dt = dv/a(v)$ for the EV.
 
 #### 6.2 Tests, mutants, convergence
 
@@ -253,7 +258,7 @@ In the repository:
   - onset at 15.62135 m/s: $-42{,}154.18$ J;
   - coast for 0.3 s with $m_{eq} = 1{,}685.16$ kg down to 15.56969 m/s (exact ODE);
   - reconnection at 3,902.84 rpm: $+16{,}703.93$ J;
-  - **net 25,450.25 J leaves the vehicle accounting boundary.** This is a boundary transfer, not established dissipation (S6).
+  - **net 25,450.24 J leaves the vehicle accounting boundary.** This is a boundary transfer, not established dissipation (S6).
 - **Launch lock-up** at 2,800 rpm: $+8{,}597.52$ J when located.
   - The unlocated prototype booked 8,774.27 J. Its first locked step began at 7.126953 m/s (2,828.635 rpm), past the crossing, and the engine's jump from 2,800 to 2,828.6 rpm was imposed (S10).
 
@@ -292,6 +297,9 @@ No decision, equation, parameter or booking rule changed. Corrected or added whi
 - **§1.3 and §4.5, stalled car from rest.** Revision 2.1 said no energy depends on the predicate at $v = 0$. One stalled case takes its first sub-interval without the engine (0.03 J). The approved predicate is kept and the effect stated.
 - **§4.1, notation.** $W_c$ already means Constraint Work in the glossary.
 - **§4.3, rounding.** How the store tells the drivetrain which side of the target a located crossing is on, and what happens when a downshift falls on the same call.
-- **§4.6, event cap.** The bound of three holds for every valid mass. "A lock-up and an onset cannot share a step" holds only for realistic masses.
+- **§4.6, event cap.** Revision 2.1 said more than four events cannot occur with valid parameters, and at most three. **That is false:** the independent reviews found valid but absurd parameters that reach the cap through repeated release and downshift. The code and the cap are as approved; the claim is now limited to the default car (at most two) and the capped case is tested.
+- **§3 S9 and §4.5, clutch release while stalled.** The clutch stays locked when the wheels already turn it at the slip target.
+- **§4.4, downshift.** Added the case where the lower gear also locks a slipping clutch.
+- **§6.1, reference model.** The EV reference is an independent Simpson quadrature of $dt = dv/a(v)$ instead of R4's RK4 model.
 - **§4.4, D5-10.** The measured convergence, with the owner's decision pending.
 - **Consequences.** Measured times and costs.

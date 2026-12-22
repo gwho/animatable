@@ -9,6 +9,7 @@
  * approved 1e-6 J plus 1e-12 of Σ|W| for the rounding of long sums.
  */
 import { describe, expect, it } from 'vitest';
+import { traceFingerprint } from './defaultTrace';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
 import {
   C_RR,
@@ -46,6 +47,20 @@ function expectEvClosed(store: SimulationStore, inertia: Inertias = ILLUSTRATIVE
   expect(ledger.rotationalKineticEnergyJ).toBeCloseTo(evKineticJ(inertia, v) - 0.5 * MASS * v * v, 6);
   expect(ledger.couplingWorkJ).toBe(0); // nothing in the EV ever decouples
 }
+
+/**
+ * Characterisation: TRACE_SCENARIOS with the illustrative inertias. Pinned after
+ * the independent review's own model matched the store in 1,499 of 1,500 random
+ * runs (the other differed by its missing 1e-9 s shift-timer tolerance). A PR
+ * that moves it follows contract R20.5. The default pin in params.test.ts is separate.
+ */
+const FINGERPRINT_WITH_INERTIA = 'b31e07f6f6c204990a13ffb3a421dde1bd99178aae6706ea9baa5830fe22f7b8';
+
+describe('P2 trace', () => {
+  it('characterisation: the illustrative inertias reproduce their pinned fingerprint', () => {
+    expect(traceFingerprint(() => make())).toBe(FINGERPRINT_WITH_INERTIA);
+  });
+});
 
 describe('T2: EV launch', () => {
   it('first step from rest at full throttle: a = (F_t − C_rr·m·g)/m_eq with m_eq = 1,720.703125 kg', () => {
@@ -448,6 +463,21 @@ describe('T6, T7: pedal and clutch changes are booked at the next step, at the r
   });
 });
 
+describe('S9: letting the clutch out of a stalled car that already rolls above the slip target', () => {
+  it('the engine restarts on the wheels, the clutch stays locked and nothing is transferred', () => {
+    const store = make({ gradePercent: 15, gearSelector: 'R', iceClutchMode: 'locked-clutch' });
+    for (let i = 0; i < 180; i += 1) store.step(1 / 60);
+    const { ice } = store.getMutableState();
+    expect(ice.isStalled).toBe(true);
+    const c = coupling(store);
+    store.setIceClutchMode('auto-slip');
+    store.step(1 / 60);
+    expect([ice.isStalled, ice.clutchState]).toEqual([false, 'locked']);
+    expect(coupling(store)).toBe(c);
+    expectIceClosed(store);
+  });
+});
+
 describe('T8, T9: gear changes without an interrupt', () => {
   it('T8: each automatic downshift of a coast-down raises the coupled parts to the lower gear, ½(J_e + J_in)(ω₂² − ω₁²)', () => {
     const store = make({ throttle: 0 });
@@ -471,6 +501,23 @@ describe('T8, T9: gear changes without an interrupt', () => {
     }
     expect(seen.length).toBeGreaterThanOrEqual(2);
     expect(ice.gear).toBe(1);
+  });
+
+  it('T8: a downshift that also locks the clutch: the input side changes gear, and the engine joins at 1st gear’s speed', () => {
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.gear === 2 && ice.clutchState === 'locked');
+    store.setThrottle(0.9); // target 2,600 rpm
+    store.setVehicleSpeed(8.5); // 2nd turns 2,131 rpm: slipping, no downshift yet
+    store.step(1 / 60);
+    expect([ice.gear, ice.clutchState]).toEqual([2, 'slipping']);
+    store.setVehicleSpeed(7.95); // 1,993 rpm: down to 1st, 3,155 rpm
+    const c = coupling(store);
+    store.step(1 / 60);
+    expect([ice.gear, ice.clutchState]).toEqual([1, 'locked']);
+    const [w1, w2] = [omegaAt(7.95, 13.3), omegaAt(7.95, 8.4)];
+    expect(coupling(store) - c).toBeCloseTo(spinEnergyJ(J_BOTH, w1) - spinEnergyJ(J.gearboxInputKgM2, w2), 6); // 11,410.07 J
+    expectIceClosed(store);
   });
 
   it('T9: locked-4th in mid-shift cancels the shift; engine and input side rejoin in 4th at the road speed (S5)', () => {
