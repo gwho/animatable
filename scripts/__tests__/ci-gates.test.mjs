@@ -216,3 +216,50 @@ test('timings: every listed budget names a real test with that explicit timeout,
     assert.equal(t.budgetMs, t.timeoutMs / 2);
   }
 });
+
+// --- actionlint in static-checks (Wave 5, W5-5, #113; pays TD-21)
+//
+// The workflow linter runs from a pinned release whose archive is checked against a
+// SHA-256 recorded in ci.yml before it is unpacked or run. These tests keep that true.
+
+const CI_YML = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const CI_SHAPE = workflowShape(CI_YML);
+/** The `static-checks` step whose name mentions actionlint, as one block of text. */
+function actionlintStep() {
+  const block = CI_SHAPE.jobs['static-checks'] ?? [];
+  const start = block.findIndex((l) => /^ {6}- name: .*actionlint/i.test(l));
+  if (start < 0) return null;
+  const rest = block.slice(start + 1);
+  const end = rest.findIndex((l) => /^ {6}- /.test(l));
+  return [block[start], ...(end < 0 ? rest : rest.slice(0, end))].join('\n');
+}
+
+test('actionlint: static-checks lints the workflows, before npm ci', () => {
+  const step = actionlintStep();
+  assert.ok(step, 'static-checks has a step named after actionlint');
+  const block = CI_SHAPE.jobs['static-checks'].join('\n');
+  assert.ok(block.indexOf(step) < block.indexOf('run: npm ci'), 'cheapest failure first: actionlint runs before npm ci');
+});
+
+test('actionlint: an exact release version and a 64-hex SHA-256 are pinned, never "latest"', () => {
+  const step = actionlintStep() ?? '';
+  assert.match(step, /ACTIONLINT_VERSION: \d+\.\d+\.\d+\s*$/m);
+  assert.match(step, /ACTIONLINT_SHA256: [0-9a-f]{64}\s*$/m);
+  assert.doesNotMatch(step, /latest/);
+  assert.match(step, /https:\/\/github\.com\/rhysd\/actionlint\/releases\/download\/v\$\{ACTIONLINT_VERSION\}\//);
+});
+
+test('actionlint: the archive is checksum-verified (strict) before it is unpacked or run, and failures stop the step', () => {
+  const step = actionlintStep() ?? '';
+  assert.match(step, /set -euo pipefail/);
+  const check = step.search(/sha256sum --check --strict/);
+  const untar = step.search(/tar -xzf/);
+  const runIt = step.search(/actionlint" -no-color/);
+  assert.ok(check > 0 && untar > check && runIt > untar, 'order: verify, unpack, run');
+});
+
+test('actionlint: the shellcheck and pyflakes integrations are off (unpinned runner tools would make results drift)', () => {
+  const step = actionlintStep() ?? '';
+  assert.match(step, /-shellcheck= /);
+  assert.match(step, /-pyflakes=(\s|$)/);
+});

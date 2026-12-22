@@ -15,7 +15,7 @@ The naive approach is one `verify` job running typecheck → test → build in s
 
 | Job | Runs | Why separate |
 | --- | --- | --- |
-| `static-checks` | `npm ci`, typecheck, oxlint, Markdown lint, HTML validation | Cheapest failures first; covers files `tsc` never reads. |
+| `static-checks` | `actionlint` on the workflows (added W5-5, #113: pinned release, SHA-256 checked before it runs), `npm ci`, typecheck, oxlint, Markdown lint, HTML validation, script tests | Cheapest failures first; covers files `tsc` never reads. |
 | `physics-unit-tests` | `npm run test:coverage`, with a coverage table written to `$GITHUB_STEP_SUMMARY` | The physics is the product; coverage is visible on the run page without downloading artifacts. |
 | `production-build` | `npm run build` (after `needs: [static-checks, physics-unit-tests]`) | Building is the slowest step and pointless if either gate is red. |
 | `course-accessibility` (added W3-7, #49, 2026-12-15; lesson smoke added W4-3) | `npm run test:a11y`: axe-core (WCAG 2.1 AA + best practice) over every `course/**/*.html` at 320 and 1280 px, served under `/animatable/course/` by Playwright request interception; then `npm run test:smoke`: every Phase 2 lesson's quizzes, presets and Reset buttons, and no console errors, at the same widths (first the `<math>` presence cases checked against Chromium's own parser, `scripts/math-tag-browser-check.mjs`; then a self-test: each planted-defect fixture must be reported, and a valid fixture must pass) | It downloads Chromium, which would slow the cheap static gate. It runs in parallel and does not gate `production-build`. Chromium only; other engines are tracked in #60. |
@@ -33,5 +33,5 @@ Linting uses **oxlint** rather than ESLint with typescript-eslint, because types
 ## Consequences
 
 - Branch protection can require the job names individually (four since W3-7).
-- `npm run verify` reproduces typecheck + test + build locally; `npm run lint`, `lint:docs` and `lint:html` reproduce the rest of `static-checks`; `npm run test:a11y` and `npm run test:smoke` reproduce `course-accessibility`.
+- `npm run verify` reproduces typecheck + test + build locally; `npm run lint`, `lint:docs` and `lint:html` reproduce the rest of `static-checks` (the `actionlint` step runs locally as `actionlint -shellcheck= -pyflakes=` with the pinned release); `npm run test:a11y` and `npm run test:smoke` reproduce `course-accessibility`.
 - *(Superseded by ADR 0012, Concurrency.)* `cancel-in-progress: true` on deploys meant a superseded deployment could be cut off mid-flight. Deployments now queue and are never cancelled; a stale one stops at its tip check.
