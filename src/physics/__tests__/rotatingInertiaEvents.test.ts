@@ -213,6 +213,63 @@ describe('a control cancels the running shift: the clutch crossing in that step 
   }
 });
 
+describe('controls set at any moment: the next step equals its split', () => {
+  it('every pair of car state and control change, at speeds around each gear’s clutch target', () => {
+    const patches: Partial<SimulationControls>[] = [];
+    for (const iceGearMode of ['auto', 'locked-4th'] as const) {
+      for (const iceClutchMode of ['auto-slip', 'locked-clutch'] as const) {
+        for (const gearSelector of ['D', 'N', 'R'] as const) {
+          for (const throttle of [0, 0.3, 0.661, 1]) patches.push({ iceGearMode, iceClutchMode, gearSelector, throttle, gradePercent: throttle < 0.5 ? 15 : 0 });
+        }
+      }
+    }
+    const count = { clutch: 0, 'shift end': 0, onset: 0 };
+    let most = 0;
+    for (const patch of patches) {
+      const target = 800 + 2_000 * patch.throttle!;
+      for (const gear of [1, 2, 4]) {
+        for (const dv of [-0.05, 0.02]) {
+          for (const leftS of [0.2, 0.01, 0]) {
+            const events = check(() => {
+              const store = duringFirstShift(speedAt(target, OVERALL[gear]!) + dv, leftS);
+              store.setControls(patch);
+              return store;
+            }, 1 / 30);
+            for (const kind of events) count[kind] += 1;
+            most = Math.max(most, events.length);
+          }
+        }
+      }
+    }
+    expect(count.clutch).toBeGreaterThan(15);
+    expect(count['shift end']).toBeGreaterThan(20);
+    expect(most).toBeLessThanOrEqual(2);
+  }, 30_000);
+
+  it('a crossing exactly at the end of a step belongs to the next step: until then the clutch slips and the books say so', () => {
+    const build: Build = () => {
+      const store = make({ throttle: 1 });
+      store.setVehicleSpeed(speedAt(2_800, OVERALL[1]!) - 0.1);
+      return store;
+    };
+    const glance = build();
+    glance.step(GLANCE_S);
+    const store = build();
+    const start = store.getMutableState().ice.velocityMps;
+    store.step((speedAt(2_800, OVERALL[1]!) - start) / glance.getMutableState().ice.accelerationMps2);
+    const { ice } = store.getMutableState();
+    const ledger = store.getEnergyLedger().ice;
+    expect(ice.clutchState).toBe('slipping');
+    const v = ice.velocityMps;
+    const [external, coupled] = [ledger.externalWorkJ, ledger.couplingWorkJ];
+    store.setVehicleSpeed(9); // moves a car whose engine has not joined yet…
+    const slippingKg = 1_714.974121;
+    expect(ledger.externalWorkJ - external).toBeCloseTo(0.5 * slippingKg * (81 - v * v), 3);
+    store.step(1e-9); // …and the engine joins at the new speed
+    expect(ledger.couplingWorkJ - coupled).toBeCloseTo(spinEnergyJ(ILLUSTRATIVE.engineKgM2, omegaAt(9, 13.3)), 3);
+  });
+});
+
 describe('order at one instant (ADR 0013 §4.2)', () => {
   it('shift end before clutch: gear 2 is engaged, the input side joins, then the engine locks on the same call', () => {
     const v = 15.6;
