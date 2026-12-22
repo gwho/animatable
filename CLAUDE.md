@@ -71,7 +71,7 @@ An interactive engineering learning application comparing the torque curves, dri
 
 ## Continuous Integration
 `.github/workflows/ci.yml` runs on every pull request (any base) and on pushes to `master`/`main`, as four jobs on Node 22 (see `docs/adr/0004-ci-gated-jobs.md`); its success on `master` is what triggers deployment (ADR 0012):
-- `static-checks` — `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`, `test:scripts`
+- `static-checks` — `actionlint` (pinned release, SHA-256 verified before it runs, shellcheck/pyflakes integrations off), `npm ci`, typecheck, `lint`, `lint:docs`, `lint:html`, `test:scripts`
 - `physics-unit-tests` — `test:coverage`, coverage table written to `$GITHUB_STEP_SUMMARY`; per-test timings uploaded as an artifact with an advisory warning for any test over half its timeout (`scripts/ci/test-timings.mjs`, budgets in `scripts/ci/test-timing-budgets.json`)
 - `production-build` — `needs: [static-checks, physics-unit-tests]`; builds with the Pages base
 - `course-accessibility` — `test:a11y` (axe at 320/1280 px under `/animatable/course/`), then `test:smoke` (Phase 2 lesson interactions); parallel, does not gate the build
