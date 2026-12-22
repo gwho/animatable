@@ -97,7 +97,7 @@ export const MUTANTS = [
  ['M55 reverse uses the forward gear ratio', 'equivalentMass.ts', 'iceOverallRatio(coupling.gear, direction)', 'iceOverallRatio(coupling.gear, 1)'],
  ['M56 lock-up and release not located', 'simulationStore.ts', 'const locatesClutch = params.inertia.engineKgM2 > 0;', 'const locatesClutch = false;'],
  ['M57 coupling work not booked', 'energyLedger.ts', 'ledger.couplingWorkJ += 0.5 * (afterKg - beforeKg) * v * v;', ''],
- ['M58 coupling work at the step-end speed', 'simulationStore.ts', 'bookIceCoupling(selector, ice.isShifting || shiftEnded);', 'ice.velocityMps += ice.accelerationMps2 * left; bookIceCoupling(selector, ice.isShifting || shiftEnded); ice.velocityMps -= ice.accelerationMps2 * left;'],
+ ['M58 coupling work at the step-end speed', 'simulationStore.ts', 'bookIceCoupling(selector, ice.isShifting || shiftEnded);', '{ const v = ice.velocityMps; ice.velocityMps += ice.accelerationMps2 * left; bookIceCoupling(selector, ice.isShifting || shiftEnded); ice.velocityMps = v; }'],
  ['M59 park pawl uses m', 'simulationStore.ts', 'addParkPawlStop(ledger, vehicle.velocityMps, inertialMassKg);', 'addParkPawlStop(ledger, vehicle.velocityMps, vehicleParams.massKg);'],
  ['M60 efficiency applied to the reflected inertia', 'equivalentMass.ts', '(wheelsKgM2 + gearedKgM2) / (r * r)', '(wheelsKgM2 + 0.88 * gearedKgM2) / (r * r)'],
  ['M61 setVehicleSpeed external work uses m', 'energyLedger.ts', 'ledger.externalWorkJ += 0.5 * inertialMassKg *', 'ledger.externalWorkJ += 0.5 * massKg *'],
