@@ -30,3 +30,46 @@ export const spinEnergyJ = (j: number, omega: number): number => 0.5 * j * omega
 export const omegaAt = (v: number, ratio: number): number => (v / R) * ratio;
 /** Road speed (m/s) at which `ratio` turns the part at `rpm`. */
 export const speedAt = (rpm: number, ratio: number): number => (radPerS(rpm) * R) / ratio;
+
+export interface Inertias {
+  wheelsKgM2: number;
+  gearboxInputKgM2: number;
+  engineKgM2: number;
+  evRotorKgM2: number;
+}
+
+/** Works on the vehicle boundary, retyped: a field missing from production's own sum would show up here. */
+const WORKS = ['tractiveWorkJ', 'aeroWorkJ', 'rollingWorkJ', 'gradeWorkJ', 'constraintWorkJ', 'parkPawlWorkJ', 'externalWorkJ', 'couplingWorkJ'] as const;
+export type OracleLedger = Readonly<Record<(typeof WORKS)[number] | 'kineticEnergyJ' | 'rotationalKineticEnergyJ', number>>;
+
+/** Kinetic energy (J) of the body plus each part that turns, from the road speed alone. */
+export function evKineticJ(j: Inertias, v: number, mass = MASS): number {
+  return 0.5 * mass * v * v + spinEnergyJ(j.wheelsKgM2, omegaAt(v, 1)) + spinEnergyJ(j.evRotorKgM2, omegaAt(v, EV_RATIO));
+}
+
+/** What turns with the ICE's wheels, stated by the test (not derived from production). `ratio` 0 = no gear engaged. */
+export interface IceParts {
+  ratio: number;
+  engine: boolean;
+}
+
+export function iceKineticJ(j: Inertias, v: number, parts: IceParts, mass = MASS): number {
+  const omega = omegaAt(v, parts.ratio);
+  return (
+    0.5 * mass * v * v +
+    spinEnergyJ(j.wheelsKgM2, omegaAt(v, 1)) +
+    spinEnergyJ(j.gearboxInputKgM2, omega) +
+    (parts.engine ? spinEnergyJ(j.engineKgM2, omega) : 0)
+  );
+}
+
+/** Σ works (J) and Σ|works|, from the ledger's public fields. */
+export function worksJ(ledger: OracleLedger): { sum: number; magnitude: number } {
+  let sum = 0;
+  let magnitude = 0;
+  for (const key of WORKS) {
+    sum += ledger[key];
+    magnitude += Math.abs(ledger[key]);
+  }
+  return { sum, magnitude };
+}
