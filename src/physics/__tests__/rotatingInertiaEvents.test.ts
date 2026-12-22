@@ -315,6 +315,20 @@ describe('controls set at any moment: the next step equals its split', () => {
     });
   }
 
+  it('a speed inside the integrator’s zero band (−5e-10 m/s) counts as rest: the onset is found, as from exactly 0', () => {
+    const from = (v: number): SimulationStore => {
+      const store = make({ throttle: 1 }, { vehicle: { massKg: 60 } });
+      store.setVehicleSpeed(v);
+      store.step(0.1);
+      return store;
+    };
+    const [a, b] = [from(-5e-10).getMutableState().ice, from(0).getMutableState().ice];
+    expect(b.isShifting).toBe(true);
+    expect([a.isShifting, a.targetGear]).toEqual([true, b.targetGear]);
+    expect(a.velocityMps).toBeCloseTo(b.velocityMps, 8);
+    expect(a.shiftTimerS).toBeCloseTo(b.shiftTimerS, 8);
+  });
+
   it('a crossing exactly at the end of a step belongs to the next step: until then the clutch slips and the books say so', () => {
     const build: Build = () => {
       const store = make({ throttle: 1 });
