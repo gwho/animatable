@@ -10,7 +10,26 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
-import { ILLUSTRATIVE, MASS, R, EV_RATIO, evKineticJ, worksJ, type Inertias } from './inertiaOracle';
+import {
+  C_RR,
+  EV_RATIO,
+  G_GRAVITY,
+  HALF_RHO_CDA,
+  ILLUSTRATIVE,
+  MASS,
+  OVERALL,
+  OVERALL_REVERSE,
+  R,
+  evKineticJ,
+  iceKineticJ,
+  omegaAt,
+  radPerS,
+  speedAt,
+  spinEnergyJ,
+  worksJ,
+  type IceParts,
+  type Inertias,
+} from './inertiaOracle';
 
 const tol = (magnitude: number): number => 1e-6 + 1e-12 * magnitude;
 
@@ -110,5 +129,126 @@ describe('T18: the EV torque cliff (ADR 0008) with the rotor on', () => {
     }
     expect(held).toBeGreaterThan(600);
     expect(ev.velocityMps).toBeCloseTo((150 * Math.PI * R) / EV_RATIO, 12); // 4,500 rpm = 150π rad/s
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ICE: parts couple and decouple
+// ---------------------------------------------------------------------------
+
+const J = ILLUSTRATIVE;
+const J_BOTH = J.engineKgM2 + J.gearboxInputKgM2;
+
+/** What the test says turns with the wheels now, from discrete public state and the sign of v only. */
+function icePartsNow(store: SimulationStore): IceParts {
+  const { ice, controls } = store.getMutableState();
+  const selector = ice.isDirectionInhibited ? 'N' : controls.gearSelector;
+  if (selector === 'N' || selector === 'P' || ice.isShifting) return { ratio: 0, engine: false };
+  const forwards = selector === 'D' ? ice.velocityMps > 0 : ice.velocityMps < 0;
+  return { ratio: selector === 'R' ? OVERALL_REVERSE : OVERALL[ice.gear]!, engine: ice.clutchState === 'locked' && forwards };
+}
+
+function expectIceClosed(store: SimulationStore, inertia: Inertias = J): void {
+  const ledger = store.getEnergyLedger().ice;
+  const v = store.getMutableState().ice.velocityMps;
+  const { sum, magnitude } = worksJ(ledger);
+  const kinetic = iceKineticJ(inertia, v, icePartsNow(store));
+  expect(Math.abs(kinetic - sum)).toBeLessThanOrEqual(tol(magnitude));
+  expect(ledger.rotationalKineticEnergyJ).toBeCloseTo(kinetic - 0.5 * MASS * v * v, 6);
+}
+
+/** Steps until `done`, checking closure after every step; fails if it never happens. */
+function stepUntil(store: SimulationStore, dt: number, done: () => boolean, limitS = 60): void {
+  for (let i = 0; i < limitS / dt; i += 1) {
+    store.step(dt);
+    expectIceClosed(store);
+    if (done()) return;
+  }
+  throw new Error('the awaited event never happened');
+}
+
+const coupling = (store: SimulationStore): number => store.getEnergyLedger().ice.couplingWorkJ;
+
+describe('T3: launch lock-up, auto-slip, full throttle', () => {
+  it('while slipping, the wheels and the input side turn, the engine does not: a = ΣF/1,714.974121 kg', () => {
+    const store = make({ throttle: 1 });
+    store.step(1 / 60);
+    const { ice } = store.getMutableState();
+    expect(ice.clutchState).toBe('slipping');
+    expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_714.974121, 8);
+    expect(coupling(store)).toBe(0);
+    expectIceClosed(store);
+  });
+
+  for (const hz of [30, 45, 60, 105, 240]) {
+    it(`at ${hz} Hz the engine joins at exactly 2,800 rpm: +½·J_e·ω² = 8,597.52 J`, () => {
+      const store = make({ throttle: 1 });
+      const { ice } = store.getMutableState();
+      stepUntil(store, 1 / hz, () => ice.clutchState === 'locked');
+      expect(spinEnergyJ(J.engineKgM2, radPerS(2_800))).toBeCloseTo(8_597.52, 2);
+      expect(coupling(store)).toBeCloseTo(spinEnergyJ(J.engineKgM2, radPerS(2_800)), 6);
+      store.step(1 / hz);
+      expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 2_060.462402, 8);
+    });
+  }
+});
+
+describe('T4: 1→2 upshift', () => {
+  /** Runs to just after the first onset, then steps exactly to the completion. */
+  function shift(inertia: Inertias, hz = 60) {
+    const store = make({ throttle: 1 }, inertia);
+    const { ice } = store.getMutableState();
+    while (ice.clutchState !== 'locked') store.step(1 / hz);
+    const beforeOnset = coupling(store);
+    while (!ice.isShifting) store.step(1 / hz);
+    const out = coupling(store) - beforeOnset;
+    while (ice.shiftTimerS > 1 / hz) store.step(1 / hz);
+    store.step(ice.shiftTimerS);
+    expect(ice.isShifting).toBe(false);
+    return { store, out, afterOnset: beforeOnset + out, vDone: ice.velocityMps };
+  }
+
+  it('onset: engine and input side leave at 6,200 rpm, −½(J_e + J_in)·ω²', () => {
+    const { out } = shift(J);
+    expect(out).toBeCloseTo(-spinEnergyJ(J_BOTH, radPerS(6_200)), 6); // −45,315.74 J
+  });
+
+  it('completion: the input side joins at the completion speed in gear 2, the engine when the clutch locks at the same instant', () => {
+    const { store, afterOnset, vDone } = shift(J);
+    const omega2 = omegaAt(vDone, OVERALL[2]!);
+    expect(coupling(store) - afterOnset).toBeCloseTo(spinEnergyJ(J.gearboxInputKgM2, omega2), 6);
+    expectIceClosed(store);
+    store.step(1 / 60); // locks at the start of this step, at vDone
+    expect(coupling(store) - afterOnset).toBeCloseTo(spinEnergyJ(J_BOTH, omega2), 6);
+    expectIceClosed(store);
+  });
+
+  it('J_in = 0, wheels 3.6: 42,154.18 J out, 16,703.93 J in, 25,450.25 J net, against the exact coast', () => {
+    const three = { ...J, wheelsKgM2: 3.6, gearboxInputKgM2: 0 };
+    const vStar = speedAt(6_200, OVERALL[1]!); // 15.62135 m/s
+    // Exact coast at zero torque for 0.3 s: m_eq·v̇ = −(k·v² + R), m_eq = 1650 + 3.6/0.1024.
+    const roll = C_RR * MASS * G_GRAVITY;
+    const c = Math.sqrt(roll / HALF_RHO_CDA);
+    const vEnd = c * Math.tan(Math.atan(vStar / c) - (Math.sqrt(HALF_RHO_CDA * roll) * 0.3) / 1_685.15625);
+    const outExact = spinEnergyJ(0.2, radPerS(6_200));
+    const inExact = spinEnergyJ(0.2, omegaAt(vEnd, OVERALL[2]!));
+    expect([vEnd, outExact, inExact].map((x) => Number(x.toFixed(2)))).toEqual([15.57, 42_154.18, 16_703.94]);
+    // The coast is first order in dt: the error at each rate is measured, and halves with the step.
+    const errors = [60, 120, 240, 480].map((hz) => {
+      const { store, out, afterOnset } = shift(three, hz);
+      expect(out).toBeCloseTo(-outExact, 6);
+      store.step(1 / hz);
+      return coupling(store) - afterOnset - inExact;
+    });
+    expect(Math.abs(errors[0]!)).toBeLessThan(0.01);
+    expect(Math.abs(errors[3]!)).toBeLessThan(Math.abs(errors[0]!) / 4);
+  });
+
+  it('during the shift only the wheels turn: a = ΣF/1,689.0625 kg', () => {
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.isShifting);
+    store.step(1 / 60);
+    expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_689.0625, 10);
   });
 });
