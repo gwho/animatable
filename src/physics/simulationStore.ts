@@ -330,7 +330,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   // and the one every sub-interval integrates with.
   const hasIceRotation = params.inertia.wheelsKgM2 > 0 || params.inertia.gearboxInputKgM2 > 0 || params.inertia.engineKgM2 > 0;
   const locatesClutch = params.inertia.engineKgM2 > 0;
-  let iceMassKg = massKg;
+  let iceMassKg = restingIceMassKg();
   const bookIce: SubIntervalSink = (f, v0, v1u, v1, h) =>
     addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY, iceMassKg);
   const bookEv: SubIntervalSink = (f, v0, v1u, v1, h) =>
@@ -477,6 +477,11 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       elapsed += h;
       left = h === left ? 0 : left - h;
     }
+  }
+
+  /** The mass coupled in a new or reset ICE (v = 0, so nothing is booked for it). */
+  function restingIceMassKg(): number {
+    return iceCoupledMassKg(state.ice, state.controls.gearSelector, false);
   }
 
   /**
@@ -688,7 +693,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       Object.assign(state.ev, createEvVehicleState());
       resetVehicleEnergyLedger(iceLedger);
       resetVehicleEnergyLedger(evLedger);
-      iceMassKg = massKg;
+      iceMassKg = restingIceMassKg();
       state.timeS = 0;
       state.stepCount = 0;
       accumulatorS = 0;
