@@ -103,7 +103,7 @@ export const MUTANTS = [
  ['M61 setVehicleSpeed external work uses m', 'energyLedger.ts', 'ledger.externalWorkJ += 0.5 * inertialMassKg *', 'ledger.externalWorkJ += 0.5 * massKg *'],
  ['M62 EV rotor out in N and under a B2 latch', 'simulationStore.ts', 'evLedger, bookEv, evMassKg, evBoundary', "evLedger, bookEv, evSelector === 'N' ? evMassKg - (params.inertia.evRotorKgM2 * EV_REDUCTION_RATIO ** 2) / WHEEL_RADIUS_M ** 2 : evMassKg, evBoundary"],
  ['M63 clutch search trusts a shift that a control cancels', 'simulationStore.ts', 'locatesClutch && !wasShifting', 'locatesClutch && !ice.isShifting'],
- ['M64 onset search ruled out by the gear before a downshift', 'simulationStore.ts', 'mayShift = mayReachIceUpshift(ice, input)', 'mayShift = canIceUpshift(ice, c.iceGearMode, selector)'],
+ ['M64 onset search ruled out by the gear before a downshift', 'simulationStore.ts', ' || leavesIceTopGear(ice, input)', ''],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */

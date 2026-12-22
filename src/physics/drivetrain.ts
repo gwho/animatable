@@ -121,23 +121,24 @@ export function iceUpshiftSpeedMps(gear: number): number {
 
 /** True while an auto-D upshift from the current gear is still possible. */
 export function canIceUpshift(state: Readonly<IceDrivetrainState>, gearMode: IceGearMode, gearSelector: GearSelector): boolean {
-  return isAutoShiftReady(state, gearMode, gearSelector) && state.gear < ICE_GEAR_COUNT;
-}
-
-/** Automatic D, engine running, no shift in progress: the gearbox is free to change gear. */
-function isAutoShiftReady(state: Readonly<IceDrivetrainState>, gearMode: IceGearMode, gearSelector: GearSelector): boolean {
-  return gearSelector === 'D' && gearMode === 'auto' && !state.isStalled && !state.isShifting;
+  return gearSelector === 'D' && gearMode === 'auto' && !state.isStalled && !state.isShifting && state.gear < ICE_GEAR_COUNT;
 }
 
 /**
- * True if the next drivetrain call could leave the car in a gear that can still
- * shift up: any gear below the top one, or the top one when it is about to change
- * down (below 2,000 rpm). Cheap, so the store probes the drivetrain only when an
- * onset is possible; whether it is due is judged on the probed state (ADR 0013 §4.2).
+ * True if automatic D is in the top gear and the next drivetrain call will change
+ * it down (below 2,000 rpm; the gear below then turns at 2,500, under the ceiling).
+ * canIceUpshift says no in the top gear, yet such a car can still reach an onset in
+ * the gear it lands in, so the store must search for one (ADR 0013 §4.2).
  */
-export function mayReachIceUpshift(state: Readonly<IceDrivetrainState>, input: Readonly<IceDrivetrainInput>): boolean {
-  if (!isAutoShiftReady(state, input.gearMode, input.gearSelector)) return false;
-  return state.gear < ICE_GEAR_COUNT || wheelCoupledRpm(input.velocityMps, 1, iceOverallRatio(state.gear, 1)) < ICE_DOWNSHIFT_RPM;
+export function leavesIceTopGear(state: Readonly<IceDrivetrainState>, input: Readonly<IceDrivetrainInput>): boolean {
+  return (
+    state.gear === ICE_GEAR_COUNT &&
+    input.gearMode === 'auto' &&
+    input.gearSelector === 'D' &&
+    !state.isStalled &&
+    !state.isShifting &&
+    wheelCoupledRpm(input.velocityMps, 1, iceOverallRatio(ICE_GEAR_COUNT, 1)) < ICE_DOWNSHIFT_RPM
+  );
 }
 
 /**
