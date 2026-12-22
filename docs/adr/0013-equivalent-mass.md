@@ -1,8 +1,8 @@
 # 0013. Rotating parts enter the longitudinal model as a coupling-aware equivalent mass
 
-- **Status:** Proposed (accepted on the merge of the P2 PR, #117)
+- **Status:** Proposed (accepted on the merge of PR #118, which closes issue #117)
 - **Date:** 2026-12-22
-- **Text:** revision 2.3: the owner-approved revision 2.1 (2026-12-22), brought into line with the code. What changed is listed at the end.
+- **Text:** revision 2.4: the owner-approved revision 2.1 (2026-12-22), brought into line with the code. What changed is listed at the end.
 - **Evidence:** research report R4 (`docs/research/R4-rotating-inertia.md`); measured numbers from `docs/research/experiments/P2-equivalent-mass.mjs`
 - **Owner decisions:** D5-3 lossless reflection, D5-9 `gearboxInputKgM2`, D5-10 downshift at the step start, D5-11 located lock-up and release
 
@@ -149,6 +149,8 @@ At a sub-interval boundary $t$:
    - Lock-up and release cannot both be due in one sub-interval, because the acceleration is constant over a sub-interval (explicit Euler), so only one threshold direction can be crossed.
    - The probe runs on a scratch copy of the drivetrain before step 3's live call; both see the same state, so the order of effects is as listed.
    - **The search uses the state that call will leave, not the state it starts from.** A control can cancel a running shift (`locked-4th`, N, P, R), and the call can change down. So a cancelled shift counts as over and its old timer is no event, and the onset and clutch thresholds use the probed gear. Without an engine inertia, the step is still cut at the old timer, as since B9 (an extra Euler sub-step), because the default results are pinned.
+   - **Whether to search is judged on that state too, not only the inputs of the search.** Sixth has no gear above it, so a car in 6th needs no onset search, unless the call is about to change it down: below 2,000 rpm it can land as low as 1st and reach 6,200 rpm there within the step. `leavesIceTopGear` tests exactly that condition, so the drivetrain is probed for an onset only when one is possible. A cruise in 6th still runs the drivetrain once per step without an engine inertia, and twice with one (the clutch search).
+   - **An onset is never searched for through a change of direction.** The integrator stops a car at 0 when its speed changes sign, so a car rolling back in D cannot reach the onset speed in that sub-interval. The clutch search has the same guard.
    - **A crossing exactly at the end of a step belongs to the next step.** Until then the clutch reports slipping or locked as before, and the ledger holds the same coupled set. So a `setVehicleSpeed` in between moves that set, and the engine joins or leaves at the new speed. An onset or shift end at the end of a step is applied there, because it changes the shift state itself; an engine that locks after a shift end also waits for the next call.
    - Several changes at one instant are booked separately. They sum to the net change, because $v(t)$ is common to all of them.
 
@@ -270,7 +272,7 @@ Oracles never import `equivalentMassKg`, the coupling predicate or any productio
 In the repository:
 
 - T1–T18 in `equivalentMass.test.ts`, `rotatingInertia.test.ts`, `rotatingInertiaEvents.test.ts` and `rotatingInertiaConvergence.test.ts`;
-- mutants M49–M63 in `scripts/mutation-probe.mjs`;
+- mutants M49–M65 in `scripts/mutation-probe.mjs`;
 - convergence: first order for the EV and ICE 0–100 km/h, the ICE 400 m time and trap speed, and the clutch release on a grade. The coast-down is §4.4.
 
 ### 7. Worked examples (three-parameter cases, `gearboxInputKgM2 = 0`, wheels 3.6, engine 0.20)
@@ -287,11 +289,21 @@ With the input side (0.015 kg·m²) the onset also moves $-\tfrac12 \cdot 0.015 
 
 ## Consequences
 
-- **P2 off:** bit-identical: fingerprint `4dec5206…`, every historical fixture and every earlier test unchanged.
+- **P2 off:** bit-identical with the default parameters: fingerprint `4dec5206…`, every historical fixture and every earlier test unchanged. The three onset corrections of §4.2 (gear after a downshift, 6th, change of direction) also apply without inertias, but only a car of about 150 kg or less can reach them.
 - **P2 on, illustrative set:**
   - EV 0–100 km/h +4.29 % (continuous identity, R4 §4.2). At finite step sizes the explicit-Euler ratio departs from the identity by a first-order error: 3.9e-5 relative at 60 Hz, 2.4e-6 at 960 Hz.
   - ICE 0–100 km/h +10.90 %, ICE 400 m +3.48 % (60 Hz). The prototype's +9.8 % was a three-parameter case.
-- **Cost** per store step (both cars), one build per process: P2 off −5 to +2 % against the previous master, P2 on +13 % on a launch and +7 % in 6th gear. The extra work is one probe of the drivetrain per sub-interval while the clutch can lock or release. Memory: about 0.6 kB more per store.
+- **Cost** per store step (both cars), measured at `fa9d158` against `master` `3e8bcbf`, one build per process, 60 rounds. The budget is +15 % on the paired median.
+
+  | | Launch | 6th-gear cruise |
+  | --- | --- | --- |
+  | `master` | 1,253 ns | 1,201 ns |
+  | `master` against itself (noise, paired median) | ±0.3 % | ±0.5 % |
+  | P2 off, paired median | +0.3 % | −1.1 % |
+  | P2 on, paired median | **+13.6 %** | **+11.3 %** |
+  | P2 on, plain median | +15.4 % (1,445 ns) | +11.9 % (1,343 ns) |
+
+  The extra work is one probe of the drivetrain per sub-interval while the clutch can lock or release. Memory: about 0.4 kB more per store with P2 off, 0.7 kB with it on.
 
 ## Limitations (to teach, not hide)
 
@@ -324,5 +336,6 @@ No decision, equation, parameter or booking rule changed. Corrected or added whi
 - **§6.1, reference model.** The EV reference is an independent Simpson quadrature of $dt = dv/a(v)$ instead of R4's RK4 model.
 - **§4.4, D5-10.** The exact coast-down reference, the measured convergence, and the owner's decision.
 - **§4.2, state used by the search.** The owner's review found that a control cancelling a shift hid a clutch crossing in the same step: the search read `isShifting` before the drivetrain cleared it. The energy ledger closed all the same. Fixed, with the same mistake in the onset search after a downshift (extreme parameters only).
+- **§4.2, whether to search.** The owner's second review found the same mistake one level up: the store decided *whether* to search for an onset from the gear before the call, so a car leaving 6th was never searched. Fixed, with mutant M64. The independent review of that fix found an onset searched through a change of direction (since ADR 0010, below about 77 kg). Fixed, with mutant M65.
 - **§4.2, crossing at a step's end.** The convention is now stated.
-- **Consequences.** Measured times and costs.
+- **Consequences.** Measured times and costs; the cost table replaces the figures of revision 2.3, which were from an earlier build.

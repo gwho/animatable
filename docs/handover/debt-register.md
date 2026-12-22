@@ -29,7 +29,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 | TD-11 | EV phase order reversed twice in R | Audit F15 | Medium (latent) | B7, before Slice 21 |
 | TD-12 | Drivetrain efficiency multiplies when power flows from wheel to motor | Audit F19 | Medium (latent until regen) | B11, before Slice 18 |
 | TD-13 | No traction limit: launches exceed μN | Audit F21 | Taught as a limitation | feat P3, Slice 15 |
-| TD-14 | No rotational inertia by default. Opt-in since P2 (#117, ADR 0013); engine speed is still prescribed during slip and shifts | Audit F22 | Taught as a limitation | Slice 14 |
+| TD-14 | No rotational inertia by default. Opt-in since P2 (#118, ADR 0013); engine speed is still prescribed during slip and shifts | Audit F22 | Taught as a limitation | Slice 14 |
 | TD-25 | An upshift is missed for one step when a step starts exactly at the 6,200 rpm speed in 2nd or 4th: `iceUpshiftSpeedMps(2)` turns the engine at 6,199.999999999999 rpm by rounding, so neither the search nor the drivetrain starts it. Repro: full throttle in 2nd, `setVehicleSpeed(iceUpshiftSpeedMps(2))`, `step(0.1)`. Default parameters; since B9 | Independent review of #118 | Low: the onset is at most one step late and only an exact landing reaches it | Own `fix(physics)` PR; may move pinned results (R20.5) |
 | TD-15 | No brakes, regen or engine braking | Audit F23 | Taught as a limitation | feat P5, Slice 18 |
 | TD-16 | Ideal 800 V bus | Audit F24 | Taught as a limitation | feat P6, Slice 19 |
