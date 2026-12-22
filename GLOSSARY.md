@@ -302,7 +302,7 @@ A quantity $n$ that moves towards a target $u$ at a rate proportional to the gap
 
 ## Energy Ledger
 
-Per-car running totals of every energy flow since reset, booked once per integration sub-interval (so event splits are included): tractive, aerodynamic, rolling and grade work, Constraint Work, park-pawl and external energy on the *vehicle* boundary, and driveline loss and clutch heat on the separate *upstream* boundary. Each `…WorkJ` is work done on the vehicle (J). The vehicle balance is KE = Σ works; its residual measures discrete energy conservation only, not accuracy or physical fidelity (ADR 0011).
+Per-car running totals of every energy flow since reset, booked once per integration sub-interval (so event splits are included): tractive, aerodynamic, rolling and grade work, Constraint Work, park-pawl and external energy on the *vehicle* boundary, and driveline loss and clutch heat on the separate *upstream* boundary. Each `…WorkJ` is work done on the vehicle (J). With rotating parts (ADR 0013) it also holds rotational kinetic energy and Coupling Work. The vehicle balance is KE = Σ works, KE including the rotational part; its residual measures discrete energy conservation only, not accuracy or physical fidelity (ADR 0011).
 
 *Code:* `src/physics/energyLedger.ts`; `store.getEnergyLedger()`; tested in `src/physics/__tests__/energyLedger.test.ts`.
 
@@ -311,6 +311,28 @@ Per-car running totals of every energy flow since reset, booked once per integra
 The energy change caused when the integrator overrides its own Euler velocity: the zero-speed stop, the deadband snap and the snap to a cliff speed. With Δx = ½(v₀ + v₁)h it equals ½m(v₀ + v₁)(v₁ − v₁ᵘ) exactly, where v₁ᵘ = v₀ + a·h is the Euler velocity before the override (an **exact identity** of the scheme). Booked from that formula, never as a balancing residual.
 
 *Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; `eulerVelocity` in `src/physics/vehicleDynamics.ts`.
+
+## Equivalent Mass
+
+The mass of a car without rotating parts that would have the same kinetic energy as this one: $m_{eq} = m + \sum J G^2 / r^2$ over the parts turning with the wheels, where $J$ is a part's moment of inertia (kg·m²), $G$ its speed ratio to the wheels and $r$ the wheel radius (m). It replaces $m$ in the inertial term only, $m_{eq}\,a = \sum F$; weight and rolling resistance keep the physical mass. An ICE car's equivalent mass changes with the gear and the clutch; the EV's does not. Reflecting the inertia without driveline loss is an **approximation** (D5-3). All inertias are 0 by default (ADR 0013).
+
+*Code:* `equivalentMassKg` in `src/physics/equivalentMass.ts`; tested in `src/physics/__tests__/equivalentMass.test.ts`.
+
+## Coupling Work
+
+The energy $W_{cpl} = \tfrac12\,\Delta m_{eq}\,v^2$ (J) carried into the car's energy boundary when a rotating part starts turning with the wheels (positive) or out of it when the part stops (negative), taken at the speed of that instant. It is a transfer across the boundary, not established heat: the model has no clutch impulse and no synchroniser loss. Not to be confused with Constraint Work, $W_c$.
+
+*Code:* `addCouplingChange` in `src/physics/energyLedger.ts`; tested in `src/physics/__tests__/rotatingInertia.test.ts`.
+
+## Rotational Kinetic Energy
+
+$\sum \tfrac12 J\omega^2 = \tfrac12 (m_{eq} - m)\,v^2$ (J) of the parts turning with the wheels now. The Energy Ledger keeps it apart from the car's own $\tfrac12 m v^2$.
+
+*Code:* `rotationalKineticEnergyJ` in `src/physics/energyLedger.ts`.
+
+## Imposed Speed Match
+
+A place where the model makes two speeds equal in zero time, such as the engine speed when the driver locks the clutch below the slip speed. The energy needed on the side whose speed is imposed lies outside the car's energy boundary, and the model does not say where it goes. ADR 0013 §3 lists all of them (S1–S11). A clutch lock-up or release located at the slip speed is not one: there the speeds are already equal.
 
 ## Work
 

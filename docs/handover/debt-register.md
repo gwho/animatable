@@ -29,7 +29,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 | TD-11 | EV phase order reversed twice in R | Audit F15 | Medium (latent) | B7, before Slice 21 |
 | TD-12 | Drivetrain efficiency multiplies when power flows from wheel to motor | Audit F19 | Medium (latent until regen) | B11, before Slice 18 |
 | TD-13 | No traction limit: launches exceed μN | Audit F21 | Taught as a limitation | feat P3, Slice 15 |
-| TD-14 | No rotational inertia | Audit F22 | Taught as a limitation | feat P2, Slice 14 |
+| TD-14 | No rotational inertia by default. Opt-in since P2 (#117, ADR 0013); engine speed is still prescribed during slip and shifts | Audit F22 | Taught as a limitation | Slice 14 |
 | TD-15 | No brakes, regen or engine braking | Audit F23 | Taught as a limitation | feat P5, Slice 18 |
 | TD-16 | Ideal 800 V bus | Audit F24 | Taught as a limitation | feat P6, Slice 19 |
 | TD-17 | The EV cliff is the R = L = 0 idealisation | D2, CLAUDE.md | Taught as a limitation | Motor v2 (Slice 22) |

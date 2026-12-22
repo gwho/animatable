@@ -649,6 +649,21 @@ describe('T12: signed kinematics on a 10 % grade', () => {
   });
 });
 
+describe('a stalled car that starts to roll in the selected direction (ADR 0013 §1.3, a known late detection)', () => {
+  it('R on a 10 % grade, locked clutch: the engine joins one sub-interval late, for 0.026 J, and the ledger still closes', () => {
+    const store = make({ gradePercent: 10, gearSelector: 'R', iceClutchMode: 'locked-clutch' });
+    const { ice } = store.getMutableState();
+    store.step(1 / 60);
+    expect(ice.isStalled).toBe(true);
+    const v1 = ice.velocityMps;
+    expect(coupling(store)).toBe(0);
+    store.step(1 / 60);
+    expect(coupling(store)).toBeCloseTo(spinEnergyJ(J.engineKgM2, omegaAt(v1, 11.9)), 9);
+    expect(coupling(store)).toBeLessThan(0.03);
+    expectIceClosed(store);
+  });
+});
+
 describe('rolling resistance and coasting use the physical mass', () => {
   it('flat coast in N without drag: a = −C_rr·m·g/m_eq, and the friction force does not grow with inertia', () => {
     const store = createSimulationStore({
