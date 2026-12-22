@@ -251,11 +251,11 @@ function integrateVehicle(
     // Park pawl locks the transmission output: the car is held exactly still.
     // Idealisation: velocity is zeroed in one step, so up to ½·m·(0.5 m/s)²
     // ≈ 206 J of kinetic energy vanishes with no impulse modelled; the ledger
-    // books it as park-pawl work −½·m·v₀² (ADR 0011).
+    // books it as park-pawl work −½·m_eq·v₀² (ADR 0011, 0013).
     computeLongitudinalForces(0, 0, controls.gradePercent, vehicleParams, vehicle.forces);
     vehicle.forces.netN = 0;
     vehicle.forces.accelerationMps2 = 0;
-    addParkPawlStop(ledger, vehicle.velocityMps, vehicleParams.massKg);
+    addParkPawlStop(ledger, vehicle.velocityMps, inertialMassKg);
     vehicle.velocityMps = 0;
     vehicle.accelerationMps2 = 0;
     return;
@@ -319,9 +319,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   // Equivalent masses (P2, ADR 0013). The EV's parts never decouple, so its mass is fixed.
   const evMassKg = equivalentMassKg(params, 'ev');
   const bookIce: SubIntervalSink = (f, v0, v1u, v1, h) =>
-    addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY);
+    addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY, massKg);
   const bookEv: SubIntervalSink = (f, v0, v1u, v1, h) =>
-    addSubIntervalWork(evLedger, f, v0, v1u, v1, h, massKg, EV_DRIVETRAIN_EFFICIENCY);
+    addSubIntervalWork(evLedger, f, v0, v1u, v1, h, massKg, EV_DRIVETRAIN_EFFICIENCY, evMassKg);
 
   const listeners = new Set<Listener>();
   const stepListeners = new Set<StepListener>();
@@ -649,8 +649,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     setVehicleSpeed(velocityMps) {
       const v = clamp(finiteOr(velocityMps, 0), -60, 120);
-      addExternalSpeedChange(iceLedger, state.ice.velocityMps, v, massKg);
-      addExternalSpeedChange(evLedger, state.ev.velocityMps, v, massKg);
+      addExternalSpeedChange(iceLedger, state.ice.velocityMps, v, massKg, massKg);
+      addExternalSpeedChange(evLedger, state.ev.velocityMps, v, massKg, evMassKg);
       for (const vehicle of [state.ice, state.ev]) {
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;
