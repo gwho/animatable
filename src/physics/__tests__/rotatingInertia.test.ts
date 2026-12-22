@@ -232,7 +232,7 @@ describe('T4: 1→2 upshift', () => {
     const vEnd = c * Math.tan(Math.atan(vStar / c) - (Math.sqrt(HALF_RHO_CDA * roll) * 0.3) / 1_685.15625);
     const outExact = spinEnergyJ(0.2, radPerS(6_200));
     const inExact = spinEnergyJ(0.2, omegaAt(vEnd, OVERALL[2]!));
-    expect([vEnd, outExact, inExact].map((x) => Number(x.toFixed(2)))).toEqual([15.57, 42_154.18, 16_703.94]);
+    expect([vEnd, outExact, inExact].map((x) => Number(x.toFixed(2)))).toEqual([15.57, 42_154.18, 16_703.93]);
     // The coast is first order in dt: the error at each rate is measured, and halves with the step.
     const errors = [60, 120, 240, 480].map((hz) => {
       const { store, out, afterOnset } = shift(three, hz);

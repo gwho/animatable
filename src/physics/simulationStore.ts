@@ -27,8 +27,12 @@ import {
   stepIceDrivetrain,
   beginIceUpshift,
   canIceUpshift,
+  iceOverallRatio,
+  iceSlipTargetRpm,
   iceUpshiftSpeedMps,
   WHEEL_RADIUS_M,
+  type ClutchCrossing,
+  type IceDrivetrainInput,
 } from './drivetrain';
 import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS } from './math';
 import { EV_POLE_PAIRS, ICE_IDLE_RPM, getEvElectromagneticsAtTorque, getEvTorqueDiscontinuity } from './powertrains';
@@ -58,6 +62,7 @@ import {
   type VehicleParams,
 } from './vehicleDynamics';
 import {
+  addCouplingChange,
   addExternalSpeedChange,
   addParkPawlStop,
   addSubIntervalWork,
@@ -67,7 +72,7 @@ import {
   type EnergyLedgers,
   type MutableVehicleEnergyLedger,
 } from './energyLedger';
-import { equivalentMassKg } from './equivalentMass';
+import { equivalentMassKg, type IceCoupling } from './equivalentMass';
 import { resolveSimParams, type SimParamOverrides, type SimParams } from './params';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
@@ -183,9 +188,11 @@ function controlsEqual(a: Readonly<SimulationControls>, b: Readonly<SimulationCo
 }
 
 /**
- * Most shift events the ICE handles inside one step (B9). A step holds at most
- * one end and one onset at the store's step sizes; past the cap the rest of the
- * step runs without splitting, so a step can never loop forever.
+ * Most located events the ICE handles inside one step (B9, P2). A step
+ * (≤ MAX_STEP_DT = 0.1 s) is shorter than a shift (0.3 s), so it holds at most
+ * one shift end, one clutch lock-up or release and one onset, in that order:
+ * three. Past the cap the rest of the step runs without splitting, so a step can
+ * never loop forever, and the ledger still books every change (ADR 0013 §4.6).
  */
 const MAX_ICE_EVENTS_PER_STEP = 4;
 
@@ -309,6 +316,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   // Scratch for the ICE upshift probe (B9): a copy of the drivetrain and its forces.
   const iceProbe = createIceVehicleState();
   const probeForces = createForceBreakdown();
+  const iceCoupling: IceCoupling = { gear: 1, isShifting: false, clutchState: 'open', velocityMps: 0 };
   const evBoundaryResult = createBoundaryStepResult();
 
   // Energy ledgers (ADR 0011): fixed size, booked per integration sub-interval.
@@ -318,8 +326,13 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const massKg = params.vehicle.massKg;
   // Equivalent masses (P2, ADR 0013). The EV's parts never decouple, so its mass is fixed.
   const evMassKg = equivalentMassKg(params, 'ev');
+  // The ICE's parts couple and decouple. This is the mass the ledger last booked,
+  // and the one every sub-interval integrates with.
+  const hasIceRotation = params.inertia.wheelsKgM2 > 0 || params.inertia.gearboxInputKgM2 > 0 || params.inertia.engineKgM2 > 0;
+  const locatesClutch = params.inertia.engineKgM2 > 0;
+  let iceMassKg = massKg;
   const bookIce: SubIntervalSink = (f, v0, v1u, v1, h) =>
-    addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY, massKg);
+    addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY, iceMassKg);
   const bookEv: SubIntervalSink = (f, v0, v1u, v1, h) =>
     addSubIntervalWork(evLedger, f, v0, v1u, v1, h, massKg, EV_DRIVETRAIN_EFFICIENCY, evMassKg);
 
@@ -402,12 +415,19 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
    * is linear, v = v₀ + a·s, so s* = (v* − v₀)/a exactly). Each sub-step runs the
    * drivetrain, the vehicle, the quarter-mile recorder and the crank over its own
    * length; a step with no event is one sub-step, bit-identical to before B9.
+   *
+   * With an engine inertia (P2, ADR 0013) the clutch's lock-up and release are
+   * events too: the engine's mass joins or leaves the car there. At each boundary
+   * the order is: apply the event that ended the sub-interval, book its coupling
+   * change, run the drivetrain (which may lock, release or downshift), book that
+   * change, then integrate with the mass now coupled. Ties: shift end, onset, clutch.
    */
   function stepIce(dt: number, selector: GearSelector): void {
     const c = state.controls;
     const ice = state.ice;
     let elapsed = 0;
     let left = dt;
+    let clutchCrossing: ClutchCrossing | undefined;
     for (let events = 0; left > 0; events += 1) {
       const input = {
         velocityMps: ice.velocityMps,
@@ -416,52 +436,115 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         clutchMode: c.iceClutchMode,
         gearSelector: selector,
         dt: left,
+        clutchCrossing,
       };
       let h = left;
       let onset = false;
+      clutchCrossing = undefined;
       if (events < MAX_ICE_EVENTS_PER_STEP) {
         if (ice.isShifting && ice.shiftTimerS < left) {
           h = ice.shiftTimerS; // the shift ends inside this step
-        } else if (canIceUpshift(ice, c.iceGearMode, selector)) {
-          const crossing = upshiftCrossingS(input);
+        } else {
+          const mayShift = canIceUpshift(ice, c.iceGearMode, selector);
+          const mayCross = locatesClutch && !ice.isShifting && !ice.isStalled && c.iceClutchMode === 'auto-slip' && selectorDirection(selector) !== 0;
+          const a = mayShift || mayCross ? probeAcceleration(input) : Number.NaN;
+          const crossing = mayShift ? upshiftCrossingS(input, a) : Infinity;
           if (crossing !== Infinity) {
             h = crossing;
             onset = true;
           }
+          const clutchS = mayCross ? clutchCrossingS(input, a) : Infinity;
+          if (clutchS < crossing) {
+            h = clutchS;
+            onset = false;
+            clutchCrossing = iceProbe.clutchState === 'locked' ? 'release' : 'lock-up';
+          }
         }
       }
+      const wasShifting = ice.isShifting;
       const wheelTorque = stepIceDrivetrain(ice, h === left ? input : { ...input, dt: h });
+      // A shift that ran out in this call was still in progress during the sub-interval
+      // it describes; one cancelled by a selector or gear-mode change was not.
+      const shiftEnded = wasShifting && !ice.isShifting && selector === 'D' && c.iceGearMode === 'auto';
+      bookIceCoupling(selector, ice.isShifting || shiftEnded);
       const before = { d: ice.distanceM, v: ice.velocityMps };
-      integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, massKg);
+      integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg);
       iceLedger.clutchHeatJ = ice.clutchEnergyJ; // the drivetrain owns the accumulation
       recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
       ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);
       if (onset) beginIceUpshift(ice, ice.velocityMps);
+      if (onset || shiftEnded) bookIceCoupling(selector, ice.isShifting);
       elapsed += h;
       left = h === left ? 0 : left - h;
     }
   }
 
   /**
-   * Time (s) from now until the ICE reaches its upshift speed if it keeps this
-   * sub-step's acceleration, or Infinity if it does not get there within `input.dt`.
-   * The probe runs the drivetrain on `iceProbe`, a scratch copy of the whole ICE
+   * Books the parts that joined or left the wheels since the last call, at the
+   * current speed, and makes the new mass current (ADR 0013 §4.1).
+   */
+  function bookIceCoupling(selector: GearSelector, isShifting: boolean): void {
+    if (!hasIceRotation) return;
+    const after = iceCoupledMassKg(state.ice, selector, isShifting);
+    if (after === iceMassKg) return;
+    addCouplingChange(iceLedger, state.ice.velocityMps, massKg, iceMassKg, after);
+    iceMassKg = after;
+  }
+
+  function iceCoupledMassKg(ice: Readonly<IceVehicleState>, selector: GearSelector, isShifting: boolean): number {
+    iceCoupling.gear = ice.gear;
+    iceCoupling.isShifting = isShifting;
+    iceCoupling.clutchState = ice.clutchState;
+    iceCoupling.velocityMps = ice.velocityMps;
+    return equivalentMassKg(params, 'ice', iceCoupling, selector);
+  }
+
+  /**
+   * Acceleration (m/s²) the ICE will keep over the next sub-step, or NaN if the
+   * drivetrain starts an upshift at once. The probe runs the drivetrain on `iceProbe`, a scratch copy of the whole ICE
    * state (shallow: its `forces` and `quarterMile` alias the live objects, which
    * stepIceDrivetrain never writes), so the live state is untouched. Exact because
    * the coupled drive torque does not depend on dt (only the Neutral free-rev and
    * the clutch temperature do), so probing with `input.dt` gives the sub-step's torque.
    */
-  function upshiftCrossingS(input: Parameters<typeof stepIceDrivetrain>[1]): number {
+  function probeAcceleration(input: Readonly<IceDrivetrainInput>): number {
+    const ice = state.ice;
+    Object.assign(iceProbe, ice);
+    const torque = stepIceDrivetrain(iceProbe, input);
+    if (iceProbe.isShifting) return Number.NaN;
+    const inertialMassKg = hasIceRotation ? iceCoupledMassKg(iceProbe, input.gearSelector, false) : massKg;
+    return computeLongitudinalForces(torque, ice.velocityMps, state.controls.gradePercent, params.vehicle, probeForces, inertialMassKg).accelerationMps2;
+  }
+
+  /**
+   * Time (s) from now until the ICE reaches its upshift speed at the probed
+   * acceleration `a`, or Infinity if it does not get there within `input.dt`.
+   */
+  function upshiftCrossingS(input: Readonly<IceDrivetrainInput>, a: number): number {
     const ice = state.ice;
     const vStar = iceUpshiftSpeedMps(ice.gear);
     if (ice.velocityMps >= vStar) return Infinity; // the drivetrain starts it at the step start
-    Object.assign(iceProbe, ice);
-    const torque = stepIceDrivetrain(iceProbe, input);
-    if (iceProbe.isShifting) return Infinity;
-    const a = computeLongitudinalForces(torque, ice.velocityMps, state.controls.gradePercent, params.vehicle, probeForces).accelerationMps2;
     if (!(a > 0)) return Infinity;
     const s = (vStar - ice.velocityMps) / a;
     return s <= input.dt ? s : Infinity;
+  }
+
+  /**
+   * Time (s) from now until the clutch locks (the wheels catch the slip target
+   * up) or releases (they fall below it) at the probed acceleration `a`, or
+   * Infinity if neither happens within `input.dt` (ADR 0013 §4.3). `iceProbe`
+   * holds the probed drivetrain, so a downshift at this instant is included.
+   * Engine torque is the same on both sides of the target, so the acceleration
+   * keeps its sign across it and the clutch cannot chatter.
+   */
+  function clutchCrossingS(input: Readonly<IceDrivetrainInput>, a: number): number {
+    const direction = selectorDirection(input.gearSelector);
+    const v = direction * input.velocityMps; // speed in the selected direction
+    const closing = direction * a;
+    const targetMps = (rpmToRadPerS(iceSlipTargetRpm(input.throttle)) * WHEEL_RADIUS_M) / iceOverallRatio(iceProbe.gear, direction);
+    if (v < 0 || !(iceProbe.clutchState === 'locked' ? closing < 0 : closing > 0)) return Infinity;
+    const s = Math.max(0, (targetMps - v) / closing); // 0 when rounding left v a hair past the target
+    return s < input.dt ? s : Infinity;
   }
 
   /**
@@ -605,6 +688,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       Object.assign(state.ev, createEvVehicleState());
       resetVehicleEnergyLedger(iceLedger);
       resetVehicleEnergyLedger(evLedger);
+      iceMassKg = massKg;
       state.timeS = 0;
       state.stepCount = 0;
       accumulatorS = 0;
@@ -649,7 +733,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     setVehicleSpeed(velocityMps) {
       const v = clamp(finiteOr(velocityMps, 0), -60, 120);
-      addExternalSpeedChange(iceLedger, state.ice.velocityMps, v, massKg, massKg);
+      addExternalSpeedChange(iceLedger, state.ice.velocityMps, v, massKg, iceMassKg);
       addExternalSpeedChange(evLedger, state.ev.velocityMps, v, massKg, evMassKg);
       for (const vehicle of [state.ice, state.ev]) {
         vehicle.velocityMps = v;

@@ -171,6 +171,20 @@ export function createIceDrivetrainState(): IceDrivetrainState {
   };
 }
 
+/** The clutch event a sub-interval ended on (P2, ADR 0013 §4.3). */
+export type ClutchCrossing = 'lock-up' | 'release';
+
+/** A located crossing lands on the slip target to within rounding of the speed, far inside this (rpm). */
+const CLUTCH_CROSSING_TOL_RPM = 1e-6;
+
+/**
+ * Auto-slip target (rpm): the clutch slips to hold the engine here and locks
+ * once the wheels turn it at least this fast. Never below idle.
+ */
+export function iceSlipTargetRpm(throttle: number): number {
+  return ICE_IDLE_RPM + throttle * (ICE_LAUNCH_RPM_MAX - ICE_IDLE_RPM);
+}
+
 export interface IceDrivetrainInput {
   velocityMps: number;
   throttle: number;
@@ -178,6 +192,12 @@ export interface IceDrivetrainInput {
   clutchMode: IceClutchMode;
   gearSelector: GearSelector;
   dt: number;
+  /**
+   * Set when the car has just been brought onto the slip target by a located
+   * crossing: says which side of it the next sub-interval is on, where rounding
+   * of the speed would decide otherwise. Ignored away from the target.
+   */
+  clutchCrossing?: ClutchCrossing | undefined;
 }
 
 /** Advances the ICE drivetrain by `dt` and returns the signed wheel torque (Nm). */
@@ -309,8 +329,10 @@ function computeIceWheelTorque(
     }
     engineTorque = getIceTorque(coupledRpm, throttle);
   } else {
-    const slipTargetRpm = ICE_IDLE_RPM + throttle * (ICE_LAUNCH_RPM_MAX - ICE_IDLE_RPM);
-    if (coupledRpm >= slipTargetRpm && coupledRpm >= ICE_IDLE_RPM) {
+    const slipTargetRpm = iceSlipTargetRpm(throttle);
+    const crossed = input.clutchCrossing !== undefined && Math.abs(coupledRpm - slipTargetRpm) <= CLUTCH_CROSSING_TOL_RPM;
+    const locks = crossed ? input.clutchCrossing === 'lock-up' : coupledRpm >= slipTargetRpm && coupledRpm >= ICE_IDLE_RPM;
+    if (locks) {
       state.clutchState = 'locked';
       state.engineRpm = coupledRpm;
       engineTorque = getIceTorque(coupledRpm, throttle);

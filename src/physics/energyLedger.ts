@@ -131,6 +131,12 @@ export function addParkPawlStop(ledger: MutableVehicleEnergyLedger, v0: number, 
   ledger.rotationalKineticEnergyJ = 0;
 }
 
+/** Parts start or stop turning with the wheels at speed v: the energy ½·Δm_eq·v² they bring or take (J). */
+export function addCouplingChange(ledger: MutableVehicleEnergyLedger, v: number, massKg: number, beforeKg: number, afterKg: number): void {
+  ledger.couplingWorkJ += 0.5 * (afterKg - beforeKg) * v * v;
+  setKineticEnergy(ledger, v, massKg, afterKg);
+}
+
 /** A speed set from outside the physics (setVehicleSpeed), the coupled parts held: ½·m_eq·(v₁² − v₀²) (J). */
 export function addExternalSpeedChange(ledger: MutableVehicleEnergyLedger, v0: number, v1: number, massKg: number, inertialMassKg: number): void {
   ledger.externalWorkJ += 0.5 * inertialMassKg * (v1 * v1 - v0 * v0);
