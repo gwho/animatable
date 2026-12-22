@@ -334,3 +334,332 @@ describe('T14: reset and isolation', () => {
     expect(b.getMutableState().ice.velocityMps).toBeLessThan(a.getMutableState().ice.velocityMps);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Release, setters, downshift, selectors, pawl, rollback
+// ---------------------------------------------------------------------------
+
+describe('T5: the clutch releases while the car slows', () => {
+  /** Locked 4th at 11 m/s on a 10 % grade, throttle 0.3: the slip target is 800 + 0.3·2,000 = 1,400 rpm. */
+  const slowing = (): SimulationStore => {
+    const store = make({ throttle: 0.3, gradePercent: 10, iceGearMode: 'locked-4th' });
+    store.setVehicleSpeed(11);
+    return store;
+  };
+  const target = speedAt(1_400, OVERALL[4]!); // 10.31087 m/s
+
+  for (const hz of [30, 60, 105, 480]) {
+    it(`at ${hz} Hz the engine leaves at exactly 1,400 rpm: −½·J_e·ω² = −2,149.38 J`, () => {
+      const store = slowing();
+      const { ice } = store.getMutableState();
+      store.step(1 / hz);
+      expect(ice.clutchState).toBe('locked');
+      expect(ice.forces.netN).toBeLessThan(-1_000);
+      const c0 = coupling(store);
+      let v0 = ice.velocityMps;
+      stepUntil(store, 1 / hz, () => {
+        if (ice.clutchState === 'slipping') return true;
+        v0 = ice.velocityMps;
+        return false;
+      });
+      expect(v0).toBeGreaterThanOrEqual(target); // released in the step that crossed the target, not the one after
+      expect(spinEnergyJ(J.engineKgM2, radPerS(1_400))).toBeCloseTo(2_149.38, 2);
+      expect(coupling(store) - c0).toBeCloseTo(-spinEnergyJ(J.engineKgM2, radPerS(1_400)), 6);
+    });
+  }
+
+  it('once released it stays released: one transfer, no chatter, and the force does not jump', () => {
+    const store = slowing();
+    const { ice } = store.getMutableState();
+    let force = Number.NaN;
+    stepUntil(store, 1 / 240, () => {
+      if (ice.clutchState === 'slipping') return true;
+      force = ice.forces.netN;
+      return false;
+    });
+    expect(Math.abs(ice.forces.netN - force)).toBeLessThan(5); // N, out of ~1,100
+    const c = coupling(store);
+    for (let i = 0; i < 240; i += 1) {
+      store.step(1 / 240);
+      expect(ice.clutchState).toBe('slipping');
+    }
+    expect(coupling(store)).toBe(c);
+  });
+});
+
+describe('T6, T7: pedal and clutch changes are booked at the next step, at the road speed', () => {
+  /** In 1st at 5 m/s, where the wheels turn the input shaft at 1,984 rpm. */
+  const at5 = (throttle: number, controls: Partial<SimulationControls> = {}): SimulationStore => {
+    const store = make({ throttle, ...controls });
+    store.setVehicleSpeed(5);
+    store.step(1 / 60);
+    return store;
+  };
+
+  it('T6: closing the pedal lowers the target below the wheels, and the engine joins; opening it again releases', () => {
+    const store = at5(1); // 5 m/s = 1,984 rpm < 2,800: slipping
+    const { ice } = store.getMutableState();
+    expect(ice.clutchState).toBe('slipping');
+    let v = ice.velocityMps;
+    let c = coupling(store);
+    store.setThrottle(0.1); // target 1,000 rpm
+    expect(coupling(store)).toBe(c); // nothing is booked by the setter itself
+    store.step(1 / 60);
+    expect(ice.clutchState).toBe('locked');
+    // The engine is taken at the wheels' speed; its imposed drop from 2,800 rpm is not booked (S3).
+    expect(coupling(store) - c).toBeCloseTo(spinEnergyJ(J.engineKgM2, omegaAt(v, 13.3)), 6);
+    expectIceClosed(store);
+    v = ice.velocityMps;
+    c = coupling(store);
+    store.setThrottle(1);
+    store.step(1 / 60);
+    expect(ice.clutchState).toBe('slipping');
+    expect(coupling(store) - c).toBeCloseTo(-spinEnergyJ(J.engineKgM2, omegaAt(v, 13.3)), 6);
+    expectIceClosed(store);
+  });
+
+  it('T7: auto-slip → locked-clutch below the target joins the engine at the road speed (S1)', () => {
+    const store = at5(1);
+    const { ice } = store.getMutableState();
+    const [v, c] = [ice.velocityMps, coupling(store)];
+    store.setIceClutchMode('locked-clutch');
+    store.step(1 / 60);
+    expect(ice.clutchState).toBe('locked');
+    expect(coupling(store) - c).toBeCloseTo(spinEnergyJ(J.engineKgM2, omegaAt(v, 13.3)), 6);
+    expectIceClosed(store);
+  });
+
+  it('T7: a stall changes nothing (the dead engine is still dragged); releasing the clutch lets it go (S9)', () => {
+    const store = make({ throttle: 0, gradePercent: 10, iceClutchMode: 'locked-clutch' });
+    store.setVehicleSpeed(3);
+    store.step(1 / 60);
+    const { ice } = store.getMutableState();
+    expect([ice.isStalled, ice.clutchState]).toEqual([false, 'locked']);
+    const c = coupling(store);
+    stepUntil(store, 1 / 60, () => ice.isStalled);
+    expect(ice.velocityMps).toBeGreaterThan(0.5);
+    expect(coupling(store)).toBe(c);
+    const v = ice.velocityMps;
+    store.setIceClutchMode('auto-slip');
+    store.step(1 / 60);
+    expect(ice.clutchState).toBe('open');
+    expect(coupling(store) - c).toBeCloseTo(-spinEnergyJ(J.engineKgM2, omegaAt(v, 13.3)), 6);
+    expectIceClosed(store);
+  });
+});
+
+describe('T8, T9: gear changes without an interrupt', () => {
+  it('T8: each automatic downshift of a coast-down raises the coupled parts to the lower gear, ½(J_e + J_in)(ω₂² − ω₁²)', () => {
+    const store = make({ throttle: 0 });
+    store.setVehicleSpeed(30);
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.gear >= 3 && !ice.isShifting && ice.clutchState === 'locked');
+    const seen: number[] = [];
+    for (let i = 0; i < 240 * 60 && ice.gear > 1; i += 1) {
+      const before = { gear: ice.gear, v: ice.velocityMps, c: coupling(store) };
+      store.step(1 / 60);
+      expectIceClosed(store);
+      const booked = coupling(store) - before.c;
+      if (ice.gear === before.gear) {
+        expect(booked).toBe(0);
+        continue;
+      }
+      seen.push(before.gear);
+      const [w1, w2] = [omegaAt(before.v, OVERALL[before.gear]!), omegaAt(before.v, OVERALL[ice.gear]!)];
+      expect(booked).toBeCloseTo(spinEnergyJ(J_BOTH, w2) - spinEnergyJ(J_BOTH, w1), 6);
+      expect(booked).toBeGreaterThan(0);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(ice.gear).toBe(1);
+  });
+
+  it('T9: locked-4th in mid-shift cancels the shift; engine and input side rejoin in 4th at the road speed (S5)', () => {
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.isShifting);
+    store.step(1 / 60);
+    const [v, c] = [ice.velocityMps, coupling(store)];
+    store.setControls({ iceGearMode: 'locked-4th', throttle: 0.2 }); // target 1,200 rpm; 4th at 15.6 m/s turns 2,119 rpm
+    store.step(1 / 60);
+    expect([ice.gear, ice.isShifting, ice.clutchState]).toEqual([4, false, 'locked']);
+    expect(coupling(store) - c).toBeCloseTo(spinEnergyJ(J_BOTH, omegaAt(v, OVERALL[4]!)), 6);
+    expectIceClosed(store);
+  });
+
+  it('T9: cancelled from 3→4, where the gear reached is also the shift target: the parts are in for the whole step', () => {
+    const store = make({ throttle: 1 });
+    const { ice } = store.getMutableState();
+    stepUntil(store, 1 / 60, () => ice.isShifting && ice.gear === 3);
+    store.setIceGearMode('locked-4th');
+    store.step(1 / 60);
+    expect([ice.gear, ice.isShifting, ice.clutchState]).toEqual([4, false, 'locked']);
+    const mEq = 1_689.0625 + (J_BOTH * 4.55 * 4.55) / 0.1024;
+    expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / mEq, 10);
+    expectIceClosed(store);
+  });
+});
+
+describe('T10: selector changes and the B2 latch, ICE', () => {
+  it('D → N → D while locked: both parts leave, then rejoin at the speed the car has by then', () => {
+    const store = make({ throttle: 0.3 });
+    const { ice } = store.getMutableState();
+    store.setVehicleSpeed(8);
+    store.step(1 / 60);
+    expect(ice.clutchState).toBe('locked');
+    for (const [selector, sign] of [['N', -1], ['D', 1]] as const) {
+      const [v, c] = [ice.velocityMps, coupling(store)];
+      store.setGearSelector(selector);
+      store.step(1 / 60);
+      expect(coupling(store) - c).toBeCloseTo(sign * spinEnergyJ(J_BOTH, omegaAt(v, 13.3)), 6);
+      expectIceClosed(store);
+      for (let i = 0; i < 30; i += 1) store.step(1 / 60);
+      expectIceClosed(store);
+    }
+  });
+
+  it('R refused at speed (B2 latch): the selector shows R, but nothing geared turns with the wheels', () => {
+    const store = make({ throttle: 0.3 });
+    const { ice } = store.getMutableState();
+    store.setVehicleSpeed(8);
+    store.step(1 / 60);
+    const [v, c] = [ice.velocityMps, coupling(store)];
+    store.setGearSelector('R');
+    store.step(1 / 60);
+    expect(ice.isDirectionInhibited).toBe(true);
+    expect(coupling(store) - c).toBeCloseTo(-spinEnergyJ(J_BOTH, omegaAt(v, 13.3)), 6);
+    expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_689.0625, 10);
+    expectIceClosed(store);
+  });
+
+  it('D → R below the threshold: the input side changes from 13.3 to 11.9 at the road speed (S11)', () => {
+    const store = make({ throttle: 0 });
+    store.setVehicleSpeed(0.4);
+    store.step(1 / 60);
+    const { ice } = store.getMutableState();
+    const [v, c] = [ice.velocityMps, coupling(store)];
+    store.setGearSelector('R');
+    store.step(1 / 60);
+    expect(ice.isDirectionInhibited).toBe(false);
+    expect(coupling(store) - c).toBeCloseTo(spinEnergyJ(0.015, omegaAt(v, 11.9)) - spinEnergyJ(0.015, omegaAt(v, 13.3)), 9);
+    expectIceClosed(store);
+  });
+});
+
+describe('T11: park pawl, ICE', () => {
+  it('D → P: the input side leaves first, then the pawl stops car and wheels, −½·1,689.0625·v²', () => {
+    const store = make({ throttle: 0 });
+    store.setVehicleSpeed(0.4);
+    store.setGearSelector('P');
+    store.step(1 / 60);
+    const ledger = store.getEnergyLedger().ice;
+    expect(ledger.couplingWorkJ).toBeCloseTo(-spinEnergyJ(0.015, omegaAt(0.4, 13.3)), 9);
+    expect(ledger.parkPawlWorkJ).toBeCloseTo(-0.5 * 1_689.0625 * 0.16, 9); // −135.125 J
+    expect(ledger.rotationalKineticEnergyJ).toBe(0);
+    expectIceClosed(store);
+  });
+});
+
+describe('T12: signed kinematics on a 10 % grade', () => {
+  const theta = Math.atan(0.1);
+  /** Net force at rest with no torque: gravity less rolling resistance, physical mass (N, down the hill). */
+  const pull = -MASS * G_GRAVITY * (Math.sin(theta) - C_RR * Math.cos(theta)); // −1,417.34 N
+  const signedInputRadPerS = (v: number): number => omegaAt(v, 13.3); // D: + forwards, − backwards
+
+  /** Closure with the parts named by the test, not by icePartsNow. */
+  function expectRollback(store: SimulationStore): void {
+    const { ice } = store.getMutableState();
+    const ledger = store.getEnergyLedger().ice;
+    const v = ice.velocityMps;
+    expect(v).toBeLessThan(0);
+    const omegaIn = signedInputRadPerS(v);
+    expect(omegaIn).toBeLessThan(0); // the shaft really turns backwards
+    const spinning = spinEnergyJ(J.gearboxInputKgM2, omegaIn) + spinEnergyJ(J.wheelsKgM2, omegaAt(v, 1));
+    expect(ledger.rotationalKineticEnergyJ).toBeCloseTo(spinning, 8); // nothing from the engine
+    expect(ledger.couplingWorkJ).toBe(0);
+    expect(0.5 * MASS * v * v + spinning - worksJ(ledger).sum).toBeCloseTo(0, 6);
+  }
+
+  it('(a) rolling back in D, locked clutch: the engine is stalled at 0 rpm and stores nothing; the input side turns backwards, from the first interval', () => {
+    const store = make({ gradePercent: 10, iceClutchMode: 'locked-clutch' });
+    const { ice } = store.getMutableState();
+    store.step(1 / 60);
+    expect(ice.accelerationMps2).toBeCloseTo(pull / 1_714.974121, 8);
+    expect(ice.velocityMps).toBeCloseTo(pull / 1_714.974121 / 60, 9);
+    for (let i = 0; i < 180; i += 1) {
+      expect([ice.isStalled, ice.engineRpm, ice.clutchState]).toEqual([true, 0, 'locked']);
+      expectRollback(store);
+      store.step(1 / 60);
+    }
+  });
+
+  for (const [throttle, clutch, rpm] of [[0, 'open', 800], [0.05, 'slipping', 900]] as const) {
+    it(`(b) rolling back in D, auto-slip, throttle ${throttle}: the engine runs at ${rpm} rpm behind an ${clutch} clutch; the input side turns backwards, from the first interval`, () => {
+      const store = make({ throttle, gradePercent: 10 });
+      const { ice } = store.getMutableState();
+      store.step(1 / 60);
+      expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_714.974121, 8);
+      if (throttle === 0) expect(ice.forces.netN).toBeCloseTo(pull, 8);
+      for (let i = 0; i < 180; i += 1) {
+        expect([ice.isStalled, ice.engineRpm, ice.clutchState]).toEqual([false, rpm, clutch]);
+        expectRollback(store);
+        const vStart = ice.velocityMps;
+        store.step(1 / 60);
+        // The readout is the shaft speed at the start of the sub-interval: same sign, same kinematics.
+        expect(radPerS(ice.inputShaftRpm)).toBeCloseTo(signedInputRadPerS(vStart), 9);
+      }
+    });
+  }
+
+  it('(c) reversing down the grade under power: both parts turn through the reverse ratio, and gravity does positive work', () => {
+    const store = make({ throttle: 0.3, gradePercent: 10, gearSelector: 'R' });
+    const { ice } = store.getMutableState();
+    for (let i = 0; i < 180; i += 1) {
+      store.step(1 / 60);
+      expectIceClosed(store);
+    }
+    expect(ice.clutchState).toBe('locked');
+    expect(ice.velocityMps).toBeLessThan(-5);
+    const ledger = store.getEnergyLedger().ice;
+    const v = ice.velocityMps;
+    expect(ledger.rotationalKineticEnergyJ).toBeCloseTo(spinEnergyJ(J_BOTH, omegaAt(v, 11.9)) + spinEnergyJ(4, omegaAt(v, 1)), 6);
+    // Weight uses the physical mass: W = −m·g·sinθ·x, with x < 0.
+    expect(ledger.gradeWorkJ).toBeCloseTo(-MASS * G_GRAVITY * Math.sin(theta) * ice.distanceM, 6);
+    expect(ledger.gradeWorkJ).toBeGreaterThan(0);
+    expect(ledger.tractiveWorkJ).toBeGreaterThan(0);
+  });
+
+  it('(d) rolling back in N: only the wheels turn', () => {
+    const store = make({ gradePercent: 10, gearSelector: 'N' });
+    const { ice } = store.getMutableState();
+    for (let i = 0; i < 180; i += 1) store.step(1 / 60);
+    expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_689.0625, 10);
+    expect(store.getEnergyLedger().ice.rotationalKineticEnergyJ).toBeCloseTo(spinEnergyJ(4, omegaAt(ice.velocityMps, 1)), 8);
+  });
+
+  it('forwards, to rest, and back: crossing zero transfers nothing', () => {
+    const store = make({ gradePercent: 10, iceClutchMode: 'locked-clutch' });
+    store.setVehicleSpeed(1.5);
+    store.step(1 / 60);
+    const { ice } = store.getMutableState();
+    expect(ice.isStalled).toBe(true);
+    const c = coupling(store);
+    expect(c).toBeCloseTo(spinEnergyJ(J.engineKgM2, omegaAt(1.5, 13.3)), 6); // the setter's own change (S1)
+    stepUntil(store, 1 / 60, () => ice.velocityMps < -1);
+    expect(coupling(store)).toBe(c);
+  });
+});
+
+describe('rolling resistance and coasting use the physical mass', () => {
+  it('flat coast in N without drag: a = −C_rr·m·g/m_eq, and the friction force does not grow with inertia', () => {
+    const store = createSimulationStore({
+      initialControls: { gearSelector: 'N' },
+      params: { inertia: J, vehicle: { dragCoefficient: 0 } },
+    });
+    store.setVehicleSpeed(20);
+    store.step(1 / 60);
+    const { ice, ev } = store.getMutableState();
+    expect(ice.forces.rollingN).toBeCloseTo(-C_RR * MASS * G_GRAVITY, 9);
+    expect(ice.accelerationMps2).toBeCloseTo((-C_RR * MASS * G_GRAVITY) / 1_689.0625, 12);
+    expect(ev.accelerationMps2).toBeCloseTo((-C_RR * MASS * G_GRAVITY) / 1_720.703125, 12);
+  });
+});

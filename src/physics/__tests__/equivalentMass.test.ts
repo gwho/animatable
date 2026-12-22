@@ -77,9 +77,11 @@ describe('the oracle is independent of production (ADR 0013 §6.1)', () => {
     expect(source).not.toMatch(/^\s*import\b|\brequire\(|\bimport\(/m);
   });
 
-  it('the P2 store tests never call the production equivalent mass', () => {
-    const source = readFileSync(new URL('./rotatingInertia.test.ts', import.meta.url), 'utf8');
-    expect(source).not.toMatch(/equivalentMassKg|IceCoupling/);
-    expect(source).not.toMatch(/getIceGearRatio|ICE_GEAR_RATIOS|ICE_FINAL_DRIVE|ICE_REVERSE_RATIO|EV_REDUCTION_RATIO|WHEEL_RADIUS_M/);
-  });
+  for (const file of ['rotatingInertia.test.ts', 'rotatingInertiaEvents.test.ts']) {
+    it(`${file} uses neither the production equivalent mass nor its ratios`, () => {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(source).not.toMatch(/equivalentMassKg|IceCoupling/);
+      expect(source).not.toMatch(/getIceGearRatio|iceOverallRatio|ICE_GEAR_RATIOS|ICE_FINAL_DRIVE|ICE_REVERSE_RATIO|EV_REDUCTION_RATIO|WHEEL_RADIUS_M/);
+    });
+  }
 });

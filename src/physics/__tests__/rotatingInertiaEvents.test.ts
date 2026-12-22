@@ -1,0 +1,244 @@
+/**
+ * P2 (#117, ADR 0013 §4.2 and §4.6): events inside one step.
+ *
+ * T15: one public step(dt) must equal the same time taken as public steps that
+ * end at each event. T16: how many events one step can hold, and that the cap
+ * is enough. The event times come from a splitter written here: it reads public
+ * state only and finds each next event from the constant acceleration of the
+ * sub-interval, (v_event − v)/a, or from the shift time left.
+ *
+ * Excluded from the comparison as administrative: stepCount, the number of
+ * calls, and readouts that describe only the last sub-interval of a call. Not
+ * bit-exact: a call that ends on an event can leave v one ulp short of it,
+ * which adds a sub-interval of about 1e-16 s.
+ */
+import { describe, expect, it } from 'vitest';
+import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
+import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, omegaAt, radPerS, speedAt, spinEnergyJ } from './inertiaOracle';
+
+type Build = () => SimulationStore;
+type Kind = 'shift end' | 'onset' | 'clutch';
+const make = (controls: Partial<SimulationControls>, params: SimParamOverrides = { inertia: ILLUSTRATIVE }): SimulationStore =>
+  createSimulationStore({ initialControls: controls, params });
+
+/** A step so short that it only makes the store judge its state: 1e-12 s changes v by ~1e-11 m/s. */
+const GLANCE_S = 1e-12;
+
+function nextEvent(replay: Build, leftS: number): { kind: Kind; s: number } | null {
+  const now = replay().getMutableState();
+  if (now.ice.isShifting) return now.ice.shiftTimerS < leftS ? { kind: 'shift end', s: now.ice.shiftTimerS } : null;
+  const v = now.ice.velocityMps;
+  const glance = replay();
+  glance.step(GLANCE_S);
+  const { ice, controls } = glance.getMutableState();
+  if (ice.isShifting) return null; // starts at once and outlasts the step
+  const direction = controls.gearSelector === 'D' ? 1 : controls.gearSelector === 'R' ? -1 : 0;
+  const a = ice.accelerationMps2;
+  const found: { kind: Kind; s: number }[] = [];
+  if (direction === 1 && controls.iceGearMode === 'auto' && ice.gear < 6 && a > 0) {
+    found.push({ kind: 'onset', s: (speedAt(6_200, OVERALL[ice.gear]!) - v) / a });
+  }
+  if (direction !== 0 && controls.iceClutchMode === 'auto-slip') {
+    const target = direction * speedAt(800 + 2_000 * controls.throttle, direction < 0 ? OVERALL_REVERSE : OVERALL[ice.gear]!);
+    const outwards = direction * a > 0;
+    if (outwards !== (ice.clutchState === 'locked')) found.push({ kind: 'clutch', s: (target - v) / a });
+  }
+  const due = found.filter((e) => e.s > 1e-9 && e.s < leftS).sort((x, y) => x.s - y.s);
+  return due[0] ?? null;
+}
+
+/** The same dt as public steps ending at each event. */
+function splitStep(build: Build, dt: number): { store: SimulationStore; events: Kind[] } {
+  const taken: number[] = [];
+  const events: Kind[] = [];
+  const replay: Build = () => {
+    const store = build();
+    for (const h of taken) store.step(h);
+    return store;
+  };
+  let left = dt;
+  for (;;) {
+    const event = events.length < 12 ? nextEvent(replay, left) : null;
+    taken.push(event ? event.s : left);
+    if (!event) return { store: replay(), events };
+    events.push(event.kind);
+    left -= event.s;
+  }
+}
+
+function expectSame(one: SimulationStore, split: SimulationStore): void {
+  const [a, b] = [one.getMutableState(), split.getMutableState()];
+  for (const key of ['gear', 'targetGear', 'isShifting', 'clutchState', 'isStalled', 'isDirectionInhibited'] as const) {
+    expect(a.ice[key], key).toBe(b.ice[key]);
+  }
+  const near = (x: number, y: number, name: string): void => expect(Math.abs(x - y), `${name}: ${x} vs ${y}`).toBeLessThanOrEqual(1e-9 * Math.abs(y) + 1e-9);
+  for (const key of ['velocityMps', 'distanceM', 'wheelAngleRad', 'crankAngleRad', 'shiftTimerS', 'engineRpm', 'clutchEnergyJ'] as const) near(a.ice[key], b.ice[key], key);
+  expect(Math.abs(a.timeS - b.timeS)).toBeLessThanOrEqual(1e-12);
+  expect(a.ice.quarterMile === null).toBe(b.ice.quarterMile === null);
+  if (a.ice.quarterMile && b.ice.quarterMile) {
+    near(a.ice.quarterMile.timeS, b.ice.quarterMile.timeS, 'quarter-mile time');
+    near(a.ice.quarterMile.trapSpeedMps, b.ice.quarterMile.trapSpeedMps, 'trap speed');
+  }
+  const [la, lb] = [one.getEnergyLedger().ice, split.getEnergyLedger().ice];
+  const fields = Object.keys(JSON.parse(JSON.stringify(la)) as object) as (keyof typeof la)[];
+  expect(fields).toContain('couplingWorkJ');
+  const scale = Math.max(...fields.map((f) => Math.abs(lb[f])));
+  for (const f of fields) expect(Math.abs(la[f] - lb[f]), f).toBeLessThanOrEqual(1e-9 * scale + 1e-9);
+}
+
+function check(build: Build, dt: number): Kind[] {
+  const one = build();
+  one.step(dt);
+  const { store, events } = splitStep(build, dt);
+  expectSame(one, store);
+  return events;
+}
+
+/** Launch at full throttle until the 1→2 shift has `leftS` to run, then set the speed to v. */
+function duringFirstShift(v: number, leftS: number, params?: SimParamOverrides): SimulationStore {
+  const store = make({ throttle: 1 }, params);
+  const { ice } = store.getMutableState();
+  while (!ice.isShifting) store.step(0.01);
+  store.step(0.1);
+  store.step(0.1);
+  store.step(ice.shiftTimerS - leftS);
+  store.setVehicleSpeed(v);
+  return store;
+}
+
+describe('T15: a step equals its own split at the events', () => {
+  const lockSpeed = speedAt(2_800, OVERALL[1]!); // 7.0548 m/s
+  const onsetSpeed = speedAt(6_200, OVERALL[1]!);
+  const at = (v: number, controls: Partial<SimulationControls>): Build => () => {
+    const store = make(controls);
+    store.setVehicleSpeed(v);
+    return store;
+  };
+
+  it('a launch lock-up', () => expect(check(at(lockSpeed - 0.1, { throttle: 1 }), 0.05)).toEqual(['clutch']));
+  it('an onset', () => expect(check(at(onsetSpeed - 0.1, { throttle: 1 }), 0.05)).toEqual(['onset']));
+  it('a completion', () => expect(check(() => duringFirstShift(15.6, 0.02), 0.05)).toEqual(['shift end']));
+  it('a release on a grade', () =>
+    expect(check(at(speedAt(1_400, OVERALL[4]!) + 0.01, { throttle: 0.3, gradePercent: 10, iceGearMode: 'locked-4th' }), 0.05)).toEqual(['clutch']));
+  it('a lock-up in reverse', () =>
+    expect(check(at(-speedAt(2_800, OVERALL_REVERSE) + 0.05, { throttle: 1, gearSelector: 'R' }), 0.05)).toEqual(['clutch']));
+
+  it('a crossing exactly at the end of the step', () => {
+    const build = at(lockSpeed - 0.1, { throttle: 1 });
+    const glance = build();
+    glance.step(GLANCE_S);
+    const s = 0.1 / glance.getMutableState().ice.accelerationMps2;
+    const one = build();
+    one.step(s);
+    one.step(0.02);
+    const whole = build();
+    whole.step(s + 0.02);
+    expectSame(whole, one);
+  });
+
+  it('starting exactly on the target while slowing: the clutch releases at once', () => {
+    const store = make({ throttle: 0.3, gradePercent: 10, iceGearMode: 'locked-4th' });
+    const v = speedAt(1_400, OVERALL[4]!);
+    store.setVehicleSpeed(v);
+    store.step(1 / 60);
+    expect(store.getMutableState().ice.clutchState).toBe('slipping');
+    // The engine joined and left at one instant, so it cancels; only the input side's change from 1st to 4th is left.
+    const input = spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, radPerS(1_400)) - spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, omegaAt(v, 13.3));
+    expect(store.getEnergyLedger().ice.couplingWorkJ).toBeCloseTo(input, 6);
+  });
+});
+
+describe('order at one instant (ADR 0013 §4.2)', () => {
+  it('shift end before clutch: gear 2 is engaged, the input side joins, then the engine locks on the same call', () => {
+    const v = 15.6;
+    const store = duringFirstShift(v, 0.02);
+    const before = store.getEnergyLedger().ice.couplingWorkJ;
+    store.step(0.02);
+    const { ice } = store.getMutableState();
+    expect([ice.gear, ice.isShifting, ice.clutchState]).toEqual([2, false, 'open']);
+    const omega = (ice.velocityMps / 0.32) * 8.4;
+    const afterEnd = store.getEnergyLedger().ice.couplingWorkJ;
+    expect(afterEnd - before).toBeCloseTo(spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, omega), 6);
+    store.step(0.001);
+    expect(ice.clutchState).toBe('locked');
+    expect(store.getEnergyLedger().ice.couplingWorkJ - afterEnd).toBeCloseTo(spinEnergyJ(ILLUSTRATIVE.engineKgM2, omega), 6);
+  });
+
+  // Onset (6,200 rpm) and the clutch target (at most 2,800 rpm) can never fall together. A release and a
+  // downshift can: below 2,000 rpm the gearbox changes down on the very call that would leave the clutch slipping.
+  it('release and downshift together: gear 1 turns the engine well above the target, so the clutch stays locked', () => {
+    const throttle = 0.595; // target 1,990 rpm, just under the 2,000 rpm downshift
+    const build: Build = () => {
+      const store = make({ throttle: 1 }, { inertia: ILLUSTRATIVE, vehicle: { massKg: 6_000 } });
+      const { ice } = store.getMutableState();
+      while (!(ice.gear === 2 && ice.clutchState === 'locked')) store.step(0.02);
+      store.setControls({ throttle, gradePercent: 15 });
+      store.setVehicleSpeed(speedAt(2_001, OVERALL[2]!));
+      return store;
+    };
+    const store = build();
+    store.step(0.1);
+    const { ice } = store.getMutableState();
+    expect(ice.forces.netN).toBeLessThan(0);
+    expect([ice.gear, ice.clutchState]).toEqual([1, 'locked']);
+    // One change, taken at 1,990 rpm in 2nd: both parts rise to 1st gear's speed at the same road speed.
+    const v = speedAt(1_990, OVERALL[2]!);
+    const both = ILLUSTRATIVE.engineKgM2 + ILLUSTRATIVE.gearboxInputKgM2;
+    const c0 = build().getEnergyLedger().ice.couplingWorkJ;
+    expect(store.getEnergyLedger().ice.couplingWorkJ - c0).toBeCloseTo(spinEnergyJ(both, omegaAt(v, 13.3)) - spinEnergyJ(both, radPerS(1_990)), 5);
+  });
+});
+
+describe('T16: how many events one step can hold', () => {
+  it('two: the shift ends, then the clutch locks, in one 0.1 s step', () => {
+    const build: Build = () => duringFirstShift(speedAt(2_800, OVERALL[2]!) - 0.02, 0.05);
+    expect(check(build, 0.1)).toEqual(['shift end', 'clutch']);
+    const store = build();
+    const c = store.getEnergyLedger().ice.couplingWorkJ;
+    store.step(0.1);
+    const { ice } = store.getMutableState();
+    expect([ice.gear, ice.clutchState]).toEqual([2, 'locked']);
+    // Engine at exactly 2,800 rpm; input side at the completion speed, just below it.
+    const engine = spinEnergyJ(ILLUSTRATIVE.engineKgM2, radPerS(2_800));
+    const input = store.getEnergyLedger().ice.couplingWorkJ - c - engine;
+    expect(input).toBeGreaterThan(0.99 * spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, radPerS(2_790)));
+    expect(input).toBeLessThan(spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, radPerS(2_800)));
+  });
+
+  it('three, the maximum: shift end, lock-up and the next onset. It needs an absurdly light car (20 kg), a valid parameter', () => {
+    const params: SimParamOverrides = { vehicle: { massKg: 20 }, inertia: { engineKgM2: 1e-4 } };
+    const build: Build = () => duringFirstShift(speedAt(2_800, OVERALL[2]!) - 0.3, 0.02, params);
+    expect(check(build, 0.1)).toEqual(['shift end', 'clutch', 'onset']);
+    const store = build();
+    store.step(0.1);
+    const { ice } = store.getMutableState();
+    expect([ice.gear, ice.targetGear, ice.isShifting]).toEqual([2, 3, true]);
+  });
+
+  it('a sweep of speeds, pedals, grades, gear modes and masses never needs more than three, and every step equals its split', () => {
+    let most = 0;
+    let withEvents = 0;
+    for (const massKg of [20, 1_650]) {
+      const params: SimParamOverrides = { vehicle: { massKg }, inertia: massKg === 20 ? { engineKgM2: 1e-4 } : ILLUSTRATIVE };
+      for (const throttle of [0, 0.3, 1]) {
+        for (const gradePercent of [0, 15]) {
+          for (const v of [1, 2.02, 4.1, 7.0, 10.3, 11.1, 15.6, 24.7]) {
+            for (const controls of [{}, { iceGearMode: 'locked-4th' as const }, { gearSelector: 'R' as const }]) {
+              const sign = 'gearSelector' in controls ? -1 : 1;
+              const build: Build = () => {
+                const store = make({ throttle, gradePercent, ...controls }, params);
+                store.setVehicleSpeed(sign * v);
+                return store;
+              };
+              const n = check(build, 0.1).length;
+              most = Math.max(most, n);
+              if (n > 0) withEvents += 1;
+            }
+          }
+        }
+      }
+    }
+    expect(withEvents).toBeGreaterThan(20);
+    expect(most).toBeLessThanOrEqual(3);
+  });
+});
