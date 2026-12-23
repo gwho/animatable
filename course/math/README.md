@@ -18,6 +18,14 @@ A cumulative reference for Phase 2: every maths concept the course uses, in one 
 - **In code:** `evNoLoadQuarterMile` in `scripts/lib/slice-13a-elasticity-data.mjs`; reproduced by *Slice 13a, the maths* in `scripts/__tests__/slice-13a-numbers.test.mjs`.
 - **Taught in:** [Slice 13a](../index.html#slice-13a). **Builds on:** Initial value problem for longitudinal motion.
 
+### A quadratic quantity through a ratio: equivalent mass (Slice 14a)
+
+- **Used for:** replacing every spinning part of a car by one number of kilograms, so that $F = ma$ still works.
+- **Statement:** if $\omega = G v/r$ then $\tfrac12 J \omega^2 = \tfrac12 \dfrac{J G^2}{r^2} v^2$: a part seen through a ratio keeps its energy when its inertia is multiplied by the ratio **squared**. Summed over the parts turning with the wheels, $m_{eq} = m + \sum J G^2/r^2$ (an **exact identity** for a rigid driveline; that spinning the parts up costs no driveline loss is an **engineering assumption**). $v^2$ factors out, so $m_{eq}$ does not depend on speed.
+- **Units:** kg·m²/m² = kg; $G$ is dimensionless.
+- **In code:** `equivalentMassKg`, [`equivalentMass.ts` L60–71](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/equivalentMass.ts#L60-L71); reproduced by *Slice 14a: equivalent mass by hand* in `scripts/__tests__/slice-14a-numbers.test.mjs`.
+- **Taught in:** [Slice 14a](../index.html#slice-14a). **Builds on:** kinetic energy (Slice 10).
+
 ## Functions and rates of change
 
 ### Rate of change as change over time (Slice 08)

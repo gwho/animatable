@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0014a · Why Does First Gear Feel Heavier?</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <style>
+      /* Slice 14a widget layout only; shared styles live in ../assets/course.css. */
+      .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+      .controls-row > div { min-width: 12rem; }
+      .mass-chart { max-width: 100%; height: auto; }
+      .mass-chart text { fill: var(--text); font-size: 15px; }
+      .mass-chart .axis { stroke: var(--border-strong); stroke-width: 1; }
+      .bar-wheels { fill: var(--muted); }
+      .bar-input { fill: var(--ev); }
+      .bar-engine { fill: var(--ice); }
+      .trace-ev { stroke: var(--ev); }
+      .trace-ice { stroke: var(--ice); }
+      .trace-with { stroke-dasharray: 7 5; }
+      .swatch { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; margin-right: 0.3em; }
+      .swatch-wheels { background: var(--muted); }
+      .swatch-input { background: var(--ev); }
+      .swatch-engine { background: var(--ice); }
+    </style>
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/14a-why-does-first-gear-feel-heavier.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 14a · Lesson 0014a</p>
+        <h1>Why Does First Gear Make the Car Feel Heavier?</h1>
+        <p>
+          Purpose: explore and predict. Turn a spinning part into kilograms, watch those kilograms change with the gear
+          and the clutch, then predict how much slower each car reaches 100 km/h and compare with the simulator.
+        </p>
+        <p>
+          <strong>Every inertia on this page is illustrative.</strong> Research report R4 found no value it could verify
+          for this class of car. The low and high settings show R4's range. In the workbench, every inertia is 0.
+        </p>
+      </header>
+
+      <main>
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">1. Predict before you explore</h2>
+          <p>Answer all three before you touch the controls.</p>
+          <div class="question" data-answer="c">
+            <p>An engine part turns with the wheels through the gearbox. You change from a ratio of 10 to a ratio of 5. Its share of the equivalent mass becomes…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the same: it is the same part</button>
+              <button type="button" data-choice="b">half</button>
+              <button type="button" data-choice="c">a quarter</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Half the ratio means half the spin at the same road speed, and energy grows with the square of the spin. The ratio counts twice.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>The car goes from 10 m/s to 20 m/s in the same gear. Its equivalent mass…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">does not change</button>
+              <button type="button" data-choice="b">doubles</button>
+              <button type="button" data-choice="c">is four times larger</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The rotational energy is four times larger, but so is the energy of a plain mass at that speed. The speed cancels, which is why one number of kilograms can stand for the part.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>With the illustrative inertias, which car loses more time to 100 km/h?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The EV: its rotor spins fastest</button>
+              <button type="button" data-choice="b">The petrol car (ICE)</button>
+              <button type="button" data-choice="c">Neither: spinning parts give their energy back</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The ICE loses 10.90 %, the EV 4.29 %. A flywheel of 0.20 kg·m² through a ratio of 13.3 is worth 345 kg; a rotor of 0.04 kg·m² through 9 is worth 32 kg.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="part-title">
+          <h2 id="part-title">2. One spinning part</h2>
+          <p>
+            A part with moment of inertia <math><mi>J</mi></math> turns <math><mi>G</mi></math> times faster than the wheels.
+            The road speed is <math><mi>v</mi></math> and the wheel radius <math><mi>r</mi></math> is 0.32 m. It spins at
+          </p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: speed of the part, scrolls sideways">
+            <math display="block">
+              <mi>ω</mi><mo>=</mo><mfrac><mrow><mi>G</mi><mspace width="0.1em"/><mi>v</mi></mrow><mi>r</mi></mfrac>
+              <mo>=</mo><mn class="live" id="part-omega">415.6</mn><mspace width="0.3em"/><mtext>rad/s</mtext>
+            </math>
+          </div>
+          <p>and stores as much energy as this many extra kilograms moving at the road speed:</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: extra mass of one part, scrolls sideways">
+            <math display="block">
+              <mi mathvariant="normal">Δ</mi><mi>m</mi><mo>=</mo>
+              <mfrac><mrow><mi>J</mi><mspace width="0.1em"/><msup><mi>G</mi><mn>2</mn></msup></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
+              <mo>=</mo>
+              <mfrac><mrow><mn class="live" id="part-j-live">0.200</mn><mo>×</mo><msup><mn class="live" id="part-g-live">13.30</mn><mn>2</mn></msup></mrow><msup><mn>0.32</mn><mn>2</mn></msup></mfrac>
+              <mo>=</mo><mn class="live" id="part-mass">345.5</mn><mspace width="0.3em"/><mtext>kg</mtext>
+            </math>
+          </div>
+          <p>Pick a part, then move one slider at a time. <strong>Predict first:</strong> which slider leaves the kilograms alone?</p>
+          <p>
+            <button type="button" data-preset="wheels">Wheels (J = 4, G = 1)</button>
+            <button type="button" data-preset="engine1">Engine in 1st (J = 0.2, G = 13.3)</button>
+            <button type="button" data-preset="engine6">Engine in 6th (J = 0.2, G = 2.8)</button>
+            <button type="button" data-preset="rotor">EV rotor (J = 0.04, G = 9)</button>
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="part-j">Moment of inertia J</label>
+              <input id="part-j" type="range" min="0.01" max="6" step="0.01" value="0.2">
+              <output for="part-j" id="part-j-out"></output>
+            </div>
+            <div>
+              <label for="part-g">Speed ratio G</label>
+              <input id="part-g" type="range" min="1" max="14" step="0.1" value="13.3">
+              <output for="part-g" id="part-g-out"></output>
+            </div>
+            <div>
+              <label for="part-v">Road speed v</label>
+              <input id="part-v" type="range" min="1" max="40" step="1" value="10">
+              <output for="part-v" id="part-v-out"></output>
+            </div>
+          </div>
+          <p><button type="button" id="part-reset">Reset</button></p>
+          <p id="part-summary" aria-live="polite"></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variable table (the tutorial and the lab use the same symbols)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>m</td><td>Physical mass of the car</td><td>kg</td><td><code>params.vehicle.massKg</code></td></tr>
+                <tr><td>r</td><td>Wheel radius</td><td>m</td><td><code>params.vehicle.wheelRadiusM</code></td></tr>
+                <tr><td>v</td><td>Road speed, positive forwards</td><td>m/s</td><td><code>velocityMps</code></td></tr>
+                <tr><td>J</td><td>Moment of inertia of a part about its own axis</td><td>kg·m²</td><td><code>params.inertia.&lt;part&gt;KgM2</code></td></tr>
+                <tr><td>G</td><td>Speed of the part ÷ speed of the wheels</td><td>1</td><td><code>iceOverallRatio(…)</code>, <code>EV_REDUCTION_RATIO</code></td></tr>
+                <tr><td>ω</td><td>Speed of the part</td><td>rad/s</td><td>(from G v/r)</td></tr>
+                <tr><td>m<sub>eq</sub></td><td>Equivalent mass</td><td>kg</td><td><code>equivalentMassKg(…)</code></td></tr>
+                <tr><td>ΣF</td><td>Net force on the car</td><td>N</td><td><code>forces.netN</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section aria-labelledby="gears-title">
+          <h2 id="gears-title">3. Gear by gear</h2>
+          <p>
+            Add every part that turns with the wheels to the 1,650 kg car. The bars show only the <em>extra</em>
+            kilograms. The clutch decides whether the engine counts at all.
+          </p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: equivalent mass, scrolls sideways">
+            <math display="block">
+              <msub><mi>m</mi><mtext>eq</mtext></msub><mo>=</mo><mi>m</mi><mo>+</mo>
+              <mo>∑</mo>
+              <mfrac><mrow><mi>J</mi><mspace width="0.1em"/><msup><mi>G</mi><mn>2</mn></msup></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
+              <mspace width="1em"/><mo>⇒</mo><mspace width="1em"/>
+              <mi>a</mi><mo>=</mo><mfrac><mrow><mo>∑</mo><mi>F</mi></mrow><msub><mi>m</mi><mtext>eq</mtext></msub></mfrac>
+            </math>
+          </div>
+          <div class="controls-row">
+            <div>
+              <label for="gear-clutch">Clutch</label>
+              <select id="gear-clutch">
+                <option value="locked" selected>Locked: the engine turns with the wheels</option>
+                <option value="slipping">Slipping: it does not</option>
+              </select>
+            </div>
+            <div>
+              <label for="gear-set">Inertias (all illustrative)</label>
+              <select id="gear-set">
+                <option value="low">Low end of R4's range</option>
+                <option value="illustrative" selected>R4's illustrative values</option>
+                <option value="high">High end of R4's range</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="gear-reset">Reset</button></p>
+          <p class="muted"><span class="swatch swatch-wheels"></span>wheels · <span class="swatch swatch-input"></span>gearbox input side · <span class="swatch swatch-engine"></span>engine</p>
+          <svg id="gear-svg" class="mass-chart" width="640" height="330" viewBox="0 0 640 330" role="img" aria-labelledby="gear-svg-title gear-svg-desc">
+            <title id="gear-svg-title">Extra equivalent mass in each gear</title>
+            <desc id="gear-svg-desc">Stacked bars, one per gear and one for the EV. The table below lists the values.</desc>
+          </svg>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Equivalent mass table, scrolls sideways">
+            <table>
+              <caption>Equivalent mass for the chosen clutch state and inertias</caption>
+              <thead>
+                <tr><th scope="col">Gear</th><th scope="col">G</th><th scope="col">Equivalent mass, kg</th><th scope="col">Factor on 1,650 kg</th></tr>
+              </thead>
+              <tbody id="gear-body"></tbody>
+            </table>
+          </div>
+          <p id="gear-summary" aria-live="polite"></p>
+        </section>
+
+        <section aria-labelledby="time-title">
+          <h2 id="time-title">4. Predict 0–100 km/h</h2>
+          <p>
+            Every speed step takes m<sub>eq</sub>/m times longer. The EV has one factor. The ICE has one per driveline
+            state, so scale the time it spends in each. The "without" and "with" times are simulator runs at full throttle on a flat road; the
+            prediction uses only the "without" run and the masses of §3.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="time-car">Car</label>
+              <select id="time-car">
+                <option value="ice" selected>ICE</option>
+                <option value="ev">EV</option>
+              </select>
+            </div>
+            <div>
+              <label for="time-set">Inertias (all illustrative)</label>
+              <select id="time-set">
+                <option value="low">Low end of R4's range</option>
+                <option value="illustrative" selected>R4's illustrative values</option>
+                <option value="high">High end of R4's range</option>
+              </select>
+            </div>
+            <div>
+              <label for="time-method">Prediction</label>
+              <select id="time-method">
+                <option value="states" selected>One factor per driveline state</option>
+                <option value="first">Wrong on purpose: first gear's factor for the whole run</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="time-reset">Reset</button></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Prediction table, scrolls sideways">
+            <table>
+              <caption>Time to 100 km/h, scaled state by state</caption>
+              <thead>
+                <tr><th scope="col">State</th><th scope="col">Without inertia, s</th><th scope="col">Mass factor</th><th scope="col">Predicted, s</th></tr>
+              </thead>
+              <tbody id="time-body"></tbody>
+            </table>
+          </div>
+          <p id="time-summary" aria-live="polite"></p>
+          <h3>The two launches</h3>
+          <p>Simulated speed with no inertia (J = 0) and with the illustrative values (J > 0, dashed). The ICE's lines separate most in first gear.</p>
+          <svg id="trace-svg" class="mass-chart" width="640" height="340" viewBox="0 0 640 340" role="img" aria-labelledby="trace-svg-title trace-svg-desc">
+            <title id="trace-svg-title">Speed against time, with and without rotating inertia</title>
+            <desc id="trace-svg-desc">Four lines from rest: EV and ICE, each with and without inertia. The lines with inertia lie below. The times to 100 km/h are in the text below.</desc>
+          </svg>
+          <p id="trace-text" class="muted"></p>
+        </section>
+
+        <section data-quiz aria-labelledby="check2-title">
+          <h2 id="check2-title">5. Check 2</h2>
+          <div class="question" data-answer="b">
+            <p>Physical meaning: in first gear with the clutch locked, m<sub>eq</sub> is 2,060 kg. This means…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the car presses on the road like a 2,060 kg car</button>
+              <button type="button" data-choice="b">a given net force speeds the car up as if it were a 2,060 kg car without spinning parts</button>
+              <button type="button" data-choice="c">the engine and flywheel weigh 410 kg</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Only the inertia term changes. Weight, and so rolling resistance, keep the physical 1,650 kg.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: an EV rotor of 0.05 kg·m² at G = 9, with r² = 0.1024 m², is worth about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">39.6 kg</button>
+              <button type="button" data-choice="b">4.4 kg</button>
+              <button type="button" data-choice="c">12.7 kg</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>0.05 × 81 / 0.1024 = 39.55 kg. The answer 4.4 kg uses G once; 12.7 kg divides by r once.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Read the code: <code>engineTurns = coupling.clutchState === 'locked' &amp;&amp; direction * coupling.velocityMps &gt; 0</code>. The car is in D and rolls backwards down a hill with the clutch locked. Is the engine counted?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Yes: the clutch is locked</button>
+              <button type="button" data-choice="b">Yes: G² removes the sign</button>
+              <button type="button" data-choice="c">No: direction × speed is negative</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>In D the direction is +1 and the speed is negative. The model holds an engine that would be driven backwards at 0 rpm, so it stores no energy.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Predict: you double only the EV rotor's inertia, from 0.04 to 0.08 kg·m². The EV's penalty to 100 km/h goes from 4.29 % to about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">8.6 %</button>
+              <button type="button" data-choice="b">6.2 %</button>
+              <button type="button" data-choice="c">17 %</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The rotor's 31.6 kg becomes 63.3 kg; the wheels' 39.1 kg stay. The total is 102.3 kg, and 102.3/1,650 = 6.2 %.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Spot the wrong implementation: a build shows the ICE's penalty as +3.0 % instead of +10.9 %, while the EV's is still right. The likely cause is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the gear ratio is used once instead of twice in the ICE branch</button>
+              <button type="button" data-choice="b">the wheel radius is wrong</button>
+              <button type="button" data-choice="c">the wheels are left out</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>A wrong radius or missing wheels would change the EV too. Only the geared ICE parts are too small, so look at their ratio. The lab's stage 2 plants exactly this.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Where does the engine's share in this model stop being meaningful?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Above 100 km/h</button>
+              <button type="button" data-choice="b">In high gears, where it is small</button>
+              <button type="button" data-choice="c">While the clutch slips or a shift runs: the engine's speed no longer follows the wheels</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>ω = G v/r needs a locked clutch. Without it the model prescribes the engine's speed, so a flywheel cannot help or hinder the launch there.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-13b">← Previous: Slice 13b · Building and Interpreting a Tornado Chart</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 14a widgets.
+      // MASS_DATA is printed by `node scripts/lib/slice-14a-equivalent-mass-data.mjs`: the default EV and ICE at full
+      // throttle from rest, on today's store, with the inertia sets of research report R4 (illustrative, not sourced).
+      // scripts/__tests__/slice-14a-numbers.test.mjs rebuilds it and compares.
+      (function () {
+        'use strict';
+
+        var MASS_DATA = {"massKg":1650,"wheelRadiusM":0.32,"evRatio":9,"off":{"ev":{"t100":5.025222},"ice":{"t100":6.013012,"timeS":{"slipping1":1.05,"locked1":1.183333,"shift":0.6,"locked2":2.166667,"locked3":1.013012}}},"sets":{"low":{"inertia":{"wheelsKgM2":3.2,"gearboxInputKgM2":0.01,"engineKgM2":0.12,"evRotorKgM2":0.03},"evKg":1704.980469,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1698.524414,"lockedKg":1905.817383},{"gear":2,"ratio":8.4,"slippingKg":1688.140625,"lockedKg":1770.828125},{"gear":3,"ratio":5.95,"slippingKg":1684.707275,"lockedKg":1726.19458},{"gear":4,"ratio":4.55,"slippingKg":1683.271729,"lockedKg":1707.532471},{"gear":5,"ratio":3.5,"slippingKg":1682.446289,"lockedKg":1696.801758},{"gear":6,"ratio":2.8,"slippingKg":1682.015625,"lockedKg":1691.203125}],"on":{"ev":{"t100":5.192818},"ice":{"t100":6.43519,"timeS":{"slipping1":1.05,"locked1":1.4,"shift":0.6,"locked2":2.316667,"locked3":1.068524}}},"icePredictedRatio":1.06981306},"illustrative":{"inertia":{"wheelsKgM2":4,"gearboxInputKgM2":0.015,"engineKgM2":0.2,"evRotorKgM2":0.04},"evKg":1720.703125,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1714.974121,"lockedKg":2060.462402},{"gear":2,"ratio":8.4,"slippingKg":1699.398438,"lockedKg":1837.210938},{"gear":3,"ratio":5.95,"slippingKg":1694.248413,"lockedKg":1763.393921},{"gear":4,"ratio":4.55,"slippingKg":1692.095093,"lockedKg":1732.529663},{"gear":5,"ratio":3.5,"slippingKg":1690.856934,"lockedKg":1714.782715},{"gear":6,"ratio":2.8,"slippingKg":1690.210938,"lockedKg":1705.523438}],"on":{"ev":{"t100":5.240757},"ice":{"t100":6.66838,"timeS":{"slipping1":1.066667,"locked1":1.5,"shift":0.6,"locked2":2.416667,"locked3":1.085047}}},"icePredictedRatio":1.10829341},"high":{"inertia":{"wheelsKgM2":6,"gearboxInputKgM2":0.02,"engineKgM2":0.3,"evRotorKgM2":0.06},"evKg":1756.054688,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1743.142578,"lockedKg":2261.375},{"gear":2,"ratio":8.4,"slippingKg":1722.375,"lockedKg":1929.09375},{"gear":3,"ratio":5.95,"slippingKg":1715.508301,"lockedKg":1819.226563},{"gear":4,"ratio":4.55,"slippingKg":1712.637207,"lockedKg":1773.289063},{"gear":5,"ratio":3.5,"slippingKg":1710.986328,"lockedKg":1746.875},{"gear":6,"ratio":2.8,"slippingKg":1710.125,"lockedKg":1733.09375}],"on":{"ev":{"t100":5.348516},"ice":{"t100":6.98739,"timeS":{"slipping1":1.083333,"locked1":1.65,"shift":0.6,"locked2":2.533333,"locked3":1.120723}}},"icePredictedRatio":1.16100354}},"trace":{"everyS":0.1,"evOff":[0,2.289,4.579,6.868,9.157,11.446,13.734,16.022,18.31,20.597,22.883,25.169,27.454,29.738,32.021,34.303,36.584,38.864,41.143,43.421,45.697,47.972,50.246,52.518,54.788,57.057,59.324,61.58,63.762,65.868,67.904,69.877,71.792,73.653,75.464,77.229,78.95,80.632,82.275,83.883,85.457,86.999,88.51,89.993,91.449,92.878,94.283,95.663,97.021,98.357,99.672,100.966,102.241,103.497,104.735,105.956,107.159,108.347,109.518,110.674,111.815,112.941,114.054,115.153,116.238,117.311,118.371,119.419,120.454,121.478,122.491],"evOn":[0,2.195,4.391,6.586,8.781,10.976,13.17,15.364,17.558,19.751,21.944,24.136,26.327,28.518,30.708,32.897,35.085,37.272,39.458,41.643,43.827,46.009,48.191,50.371,52.549,54.726,56.902,59.076,61.244,63.35,65.384,67.352,69.261,71.115,72.918,74.675,76.387,78.058,79.691,81.287,82.85,84.381,85.88,87.352,88.795,90.212,91.605,92.973,94.319,95.643,96.945,98.228,99.491,100.735,101.961,103.17,104.362,105.538,106.698,107.842,108.972,110.088,111.189,112.277,113.352,114.414,115.464,116.501,117.527,118.541,119.545],"iceOff":[0,2.458,4.916,7.374,9.831,12.289,14.745,17.202,19.658,22.113,24.567,27.049,29.675,32.425,35.241,38.048,40.801,43.469,46.035,48.497,50.859,53.134,55.338,56.2,56.136,56.073,57.069,58.811,60.54,62.253,63.947,65.62,67.268,68.892,70.489,72.06,73.603,75.12,76.61,78.075,79.515,80.932,82.327,83.701,85.058,86.397,87.722,89.034,88.947,88.852,88.758,89.901,91.045,92.18,93.305,94.422,95.53,96.627,97.715,98.794,99.862,100.92,101.968,103.006,104.035,105.053,106.061,107.06,108.049,109.029,109.999],"iceOn":[0,2.365,4.73,7.094,9.459,11.823,14.187,16.55,18.913,21.276,23.637,25.899,27.936,30.069,32.277,34.529,36.785,39.017,41.206,43.337,45.404,47.403,49.336,51.207,53.024,54.795,56.226,56.164,56.103,56.32,57.888,59.448,60.996,62.531,64.05,65.552,67.035,68.497,69.939,71.359,72.757,74.133,75.488,76.822,78.135,79.428,80.703,81.959,83.199,84.424,85.634,86.832,88.018,89.03,88.937,88.844,88.904,89.981,91.051,92.113,93.167,94.213,95.251,96.281,97.302,98.315,99.319,100.314,101.3,102.278,103.247]}};
+
+        // PORT-BEGIN: hand port of equivalentMassKg, src/physics/equivalentMass.ts:60-71@7e49b46, for a car moving
+        // forwards in D. The number tests run it against the TypeScript in every gear (contract R16.3).
+        var PORT = (function () {
+          function partMassKg(inertiaKgM2, ratio, wheelRadiusM) {
+            return (inertiaKgM2 * ratio * ratio) / (wheelRadiusM * wheelRadiusM);
+          }
+          // Extra mass of each part: the ICE in a gear of this overall ratio ('locked', 'slipping' or 'shift').
+          function iceExtraKg(inertia, ratio, state, wheelRadiusM) {
+            var geared = state !== 'shift';
+            return {
+              wheels: partMassKg(inertia.wheelsKgM2, 1, wheelRadiusM),
+              input: geared ? partMassKg(inertia.gearboxInputKgM2, ratio, wheelRadiusM) : 0,
+              engine: state === 'locked' ? partMassKg(inertia.engineKgM2, ratio, wheelRadiusM) : 0
+            };
+          }
+          function evExtraKg(inertia, ratio, wheelRadiusM) {
+            return {
+              wheels: partMassKg(inertia.wheelsKgM2, 1, wheelRadiusM),
+              rotor: partMassKg(inertia.evRotorKgM2, ratio, wheelRadiusM)
+            };
+          }
+          return { partMassKg: partMassKg, iceExtraKg: iceExtraKg, evExtraKg: evExtraKg };
+        })();
+        // PORT-END
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          var Kit = window.CourseKit;
+          var D = MASS_DATA;
+          var R = D.wheelRadiusM;
+          function $(id) { return document.getElementById(id); }
+          function fmt(x, d) { return P.formatNumber(x, d); }
+          function kg(x, d) {
+            var s = P.formatNumber(x, d).split('.');
+            s[0] = s[0].replace(/\B(?=(\d{3})+$)/g, ',');
+            return s.join('.');
+          }
+          function spct(ratio) { return (ratio > 1 ? '+' : '') + fmt(100 * (ratio - 1), 2) + ' %'; }
+          function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+          function resetSelects(selects) {
+            selects.forEach(function (s) {
+              for (var i = 0; i < s.options.length; i += 1) if (s.options[i].defaultSelected) s.selectedIndex = i;
+            });
+          }
+          function row(cells) {
+            var tr = document.createElement('tr');
+            cells.forEach(function (c, j) {
+              var cell = document.createElement(j === 0 ? 'th' : 'td');
+              if (j === 0) cell.setAttribute('scope', 'row'); else cell.className = 'num';
+              cell.textContent = c;
+              tr.appendChild(cell);
+            });
+            return tr;
+          }
+          var SVGNS = 'http://www.w3.org/2000/svg';
+          function svgEl(name, attrs, text) {
+            var e = document.createElementNS(SVGNS, name);
+            Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+            if (text !== undefined) e.textContent = text;
+            return e;
+          }
+
+          // §2 one part.
+          var partJ = $('part-j');
+          var partG = $('part-g');
+          var partV = $('part-v');
+          function renderPart() {
+            var J = Number(partJ.value);
+            var G = Number(partG.value);
+            var v = Number(partV.value);
+            var omega = (G * v) / R;
+            var mass = PORT.partMassKg(J, G, R);
+            $('part-omega').textContent = fmt(omega, 1);
+            $('part-j-live').textContent = fmt(J, 3);
+            $('part-g-live').textContent = fmt(G, 2);
+            $('part-mass').textContent = kg(mass, 1);
+            $('part-summary').textContent = 'At ' + v + ' m/s the part spins at ' + fmt(omega, 1) + ' rad/s and stores ' +
+              kg(0.5 * J * omega * omega, 0) + ' J. A plain ' + kg(mass, 1) + ' kg at ' + v + ' m/s stores ' + kg(0.5 * mass * v * v, 0) + ' J: the same.';
+          }
+          [[partJ, function (x) { return fmt(Number(x), 2) + ' kg·m²'; }],
+            [partG, function (x) { return fmt(Number(x), 1) + ' to 1'; }],
+            [partV, function (x) { return x + ' m/s (' + fmt(3.6 * Number(x), 0) + ' km/h)'; }]
+          ].forEach(function (pair) { Kit.bindRange(pair[0], { format: pair[1], onInput: renderPart }); });
+          var PRESETS = { wheels: [4, 1], engine1: [0.2, 13.3], engine6: [0.2, 2.8], rotor: [0.04, 9] };
+          Array.prototype.forEach.call(document.querySelectorAll('[data-preset]'), function (b) {
+            b.addEventListener('click', function () {
+              var p = PRESETS[b.getAttribute('data-preset')];
+              partJ.value = String(p[0]);
+              partG.value = String(p[1]);
+              [partJ, partG].forEach(function (i) { i.dispatchEvent(new Event('input', { bubbles: true })); });
+            });
+          });
+          P.bindReset($('part-reset'), [partJ, partG, partV], renderPart);
+
+          // §3 gear by gear.
+          var gearClutch = $('gear-clutch');
+          var gearSet = $('gear-set');
+          function renderGears() {
+            var set = D.sets[gearSet.value];
+            var state = gearClutch.value;
+            var bars = set.gears.map(function (g) {
+              var x = PORT.iceExtraKg(set.inertia, g.ratio, state, R);
+              return { label: 'Gear ' + g.gear, ratio: g.ratio, parts: [['bar-wheels', x.wheels], ['bar-input', x.input], ['bar-engine', x.engine]] };
+            });
+            var ev = PORT.evExtraKg(set.inertia, D.evRatio, R);
+            bars.push({ label: 'EV', ratio: D.evRatio, parts: [['bar-wheels', ev.wheels], ['bar-engine', ev.rotor]] });
+            bars.forEach(function (b) { b.extra = b.parts.reduce(function (s, p) { return s + p[1]; }, 0); });
+
+            var svg = $('gear-svg');
+            var keep = [svg.querySelector('title'), svg.querySelector('desc')];
+            clear(svg);
+            keep.forEach(function (n) { svg.appendChild(n); });
+            var base = 290;
+            var FULL_KG = 650; // fixed scale, so the settings can be compared by eye
+            svg.appendChild(svgEl('line', { class: 'axis', x1: 20, y1: base, x2: 620, y2: base }));
+            bars.forEach(function (b, i) {
+              var x = 32 + i * 86;
+              var y = base;
+              b.parts.forEach(function (p) {
+                var h = (p[1] / FULL_KG) * 250;
+                y -= h;
+                svg.appendChild(svgEl('rect', { class: p[0], x: x, y: y, width: 56, height: h }));
+              });
+              svg.appendChild(svgEl('text', { x: x + 28, y: y - 8, 'text-anchor': 'middle' }, '+' + fmt(b.extra, 0)));
+              svg.appendChild(svgEl('text', { x: x + 28, y: base + 22, 'text-anchor': 'middle' }, b.label));
+            });
+
+            var body = $('gear-body');
+            clear(body);
+            bars.forEach(function (b) {
+              body.appendChild(row([b.label, fmt(b.ratio, 2), kg(D.massKg + b.extra, 2), fmt(1 + b.extra / D.massKg, 4)]));
+            });
+            var engine = [bars[0], bars[5]].map(function (b) { return b.parts[2][1]; });
+            $('gear-summary').textContent = state === 'locked'
+              ? 'First gear adds ' + fmt(bars[0].extra, 0) + ' kg, sixth ' + fmt(bars[5].extra, 0) + ' kg. The engine alone is worth ' +
+                fmt(engine[0] / engine[1], 1) + ' times more in first, and (13.3/2.8)² is ' + fmt(Math.pow(13.3 / 2.8, 2), 1) + '.'
+              : 'With the clutch slipping the engine drops out, and first gear adds only ' + fmt(bars[0].extra, 0) + ' kg. The gearbox input side stays: it is on the wheels\' side of the clutch.';
+          }
+          [gearClutch, gearSet].forEach(function (s) { s.addEventListener('change', renderGears); });
+          P.bindReset($('gear-reset'), [], function () { resetSelects([gearClutch, gearSet]); renderGears(); });
+          renderGears();
+
+          // §4 prediction.
+          var timeCar = $('time-car');
+          var timeSet = $('time-set');
+          var timeMethod = $('time-method');
+          var ORD = { 1: '1st', 2: '2nd', 3: '3rd' };
+          function iceFactor(set, ratio, state) {
+            var x = PORT.iceExtraKg(set.inertia, ratio, state, R);
+            return 1 + (x.wheels + x.input + x.engine) / D.massKg;
+          }
+          function renderTime() {
+            var car = timeCar.value;
+            var set = D.sets[timeSet.value];
+            var off = D.off[car];
+            var states;
+            if (car === 'ev') {
+              var x = PORT.evExtraKg(set.inertia, D.evRatio, R);
+              states = [['Whole run', off.t100, 1 + (x.wheels + x.rotor) / D.massKg]];
+            } else {
+              var first = iceFactor(set, set.gears[0].ratio, 'locked');
+              states = Object.keys(off.timeS).map(function (k) {
+                if (k === 'shift') return ['Shifts (0.3 s each)', off.timeS[k], 1];
+                var gear = Number(k.slice(-1));
+                var state = k.slice(0, -1);
+                return [ORD[gear] + ', clutch ' + state, off.timeS[k], iceFactor(set, set.gears[gear - 1].ratio, state)];
+              });
+              if (timeMethod.value === 'first') states = states.map(function (s) { return [s[0], s[1], first]; });
+            }
+            var body = $('time-body');
+            clear(body);
+            var total = 0;
+            states.forEach(function (s) {
+              total += s[1] * s[2];
+              body.appendChild(row([s[0], fmt(s[1], 4), fmt(s[2], 4), fmt(s[1] * s[2], 4)]));
+            });
+            body.appendChild(row(['Total', fmt(off.t100, 4), fmt(total / off.t100, 4), fmt(total, 4)]));
+            var measured = set.on[car].t100;
+            var predicted = total / off.t100;
+            var gap = 100 * (predicted - measured / off.t100);
+            var note = car === 'ev'
+              ? ' One factor is enough: the rotor is always geared 9 to 1. (The prediction choice does not affect the EV.)'
+              : timeMethod.value === 'first'
+                ? ' Far too large: first gear\'s factor belongs to first gear with the clutch locked, not to the car.'
+                : ' First gear with the clutch locked adds most of the lost time for its share of the run.';
+            $('time-summary').textContent = 'Predicted ' + spct(predicted) + '. The simulator with these inertias gives ' + fmt(measured, 4) + ' s, ' +
+              spct(measured / off.t100) + '. Gap: ' + fmt(Math.abs(gap), 2) + ' percentage points.' + note;
+          }
+          [timeCar, timeSet, timeMethod].forEach(function (s) { s.addEventListener('change', renderTime); });
+          P.bindReset($('time-reset'), [], function () { resetSelects([timeCar, timeSet, timeMethod]); renderTime(); });
+          renderTime();
+
+          var T = D.trace;
+          function points(v) { return v.map(function (y, i) { return [i * T.everyS, y]; }); }
+          P.plot($('trace-svg'), {
+            xLabel: 'Time (s)',
+            yLabel: 'Speed (km/h)',
+            y: [0, 180], // headroom for the legend
+            series: [
+              { label: 'EV, J = 0', className: 'trace-ev', points: points(T.evOff) },
+              { label: 'EV, J > 0', className: 'trace-ev trace-with', points: points(T.evOn) },
+              { label: 'ICE, J = 0', className: 'trace-ice', points: points(T.iceOff) },
+              { label: 'ICE, J > 0', className: 'trace-ice trace-with', points: points(T.iceOn) }
+            ]
+          });
+          var ill = D.sets.illustrative.on;
+          $('trace-text').textContent = 'To 100 km/h: EV ' + fmt(D.off.ev.t100, 2) + ' s without, ' + fmt(ill.ev.t100, 2) + ' s with; ICE ' +
+            fmt(D.off.ice.t100, 2) + ' s without, ' + fmt(ill.ice.t100, 2) + ' s with. The flat steps in the ICE lines are its gear shifts.';
+        });
+      })();
+    </script>
+  </body>
+</html>

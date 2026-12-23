@@ -312,11 +312,17 @@ The energy change caused when the integrator overrides its own Euler velocity: t
 
 *Code:* `addSubIntervalWork` in `src/physics/energyLedger.ts`; `eulerVelocity` in `src/physics/vehicleDynamics.ts`.
 
+## Moment of Inertia
+
+How hard a part is to spin up, $J$ (kg·m²): the sum of its mass elements times their squared distance from the axis. It is to rotation what mass is to straight-line motion. The course's values (whole car: wheels 4.0, gearbox input side 0.015, engine 0.20, EV rotor 0.04) are illustrative; research report R4 found no sourced value for this class of car.
+
+*Code:* `params.inertia` in `src/physics/params.ts`.
+
 ## Equivalent Mass
 
 The mass of a car without rotating parts that would have the same kinetic energy as this one: $m_{eq} = m + \sum J G^2 / r^2$ over the parts turning with the wheels, where $J$ is a part's moment of inertia (kg·m²), $G$ its speed ratio to the wheels and $r$ the wheel radius (m). It replaces $m$ in the inertial term only, $m_{eq}\,a = \sum F$; weight and rolling resistance keep the physical mass. An ICE car's equivalent mass changes with the gear and the clutch; the EV's does not. Reflecting the inertia without driveline loss is an **approximation** (D5-3). All inertias are 0 by default (ADR 0013).
 
-*Code:* `equivalentMassKg` in `src/physics/equivalentMass.ts`; tested in `src/physics/__tests__/equivalentMass.test.ts`.
+*Code:* `equivalentMassKg` in `src/physics/equivalentMass.ts`; tested in `src/physics/__tests__/equivalentMass.test.ts`. Taught in [Slice 14a](course/tutorials/14a-why-does-first-gear-feel-heavier.md).
 
 ## Coupling Work
 
