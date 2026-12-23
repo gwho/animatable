@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers (M41–M48 from Wave 4). The test pins a hash of M1–M40.
+// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -87,6 +87,24 @@ export const MUTANTS = [
  ['M46 ledger rolling work drops dx', 'energyLedger.ts', 'ledger.rollingWorkJ += forces.rollingN * dx;', 'ledger.rollingWorkJ += forces.rollingN;'],
  ['M47 ledger driveline loss sign', 'energyLedger.ts', 'tractiveJ * (1 / drivelineEfficiency - 1)', 'tractiveJ * (1 - 1 / drivelineEfficiency)'],
  ['M48 crossing located at the step end', 'vehicleDynamics.ts', 'const tc = clamp((vb - v0) / a0, 0, step);', 'const tc = step;'],
+ // M49–M65 (P2, #117; design §6): equivalent mass, coupling rules, coupling work.
+ ['M49 inertial term uses m', 'vehicleDynamics.ts', 'netN / inertialMassKg; // rotating', 'netN / m; // rotating'],
+ ['M50 gravity uses m_eq', 'vehicleDynamics.ts', 'const gradeN = -m * g', 'const gradeN = -inertialMassKg * g'],
+ ['M51 rolling resistance uses m_eq', 'vehicleDynamics.ts', 'params.rollingResistanceCoefficient * m * g', 'params.rollingResistanceCoefficient * inertialMassKg * g'],
+ ['M52 engine coupled whatever the clutch does', 'equivalentMass.ts', "coupling.clutchState === 'locked' && direction", 'direction'],
+ ['M53 engine coupled while driven backwards', 'equivalentMass.ts', ' && direction * coupling.velocityMps > 0;', ';'],
+ ['M54 ratio not squared', 'equivalentMass.ts', '(engineTurns ? engineKgM2 : 0)) * ratio * ratio;', '(engineTurns ? engineKgM2 : 0)) * ratio;'],
+ ['M55 reverse uses the forward gear ratio', 'equivalentMass.ts', 'iceOverallRatio(coupling.gear, direction)', 'iceOverallRatio(coupling.gear, 1)'],
+ ['M56 lock-up and release not located', 'simulationStore.ts', 'const locatesClutch = params.inertia.engineKgM2 > 0;', 'const locatesClutch = false;'],
+ ['M57 coupling work not booked', 'energyLedger.ts', 'ledger.couplingWorkJ += 0.5 * (afterKg - beforeKg) * v * v;', ''],
+ ['M58 coupling work at the step-end speed', 'simulationStore.ts', 'bookIceCoupling(selector, ice.isShifting || shiftEnded);', '{ const v = ice.velocityMps; ice.velocityMps += ice.accelerationMps2 * left; bookIceCoupling(selector, ice.isShifting || shiftEnded); ice.velocityMps = v; }'],
+ ['M59 park pawl uses m', 'simulationStore.ts', 'addParkPawlStop(ledger, vehicle.velocityMps, inertialMassKg);', 'addParkPawlStop(ledger, vehicle.velocityMps, vehicleParams.massKg);'],
+ ['M60 efficiency applied to the reflected inertia', 'equivalentMass.ts', '(wheelsKgM2 + gearedKgM2) / (r * r)', '(wheelsKgM2 + 0.88 * gearedKgM2) / (r * r)'],
+ ['M61 setVehicleSpeed external work uses m', 'energyLedger.ts', 'ledger.externalWorkJ += 0.5 * inertialMassKg *', 'ledger.externalWorkJ += 0.5 * massKg *'],
+ ['M62 EV rotor out in N and under a B2 latch', 'simulationStore.ts', 'evLedger, bookEv, evMassKg, evBoundary', "evLedger, bookEv, evSelector === 'N' ? evMassKg - (params.inertia.evRotorKgM2 * EV_REDUCTION_RATIO ** 2) / WHEEL_RADIUS_M ** 2 : evMassKg, evBoundary"],
+ ['M63 clutch search trusts a shift that a control cancels', 'simulationStore.ts', 'locatesClutch && !wasShifting', 'locatesClutch && !ice.isShifting'],
+ ['M64 onset search ruled out by the gear before a downshift', 'simulationStore.ts', ' || leavesIceTopGear(ice, input)', ''],
+ ['M65 onset searched through a change of direction', 'simulationStore.ts', '!(a > 0) || ice.velocityMps < -ZERO_VELOCITY_EPSILON', '!(a > 0)'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */
@@ -107,6 +125,8 @@ export const FINGERPRINT_TESTS = [
   ['params.test.ts', 'params: {} and every default spelled out give the same fingerprint'],
   ['params.test.ts', 'the same overrides give a bit-identical trace'],
   // B9 (#83): hash pins of the EV and the locked-4th ICE trace, fingerprints by construction.
+  // P2 (#117): the same trace with the illustrative inertias.
+  ['rotatingInertia.test.ts', 'characterisation: the illustrative inertias reproduce their pinned fingerprint'],
   ['shiftEvent.test.ts', 'characterisation: every EV state leaf after every step of every trace scenario'],
   ['shiftEvent.test.ts', 'characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)'],
 ];

@@ -8,8 +8,8 @@ import { EQUIVALENT, FINGERPRINT_TESTS, MUTANTS, PHYSICS_DIR, WITHOUT_FINGERPRIN
 
 const root = new URL('../../', import.meta.url);
 
-test('the probe keeps the 40 original mutants unchanged, then M41–M48, in order', () => {
-  assert.equal(MUTANTS.length, 48);
+test('the probe keeps the 40 original mutants unchanged, then M41–M65, in order', () => {
+  assert.equal(MUTANTS.length, 65);
   MUTANTS.forEach(([name], i) => assert.match(name, new RegExp(`^M${i + 1} `)));
   // M1–M40 exactly as at 9732d36 (name, file, find, replace), so kill counts stay comparable.
   const original = createHash('sha256').update(JSON.stringify(MUTANTS.slice(0, 40))).digest('hex');

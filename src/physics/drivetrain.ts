@@ -96,6 +96,11 @@ export function getIceGearRatio(gear: number): number {
   return ICE_GEAR_RATIOS[index] ?? 1;
 }
 
+/** Overall ratio (gearbox × final drive) from the wheels to the input shaft, in the selected direction. */
+export function iceOverallRatio(gear: number, direction: -1 | 0 | 1): number {
+  return (direction < 0 ? ICE_REVERSE_RATIO : getIceGearRatio(gear)) * ICE_FINAL_DRIVE;
+}
+
 /**
  * Engine speed imposed by the wheels through a fully locked clutch.
  * Only motion in the selected direction spins the engine forwards; motion
@@ -117,6 +122,23 @@ export function iceUpshiftSpeedMps(gear: number): number {
 /** True while an auto-D upshift from the current gear is still possible. */
 export function canIceUpshift(state: Readonly<IceDrivetrainState>, gearMode: IceGearMode, gearSelector: GearSelector): boolean {
   return gearSelector === 'D' && gearMode === 'auto' && !state.isStalled && !state.isShifting && state.gear < ICE_GEAR_COUNT;
+}
+
+/**
+ * True if automatic D is in the top gear and the next drivetrain call will change
+ * it down (below 2,000 rpm; the gear below then turns at 2,500, under the ceiling).
+ * canIceUpshift says no in the top gear, yet such a car can still reach an onset in
+ * the gear it lands in, so the store must search for one (ADR 0013 §4.2).
+ */
+export function leavesIceTopGear(state: Readonly<IceDrivetrainState>, input: Readonly<IceDrivetrainInput>): boolean {
+  return (
+    state.gear === ICE_GEAR_COUNT &&
+    input.gearMode === 'auto' &&
+    input.gearSelector === 'D' &&
+    !state.isStalled &&
+    !state.isShifting &&
+    wheelCoupledRpm(input.velocityMps, 1, iceOverallRatio(ICE_GEAR_COUNT, 1)) < ICE_DOWNSHIFT_RPM
+  );
 }
 
 /**
@@ -166,6 +188,37 @@ export function createIceDrivetrainState(): IceDrivetrainState {
   };
 }
 
+/** Copies the drivetrain into `to`. Written out because Object.assign dominated the cost of an event probe. */
+export function copyIceDrivetrainState(to: IceDrivetrainState, from: Readonly<IceDrivetrainState>): void {
+  to.gear = from.gear;
+  to.targetGear = from.targetGear;
+  to.engineRpm = from.engineRpm;
+  to.engineTorqueNm = from.engineTorqueNm;
+  to.isShifting = from.isShifting;
+  to.shiftTimerS = from.shiftTimerS;
+  to.isStalled = from.isStalled;
+  to.clutchState = from.clutchState;
+  to.clutchSlipPowerW = from.clutchSlipPowerW;
+  to.clutchTempC = from.clutchTempC;
+  to.clutchEnergyJ = from.clutchEnergyJ;
+  to.inputShaftRpm = from.inputShaftRpm;
+  to.isDirectionInhibited = from.isDirectionInhibited;
+}
+
+/** The clutch event a sub-interval ended on (P2, ADR 0013 §4.3). */
+export type ClutchCrossing = 'lock-up' | 'release';
+
+/** A located crossing lands on the slip target to within rounding of the speed, far inside this (rpm). */
+const CLUTCH_CROSSING_TOL_RPM = 1e-6;
+
+/**
+ * Auto-slip target (rpm): the clutch slips to hold the engine here and locks
+ * once the wheels turn it at least this fast. Never below idle.
+ */
+export function iceSlipTargetRpm(throttle: number): number {
+  return ICE_IDLE_RPM + throttle * (ICE_LAUNCH_RPM_MAX - ICE_IDLE_RPM);
+}
+
 export interface IceDrivetrainInput {
   velocityMps: number;
   throttle: number;
@@ -173,6 +226,12 @@ export interface IceDrivetrainInput {
   clutchMode: IceClutchMode;
   gearSelector: GearSelector;
   dt: number;
+  /**
+   * Set when the car has just been brought onto the slip target by a located
+   * crossing: says which side of it the next sub-interval is on, where rounding
+   * of the speed would decide otherwise. Ignored away from the target.
+   */
+  clutchCrossing?: ClutchCrossing | undefined;
 }
 
 /** Advances the ICE drivetrain by `dt` and returns the signed wheel torque (Nm). */
@@ -231,8 +290,7 @@ function computeIceWheelTorque(
     state.targetGear = state.gear;
   }
 
-  const overall = (gear: number): number =>
-    (isReverse ? ICE_REVERSE_RATIO : getIceGearRatio(gear)) * ICE_FINAL_DRIVE;
+  const overall = (gear: number): number => iceOverallRatio(gear, direction);
   const coupled = (gear: number): number => wheelCoupledRpm(v, direction, overall(gear));
   const inputShaft = (gear: number): number => signedInputShaftRpm(v, direction, overall(gear));
 
@@ -305,8 +363,10 @@ function computeIceWheelTorque(
     }
     engineTorque = getIceTorque(coupledRpm, throttle);
   } else {
-    const slipTargetRpm = ICE_IDLE_RPM + throttle * (ICE_LAUNCH_RPM_MAX - ICE_IDLE_RPM);
-    if (coupledRpm >= slipTargetRpm && coupledRpm >= ICE_IDLE_RPM) {
+    const slipTargetRpm = iceSlipTargetRpm(throttle);
+    const crossed = input.clutchCrossing !== undefined && Math.abs(coupledRpm - slipTargetRpm) <= CLUTCH_CROSSING_TOL_RPM;
+    const locks = crossed ? input.clutchCrossing === 'lock-up' : coupledRpm >= slipTargetRpm && coupledRpm >= ICE_IDLE_RPM;
+    if (locks) {
       state.clutchState = 'locked';
       state.engineRpm = coupledRpm;
       engineTorque = getIceTorque(coupledRpm, throttle);
