@@ -91,7 +91,9 @@ describe('Slice 14a: predicting 0–100 km/h', () => {
     const fineOn = launch(P, ILLUSTRATIVE_INERTIA, 960);
     const measured = percent(fineOn.ice.t100 / fineOff.ice.t100);
     quoted(measured, 10.89, 0.005);
-    quoted(percent(predictIceT100Ratio(P, fineOff, ILLUSTRATIVE_INERTIA)), measured, 0.02);
+    const predicted = percent(predictIceT100Ratio(P, fineOff, ILLUSTRATIVE_INERTIA));
+    quoted(predicted, 10.9, 0.005);
+    quoted(predicted - measured, 0.01, 0.005);
   });
 });
 
@@ -250,6 +252,10 @@ describe('Slice 14a, tutorial: wrong approaches, limits and checks', () => {
     quoted(13.3 / 8.4, 1.58, 0.005);
     quoted(first / second, 1.12, 0.005);
     quoted((13.3 / 8.4) * (second / first), 1.4, 0.05);
+  });
+
+  it('limits: charging the 12 % gearbox loss on the reflected engine side lowers first gear\'s factor by 0.027', () => {
+    quoted((0.12 * 0.215 * 13.3 ** 2) / R2 / M, 0.027, 5e-4);
   });
 
   it('L3: the best ratio is 28.4', () => {

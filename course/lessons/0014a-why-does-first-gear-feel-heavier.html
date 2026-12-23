@@ -42,7 +42,8 @@
         </p>
         <p>
           <strong>Every inertia on this page is illustrative.</strong> Research report R4 found no value it could verify
-          for this class of car. The low and high settings show R4's range. In the workbench, every inertia is 0.
+          for this class of car. The low and high settings show the range R4
+          uses; it is not a guaranteed bound. In the workbench, every inertia is 0.
         </p>
       </header>
 
@@ -147,6 +148,8 @@
                 <tr><td>ω</td><td>Speed of the part</td><td>rad/s</td><td>(from G v/r)</td></tr>
                 <tr><td>m<sub>eq</sub></td><td>Equivalent mass</td><td>kg</td><td><code>equivalentMassKg(…)</code></td></tr>
                 <tr><td>ΣF</td><td>Net force on the car</td><td>N</td><td><code>forces.netN</code></td></tr>
+                <tr><td>T</td><td>Kinetic energy, moving and spinning</td><td>J</td><td>(in the energy ledger)</td></tr>
+                <tr><td>t</td><td>Time from rest to 100 km/h, or its share in one state</td><td>s</td><td><code>t100</code>, <code>timeS</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -207,7 +210,7 @@
           <p>
             Every speed step takes m<sub>eq</sub>/m times longer. The EV has one factor. The ICE has one per driveline
             state, so scale the time it spends in each. The "without" and "with" times are simulator runs at full throttle on a flat road; the
-            prediction uses only the "without" run and the masses of §3.
+            prediction uses only the "without" run and the masses of §3. Changes are (with − without)/without: + means slower.
           </p>
           <div class="controls-row">
             <div>
@@ -245,7 +248,7 @@
           </div>
           <p id="time-summary" aria-live="polite"></p>
           <h3>The two launches</h3>
-          <p>Simulated speed with no inertia (J = 0) and with the illustrative values (J > 0, dashed). The ICE lines part company once the clutch locks in first gear.</p>
+          <p>Simulated speed with no inertia (J = 0) and with the illustrative values (J > 0, dashed). The ICE lines separate slowly while the clutch slips (factor 1.04) and faster once it locks (1.25).</p>
           <svg id="trace-svg" class="mass-chart" width="640" height="340" viewBox="0 0 640 340" role="img" aria-labelledby="trace-svg-title trace-svg-desc">
             <title id="trace-svg-title">Speed against time, with and without rotating inertia</title>
             <desc id="trace-svg-desc">Four lines from rest: EV and ICE, each with and without inertia. The lines with inertia lie below. The times to 100 km/h are in the text below.</desc>

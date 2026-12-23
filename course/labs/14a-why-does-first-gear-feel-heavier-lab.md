@@ -16,11 +16,18 @@ The variables are the same as in the tutorial and lesson:
 
 | Symbol | Meaning | SI unit | Code name |
 | --- | --- | --- | --- |
-| $m$ | Physical mass, 1,650 kg | kg | `params.vehicle.massKg` |
-| $r$ | Wheel radius, 0.32 m ($r^2$ = 0.1024 m²) | m | `params.vehicle.wheelRadiusM` |
-| $J$ | Moment of inertia: wheels 4.0, gearbox input side 0.015, engine 0.20, EV rotor 0.04 | kg·m² | `params.inertia.<part>KgM2` |
+| $m$ | Physical mass of the car | kg | `params.vehicle.massKg` |
+| $r$ | Wheel radius | m | `params.vehicle.wheelRadiusM` |
+| $v$ | Road speed, positive forwards | m/s | `velocityMps` |
+| $J$ | Moment of inertia of a part about its own axis | kg·m² | `params.inertia.<part>KgM2` |
 | $G$ | Speed of the part ÷ speed of the wheels | 1 | `iceOverallRatio(…)`, `EV_REDUCTION_RATIO` |
-| $m_{eq}$ | Equivalent mass, $m + \sum J G^2/r^2$ | kg | `equivalentMassKg(…)` |
+| $\omega$ | Speed of the part | rad/s | (from $G v/r$) |
+| $m_{eq}$ | Equivalent mass | kg | `equivalentMassKg(…)` |
+| $\sum F$ | Net force on the car | N | `forces.netN` |
+| $T$ | Kinetic energy, moving and spinning | J | (in the energy ledger) |
+| $t$ | Time from rest to 100 km/h, or its share in one state | s | `t100`, `timeS` |
+
+The values: $m$ = 1,650 kg, $r$ = 0.32 m ($r^2$ = 0.1024 m²). Illustrative $J$ in kg·m²: wheels 4.0, gearbox input side 0.015, engine 0.20, EV rotor 0.04.
 
 **Sign convention:** $m_{eq} \ge m$ always. A change in time is (with − without)/without: positive means slower.
 

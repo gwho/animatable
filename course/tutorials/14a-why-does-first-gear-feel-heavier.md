@@ -17,7 +17,7 @@ This tutorial is for **reading and deriving**: you turn a spinning part into a n
 After this slice you can:
 
 1. **Derive** the equivalent mass $m_{eq} = m + \sum J G^2/r^2$ from equal kinetic energy, and **compute** it for any gear to 4 significant figures: 2,060 kg in first gear for a 1,650 kg car.
-2. **Predict** the change in each car's 0–100 km/h time from its equivalent mass, within 0.1 percentage points of the simulator.
+2. **Predict** the change in each car's 0–100 km/h time from its equivalent mass, within 0.1 percentage points of the simulator at the illustrative values.
 3. **Diagnose** a wrong reflection from its symptoms, and **write test-first** the function that adds the parts up.
 4. **State** which parts turn with the wheels and when, what the model leaves out, and why its inertias are only illustrative.
 
@@ -76,7 +76,7 @@ With the clutch locked, the engine turns $G$ times faster than the wheels. In fi
 
 <details><summary>Answer</summary>
 
-$\omega = 8.4 \times 31.25$ = 262.5 rad/s; energy $\tfrac12 \times 0.20 \times 262.5^2$ = 6,890.6 J; extra mass **137.81 kg**. The masses are in the ratio 345.49/137.81 = 2.507 and the gears in the ratio 13.3/8.4 = 1.583. $1.583^2$ = 2.507: **the gear ratio counts twice.** A higher ratio spins the engine faster, and energy grows with the square of the spin.
+$\omega = 8.4 \times 31.25$ = 262.5 rad/s; energy $\tfrac12 \times 0.20 \times 262.5^2$ = 6,890.6 J; extra mass **137.81 kg**. The masses are in the ratio 345.49/137.81 = 2.507 and the gears in the ratio 13.3/8.4 = 1.583. $(13.3/8.4)^2$ = 2.507: **the gear ratio counts twice.** A higher ratio spins the engine faster, and energy grows with the square of the spin.
 
 </details>
 
@@ -117,6 +117,8 @@ The EV needs one line. Its rotor is always geared 9:1, so $m_{eq} = 1{,}650 + (4
 | $\omega$ | Speed of the part | rad/s | (from $G v/r$) |
 | $m_{eq}$ | Equivalent mass | kg | `equivalentMassKg(…)` |
 | $\sum F$ | Net force on the car | N | `forces.netN` |
+| $T$ | Kinetic energy, moving and spinning | J | (in the energy ledger) |
+| $t$ | Time from rest to 100 km/h, or its share in one state | s | `t100`, `timeS` |
 
 **Moment of inertia** is to spinning what mass is to moving: how hard the part is to spin up. It grows with the part's mass and with the square of how far that mass sits from the axis.
 
@@ -165,7 +167,7 @@ $$\frac{t_{\text{with}}}{t_{\text{without}}} = \frac{m_{eq}}{m} \quad\text{(EV)}
 
 **Derivation.** To gain $\mathrm{d}v$ takes $\mathrm{d}t = m_{eq}\,\mathrm{d}v/\sum F$. At full throttle on a flat road every force on the EV depends on its speed only, not on $m_{eq}$. So every speed step takes $m_{eq}/m$ times longer, and so does the sum. The ICE has one factor per driveline state, so scale each part of the run by its own.
 
-**Labels:** the EV's is an **exact identity** in continuous time; the simulator's 1/60 s steps miss it by 0.004 percentage points, a **numerical approximation**. The ICE's is a **numerical approximation** at 60 Hz: the time in each state is only known to about one step, and slightly less speed is lost during a shift when the car is heavier. At 960 Hz it predicts +10.90 % and the simulator gives +10.89 %. **Units:** s ÷ s and kg ÷ kg, both 1. **Hand check:** Example C.
+**Labels:** the EV's is an **exact identity** in continuous time; the simulator's 1/60 s steps miss it by 0.004 percentage points, a **numerical approximation**. The ICE's is approximate for two reasons. At 60 Hz the time in each state is only known to about one step, a **numerical approximation** that leaves this prediction 0.07 points low. And it treats a shift as independent of mass, an **engineering assumption**: a heavier car loses slightly less speed while it coasts. That makes the prediction about 0.01 points high, and a smaller step does not remove it: at 960 Hz it predicts +10.90 % and the simulator gives +10.89 %. **Units:** s ÷ s and kg ÷ kg, both 1. **Hand check:** Example C.
 
 ### Check 1 (end of increment 1)
 
@@ -247,9 +249,9 @@ A bigger ratio multiplies both the push and the engine's share of the mass. With
 ## Model Assumptions and Limitations
 
 - **Valid range:** a rigid driveline, no tyre slip, flat road and full throttle for the predictions. Equation 3 needs the forces to depend on speed only.
-- **The values are illustrative.** R4's ranges are wheels 3.2–6.0, engine 0.12–0.30, rotor 0.03–0.06 kg·m²; for the gearbox input it uses 0.01–0.02. None is sourced. Over those ranges first gear's factor is 1.155 to 1.371, and the 0–100 km/h change is +7.0 to +16.2 % for the ICE and +3.3 to +6.4 % for the EV. Quote the range, not the middle value.
+- **The values are illustrative.** R4's ranges are wheels 3.2–6.0, engine 0.12–0.30, rotor 0.03–0.06 kg·m²; for the gearbox input it uses 0.01–0.02. None is sourced. Over those ranges first gear's factor is 1.155 to 1.371, and the 0–100 km/h change is +7.0 to +16.2 % for the ICE and +3.3 to +6.4 % for the EV. Quote the range, not the middle value, and do not treat it as a bound: R4 warns that it may be too low.
 - **Sign conventions:** forward is positive; $J$, $G^2$ and $r^2$ are never negative, so $m_{eq} \ge m$. The changes in this slice are (with − without)/without: positive means slower.
-- **Lossless reflection** (**engineering assumption**, ADR 0013 decision D5-3): the gearbox loses 12 % of the engine's torque, but the model charges no loss on the torque that spins the parts. Including it would lower first gear's factor by about 0.025.
+- **Lossless reflection** (**engineering assumption**, ADR 0013 decision D5-3): the gearbox loses 12 % of the engine's torque, but the model charges no loss on the torque that spins the parts. Including it would lower first gear's factor by about 0.027.
 - **The engine's speed is prescribed** while the clutch slips and during shifts. So the model cannot show a flywheel helping a launch by giving back stored energy.
 - **When a part joins or leaves,** $m_{eq}$ jumps and energy moves in or out of the car's books. The speed does not jump. This slice only uses the mass between those moments; [Slice 14b](../index.html#slice-14b) follows the energy.
 - **Where it stops being reliable, shown:** use first gear's factor outside first gear and the prediction is more than twice too large (+24.9 % against +10.9 %). The factor belongs to a gear and a clutch state, not to the car.
