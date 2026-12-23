@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
-import { ILLUSTRATIVE_INERTIA, launch, massByGear, predictIceT100Ratio } from '../lib/slice-14a-equivalent-mass-data.mjs';
+import { ILLUSTRATIVE_INERTIA, INERTIA_SETS, buildEquivalentMassData, launch, massByGear, predictIceT100Ratio } from '../lib/slice-14a-equivalent-mass-data.mjs';
 
 const P = await loadPhysics();
 const M = 1650;
@@ -87,5 +87,57 @@ describe('Slice 14a: predicting 0–100 km/h', () => {
     const measured = percent(fineOn.ice.t100 / fineOff.ice.t100);
     quoted(measured, 10.89, 0.005);
     quoted(percent(predictIceT100Ratio(P, fineOff, ILLUSTRATIVE_INERTIA)), measured, 0.02);
+  });
+});
+
+describe('Slice 14a: the illustrative values and their range (R4)', () => {
+  it('low and high ends: wheels 3.2–6, gearbox input 0.01–0.02, engine 0.12–0.3, rotor 0.03–0.06 kg·m²', () => {
+    assert.deepEqual(INERTIA_SETS.low, { wheelsKgM2: 3.2, gearboxInputKgM2: 0.01, engineKgM2: 0.12, evRotorKgM2: 0.03 });
+    assert.deepEqual(INERTIA_SETS.illustrative, ILLUSTRATIVE_INERTIA);
+    assert.deepEqual(INERTIA_SETS.high, { wheelsKgM2: 6, gearboxInputKgM2: 0.02, engineKgM2: 0.3, evRotorKgM2: 0.06 });
+  });
+
+  it('first gear, clutch locked, by hand: mass factor 1.15 to 1.37, 1.25 at the illustrative values', () => {
+    const factor = (s) => (M + (s.wheelsKgM2 + (s.gearboxInputKgM2 + s.engineKgM2) * RATIOS[0] ** 2) / R2) / M;
+    quoted(factor(INERTIA_SETS.low), 1.155, 5e-5);
+    quoted(factor(INERTIA_SETS.illustrative), 1.2488, 5e-5);
+    quoted(factor(INERTIA_SETS.high), 1.3705, 5e-5);
+  });
+
+  it('0–100 km/h over the range: EV +3.34 to +6.43 %, ICE +7.02 to +16.20 %', () => {
+    const off = launch(P, {});
+    const change = (set, car) => percent(launch(P, INERTIA_SETS[set])[car].t100 / off[car].t100);
+    quoted(change('low', 'ev'), 3.34, 0.0051);
+    quoted(change('high', 'ev'), 6.43, 0.0051);
+    quoted(change('low', 'ice'), 7.02, 0.0051);
+    quoted(change('high', 'ice'), 16.2, 0.0051);
+  });
+
+  it('one part at a time, ICE: wheels +2.12 %, gearbox input +0.86 %, engine +7.92 %', () => {
+    const off = launch(P, {});
+    const alone = (key) => percent(launch(P, { [key]: ILLUSTRATIVE_INERTIA[key] }).ice.t100 / off.ice.t100);
+    quoted(alone('wheelsKgM2'), 2.12, 0.005);
+    quoted(alone('gearboxInputKgM2'), 0.86, 0.005);
+    quoted(alone('engineKgM2'), 7.92, 0.005);
+  });
+});
+
+describe('Slice 14a: what the lesson embeds', () => {
+  it('each inertia set carries its own masses, runs and prediction', async () => {
+    const data = await buildEquivalentMassData(P);
+    assert.deepEqual(Object.keys(data.sets), ['low', 'illustrative', 'high']);
+    quoted(data.sets.illustrative.evKg, 1720.703125, 1e-6);
+    quoted(percent(data.sets.illustrative.icePredictedRatio), 10.83, 0.005);
+    quoted(data.sets.high.gears[0].lockedKg, M + (6 + 0.32 * 176.89) / R2, 1e-3);
+  });
+
+  it('the speed traces start at rest, rise, and pass 100 km/h where the runs say', async () => {
+    const { trace, off, sets } = await buildEquivalentMassData(P);
+    for (const [key, t100] of [['evOff', off.ev.t100], ['evOn', sets.illustrative.on.ev.t100], ['iceOff', off.ice.t100], ['iceOn', sets.illustrative.on.ice.t100]]) {
+      const v = trace[key];
+      assert.equal(v[0], 0);
+      const i = v.findIndex((x) => x >= 100);
+      assert.ok(i * trace.everyS >= t100 - 1e-9 && (i - 1) * trace.everyS < t100, `${key}: 100 km/h between samples ${i - 1} and ${i}, run says ${t100} s`);
+    }
   });
 });

@@ -15,6 +15,9 @@ import { CARS, KMH_100_MPS } from './slice-13a-elasticity-data.mjs';
 /** R4 §9's illustrative set, whole car, plus ADR 0013's gearbox input side (kg·m²). */
 export const ILLUSTRATIVE_INERTIA = { wheelsKgM2: 4, gearboxInputKgM2: 0.015, engineKgM2: 0.2, evRotorKgM2: 0.04 };
 
+
+export const INERTIA_SETS = {};
+
 const GEARS = [1, 2, 3, 4, 5, 6];
 
 /** The ICE's equivalent mass moving forwards in `gear`, from the production function. */
