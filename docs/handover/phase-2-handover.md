@@ -1,4 +1,4 @@
-# Phase 2 handover (after Wave 4)
+# Phase 2 handover (Wave 5 in progress)
 
 - **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) and finally at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c7) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7). **Updated** 2026-12-23 to describe `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46) (P2 merged, Wave 5 in progress): Wave 5 table, Slice 14 unblocked, settled P2 decisions, next task (§6).
 - **Purpose:** a fresh agent or contributor can continue Phase 2 from this file and the files it links, without the conversation history.
@@ -251,7 +251,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 - if the reading estimate is above 80 minutes, he sees the proposed split before the complete slice is built;
 - the merge needs his separate approval.
 
-After it: the Wave 5 retro (with the test-first deviations in P2), TD-25 in its own `fix(physics)` PR once approved, and the timing-trend script (TD-22). TD-20 (live manual redeploy) and TD-24 (dry run) still need the owner.
+After it: the Wave 5 retro, which covers the test-first deviations in P2 and reviews the existing timing artifacts (TD-22), and TD-25 in its own `fix(physics)` PR once approved. A separate timing-trend script stays deferred unless the retro's evidence justifies it. TD-20 (live manual redeploy) and TD-24 (dry run) still need the owner.
 
 Each PR merges only with the owner's explicit approval.
 
