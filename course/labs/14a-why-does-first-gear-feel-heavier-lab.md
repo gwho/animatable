@@ -82,7 +82,7 @@ for (const g of massByGear(P, ILLUSTRATIVE_INERTIA)) console.log(`gear ${g.gear}
 
 </details>
 
-**Optional second fault: who is turning?** On [L67](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/equivalentMass.ts#L67), delete `coupling.clutchState === 'locked' && `. Predict the direction of the ICE's error, run steps 2 to 4 again, and explain which rows of the mass table became equal.
+**Optional second fault: who is turning?** On [L67](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/equivalentMass.ts#L67), delete `coupling.clutchState === 'locked' &&`. Predict the direction of the ICE's error, run steps 2 to 4 again, and explain which rows of the mass table became equal.
 
 <details>
 <summary>Answer</summary>
