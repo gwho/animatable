@@ -102,7 +102,7 @@ Not done yet: Slice 14, the Wave 5 retro (which must record that some P2 tests w
 **State of `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46)** (verified 2026-12-23):
 
 - 478 Vitest tests and 410 script tests pass. Typecheck, `lint`, `lint:docs` and `lint:html` pass.
-- With every inertia 0, the state is bit-identical to before P2: fingerprint `4dec5206…`. The illustrative inertias have their own pinned fingerprint, `b31e07f6…`.
+- With the default parameters, the state is bit-identical to before P2: fingerprint `4dec5206…`. This does not cover every car with zero inertia: P2 also corrected the upshift search, which cars of about 150 kg or less can reach (ADR 0013, Consequences). The illustrative inertias have their own pinned fingerprint, `b31e07f6…`.
 - `verify:historical` reproduces 4/4 fixtures. `test:a11y` reports 0 violations on 17 pages, and `test:smoke` 0 problems on 7 lessons, each at 320 and 1280 px (Chromium).
 - The mutation probe kills 65/65 with dedicated tests, with the fingerprint tests on and off. It was run at the PR head `6cbc72b`, whose tree is identical.
 - The deployed SHA is `7e49b46`, and the live course files (54/54) and workbench bundle equal that commit.
