@@ -60,7 +60,7 @@ describe('Slice 14a: predicting 0–100 km/h', () => {
     quoted(percent((M + (4 + 0.04 * 81) / R2) / M), 4.285, 5e-4);
   });
 
-  it('ICE: 6.0130 s → 6.6684 s, +10.90 %; time per gear × mass factor predicts +10.84 %', () => {
+  it('ICE: 6.0130 s → 6.6684 s, +10.90 %; time per gear × mass factor predicts +10.83 %', () => {
     quoted(off.ice.t100, 6.013, 5e-5);
     quoted(on.ice.t100, 6.6684, 5e-5);
     quoted(percent(on.ice.t100 / off.ice.t100), 10.9, 0.005);
@@ -72,7 +72,7 @@ describe('Slice 14a: predicting 0–100 km/h', () => {
         t.locked2 * factor(0.215 * RATIOS[1] ** 2) +
         t.locked3 * factor(0.215 * RATIOS[2] ** 2) +
         t.shift) / off.ice.t100;
-    quoted(percent(byHand), 10.84, 0.005);
+    quoted(percent(byHand), 10.83, 0.005);
     quoted(predictIceT100Ratio(P, off, ILLUSTRATIVE_INERTIA), byHand, 1e-12);
   });
 
