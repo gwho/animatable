@@ -15,8 +15,19 @@ import { CARS, KMH_100_MPS } from './slice-13a-elasticity-data.mjs';
 /** R4 §9's illustrative set, whole car, plus ADR 0013's gearbox input side (kg·m²). */
 export const ILLUSTRATIVE_INERTIA = { wheelsKgM2: 4, gearboxInputKgM2: 0.015, engineKgM2: 0.2, evRotorKgM2: 0.04 };
 
+/**
+ * The illustrative set between the ends of R4 §9's ranges. The gearbox input range is the
+ * 0.01–0.02 kg·m² that R4 §6 uses for its own estimate; it has no source either.
+ */
+export const INERTIA_SETS = {
+  low: { wheelsKgM2: 3.2, gearboxInputKgM2: 0.01, engineKgM2: 0.12, evRotorKgM2: 0.03 },
+  illustrative: ILLUSTRATIVE_INERTIA,
+  high: { wheelsKgM2: 6, gearboxInputKgM2: 0.02, engineKgM2: 0.3, evRotorKgM2: 0.06 },
+};
 
-export const INERTIA_SETS = {};
+/** Speed samples for the lesson's plot: one every 6 steps of 1/60 s, for 7 s. */
+const TRACE_EVERY_STEPS = 6;
+const TRACE_SAMPLES = 70;
 
 const GEARS = [1, 2, 3, 4, 5, 6];
 
@@ -85,17 +96,54 @@ export function predictIceT100Ratio(P, off, inertia) {
   return predictedS / off.ice.t100;
 }
 
-/** Everything the lesson embeds. */
+/** Both cars' speed (km/h) at full throttle from rest, one sample every TRACE_EVERY_STEPS steps. */
+function speedTrace(P, inertia) {
+  const store = P.createSimulationStore({ params: { inertia }, initialControls: { throttle: 1 } });
+  const state = store.getMutableState();
+  const kmh = { ev: [0], ice: [0] };
+  for (let i = 1; i <= TRACE_SAMPLES; i += 1) {
+    for (let n = 0; n < TRACE_EVERY_STEPS; n += 1) store.step(1 / 60);
+    for (const car of CARS) kmh[car].push(round(state[car].velocityMps * 3.6, 3));
+  }
+  return kmh;
+}
+
+const round = (x, digits) => Number(x.toFixed(digits));
+const roundLaunch = ({ ev, ice }) => ({
+  ev: { t100: round(ev.t100, 6) },
+  ice: { t100: round(ice.t100, 6), timeS: Object.fromEntries(Object.entries(ice.timeS).map(([k, s]) => [k, round(s, 6)])) },
+});
+
+/** Everything the lesson embeds, rounded for the page (masses to 1 mg, times to 1 µs). */
 export async function buildEquivalentMassData(P) {
   const physics = P ?? (await loadPhysics());
   const off = launch(physics, {});
+  const sets = Object.fromEntries(
+    Object.entries(INERTIA_SETS).map(([name, inertia]) => [
+      name,
+      {
+        inertia,
+        evKg: round(physics.equivalentMassKg(physics.resolveSimParams({ inertia }), 'ev'), 6),
+        gears: massByGear(physics, inertia).map((g) => ({
+          gear: g.gear,
+          ratio: round(g.ratio, 6),
+          slippingKg: round(g.slippingKg, 6),
+          lockedKg: round(g.lockedKg, 6),
+        })),
+        on: roundLaunch(launch(physics, inertia)),
+        icePredictedRatio: round(predictIceT100Ratio(physics, off, inertia), 8),
+      },
+    ]),
+  );
+  const traceOff = speedTrace(physics, {});
+  const traceOn = speedTrace(physics, ILLUSTRATIVE_INERTIA);
   return {
-    inertia: ILLUSTRATIVE_INERTIA,
-    evKg: physics.equivalentMassKg(physics.resolveSimParams({ inertia: ILLUSTRATIVE_INERTIA }), 'ev'),
-    gears: massByGear(physics, ILLUSTRATIVE_INERTIA),
-    off,
-    on: launch(physics, ILLUSTRATIVE_INERTIA),
-    iceRatioPredicted: predictIceT100Ratio(physics, off, ILLUSTRATIVE_INERTIA),
+    massKg: physics.VEHICLE_PARAMS.massKg,
+    wheelRadiusM: physics.VEHICLE_PARAMS.wheelRadiusM,
+    evRatio: physics.EV_REDUCTION_RATIO,
+    off: roundLaunch(off),
+    sets,
+    trace: { everyS: TRACE_EVERY_STEPS / 60, evOff: traceOff.ev, evOn: traceOn.ev, iceOff: traceOff.ice, iceOn: traceOn.ice },
   };
 }
 
