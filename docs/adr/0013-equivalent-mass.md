@@ -1,6 +1,6 @@
 # 0013. Rotating parts enter the longitudinal model as a coupling-aware equivalent mass
 
-- **Status:** Proposed (accepted on the merge of PR #118, which closes issue #117)
+- **Status:** Accepted (2026-12-23, PR #118 merged as `7e49b46`; issue #117)
 - **Date:** 2026-12-22
 - **Text:** revision 2.4: the owner-approved revision 2.1 (2026-12-22), brought into line with the code. What changed is listed at the end.
 - **Evidence:** research report R4 (`docs/research/R4-rotating-inertia.md`); measured numbers from `docs/research/experiments/P2-equivalent-mass.mjs`
