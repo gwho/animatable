@@ -137,7 +137,7 @@ Write the total kinetic energy and substitute the first fact into the second:
 
 $$T = \tfrac12 m v^2 + \sum \tfrac12 J \omega^2 = \tfrac12 m v^2 + \sum \tfrac12 J\,\frac{G^2 v^2}{r^2} = \tfrac12 \underbrace{\Big(m + \sum \frac{J G^2}{r^2}\Big)}_{m_{eq}} v^2$$
 
-Every term has $v^2$, so it factors out. What is left in the brackets is a mass that does not depend on speed. $G$ is squared because $\omega$ is squared, and so is $r$.
+Every term has $v^2$, so it factors out. What is left in the brackets is a mass that does not depend on speed **while the same parts stay coupled at the same ratios**. When the clutch locks or the gear changes, the sum itself changes. $G$ is squared because $\omega$ is squared, and so is $r$.
 
 **Units:** kg·m² × 1 ÷ m² = kg. **Hand check:** first gear, locked: $1{,}650 + (4.0 + (0.015 + 0.20) \times 13.3^2)/0.1024$ = $1{,}650 + 42.031/0.1024$ = **2,060.46 kg**.
 
@@ -242,7 +242,7 @@ A bigger ratio multiplies both the push and the engine's share of the mass. With
 ## Common Misconceptions
 
 - **"First gear is slow because it makes the car heavier."** At the same engine torque, first gear pushes 1.58 times harder than second and the equivalent mass is only 1.12 times larger. It still accelerates about 1.4 times harder, road load aside.
-- **"The equivalent mass grows with speed."** The energy does. The mass does not: $v^2$ cancels (Example A).
+- **"The equivalent mass grows with speed."** The energy does. The mass does not, as long as the same parts stay coupled at the same ratios: $v^2$ cancels (Example A). The gear alone does not guarantee that. In second gear, a clutch that locks at 11.17 m/s takes the mass from 1,699.40 to 1,837.21 kg in one jump.
 - **"An EV has no such effect because it has no gears."** Its rotor turns 9 times faster than the wheels, always. The effect is there; it just never changes.
 - **"The car is really 2,060 kg in first gear."** On a weighbridge it is 1,650 kg. The rest appears only when the speed changes.
 

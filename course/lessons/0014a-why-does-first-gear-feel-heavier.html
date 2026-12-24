@@ -51,7 +51,7 @@
       <main>
         <section data-quiz aria-labelledby="predict-title">
           <h2 id="predict-title">1. Predict before you explore</h2>
-          <p>Answer all three before you touch the controls.</p>
+          <p>Answer all four before you touch the controls.</p>
           <div class="question" data-answer="c">
             <p>An engine part turns with the wheels through the gearbox. You change from a ratio of 10 to a ratio of 5. Its share of the equivalent mass becomes…</p>
             <div class="choices">
@@ -63,14 +63,24 @@
             <p class="explain" hidden>Half the ratio means half the spin at the same road speed, and energy grows with the square of the spin. The ratio counts twice.</p>
           </div>
           <div class="question" data-answer="a">
-            <p>The car goes from 10 m/s to 20 m/s in the same gear. Its equivalent mass…</p>
+            <p>The car accelerates from 10 m/s to 20 m/s in the same gear, with the clutch locked throughout and the same rotating parts coupled to the wheels. Its equivalent mass…</p>
             <div class="choices">
               <button type="button" data-choice="a">does not change</button>
               <button type="button" data-choice="b">doubles</button>
               <button type="button" data-choice="c">is four times larger</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>The rotational energy is four times larger, but so is the energy of a plain mass at that speed. The speed cancels, which is why one number of kilograms can stand for the part.</p>
+            <p class="explain" hidden>The rotational energy is four times larger, but so is the energy of a plain mass at that speed. Road speed cancels as long as the set of coupled parts and their ratios stay fixed. That is why one number of kilograms can stand for them.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Now the clutch is slipping at 10 m/s and locks before 20 m/s, still in the same gear. Its equivalent mass…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">still does not change: the gear is the same</button>
+              <button type="button" data-choice="b">jumps up once, when the clutch locks</button>
+              <button type="button" data-choice="c">rises smoothly with speed</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The engine joins the parts that turn with the wheels. In a full-throttle second-gear run with the illustrative inertias, the clutch locks at 11.17 m/s and the mass steps from 1,699.40 kg to 1,837.21 kg: 137.81 kg more in the same gear. The set of coupled parts changed; speed only decided when. Slice 14b asks where the energy for those kilograms comes from.</p>
           </div>
           <div class="question" data-answer="b">
             <p>With the illustrative inertias, which car loses more time to 100 km/h?</p>

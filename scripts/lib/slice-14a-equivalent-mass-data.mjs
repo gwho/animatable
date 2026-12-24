@@ -29,6 +29,9 @@ export const INERTIA_SETS = {
 const TRACE_EVERY_STEPS = 6;
 const TRACE_SAMPLES = 70;
 
+/** Simulated time after which `launch` gives up; the slowest course run needs 7 s. */
+const LAUNCH_LIMIT_S = 60;
+
 const GEARS = [1, 2, 3, 4, 5, 6];
 
 /** The ICE's equivalent mass moving forwards in `gear`, from the production function. */
@@ -56,7 +59,7 @@ function drivelineKey(ice) {
  * Both cars from rest at full throttle to 100 km/h: { ev: { t100 }, ice: { t100, timeS } }.
  * t100 is interpolated inside the crossing step, as in Slice 13a. `timeS` splits the ICE's
  * t100 by driveline state; a step counts under the state it ends in, so each share is
- * uncertain by up to one step per change of state.
+ * uncertain by up to one step per change of state. Throws if a car needs more than LAUNCH_LIMIT_S.
  */
 export function launch(P, inertia, hz = 60) {
   const store = P.createSimulationStore({ params: { inertia }, initialControls: { throttle: 1 } });
@@ -64,7 +67,9 @@ export function launch(P, inertia, hz = 60) {
   const dt = 1 / hz;
   const out = { ev: {}, ice: { timeS: {} } };
   const prev = { ev: 0, ice: 0 };
-  for (let n = 0; out.ev.t100 === undefined || out.ice.t100 === undefined; n += 1) {
+  const pending = () => CARS.filter((car) => out[car].t100 === undefined);
+  for (let n = 0; pending().length > 0; n += 1) {
+    if (n >= LAUNCH_LIMIT_S * hz) throw new Error(`launch: ${pending().join(' and ')} did not reach 100 km/h within ${LAUNCH_LIMIT_S} s (inertia ${JSON.stringify(inertia)})`);
     store.step(dt);
     for (const car of CARS) {
       if (out[car].t100 !== undefined) continue;
