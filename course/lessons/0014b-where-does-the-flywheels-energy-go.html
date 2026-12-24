@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lesson 0014b · Where Does the Flywheel's Energy Go?</title>
+    <link rel="stylesheet" href="../assets/course.css">
+    <style>
+      /* Slice 14b widget layout only; shared styles live in ../assets/course.css. */
+      .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+      .controls-row > div { min-width: 12rem; }
+      .trace-rot { stroke: var(--ice); }
+      .trace-cpl { stroke: var(--ev); stroke-dasharray: 7 5; }
+      .trace-now { stroke: var(--text); stroke-width: 1.5; }
+      tr.now th, tr.now td { background: var(--border); }
+    </style>
+    <script defer src="../assets/quiz.js"></script>
+    <script defer src="../assets/phase2.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <nav class="crumbs" aria-label="Course">
+          <a href="../index.html">← Course map</a>
+          <a href="https://github.com/gwho/animatable/blob/master/course/tutorials/14b-where-does-the-flywheels-energy-go.md">Read the tutorial</a>
+        </nav>
+        <p class="tag">Slice 14b · Lesson 0014b</p>
+        <h1>Where Does the Flywheel's Energy Go?</h1>
+        <p>
+          Purpose: explore and predict. Let a part join and leave the car, follow a launch through its five coupling
+          changes, and see how an entry can be wrong while the books balance.
+        </p>
+        <p>
+          <strong>Every inertia on this page is illustrative.</strong> Research report R4 found no value it could verify
+          for this class of car. In the workbench, every inertia is 0.
+        </p>
+      </header>
+
+      <main>
+        <section data-quiz aria-labelledby="predict-title">
+          <h2 id="predict-title">1. Predict before you explore</h2>
+          <p>Answer all three before you touch the controls.</p>
+          <div class="question" data-answer="b">
+            <p>At lock-up the engine joins the car, and the car's account gains 8,598 J. The car's speed at that instant…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">jumps up</button>
+              <button type="button" data-choice="b">does not change</button>
+              <button type="button" data-choice="c">jumps down</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The engine is already spinning at the matching speed. It brings its own energy, and nothing has to be sped up or slowed down.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>An upshift from first to second takes 45,316 J out of the car's account. When second gear engages, what comes back?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">The same 45,316 J</button>
+              <button type="button" data-choice="b">More: the car is moving faster</button>
+              <button type="button" data-choice="c">Less: the engine turns more slowly in second gear</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>About 17,957 J. At the same road speed second gear asks for a lower engine speed, and energy grows with the square of that speed.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>A build books the lock-up a little late, at the end of the step. Do its books still balance?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">Yes, always</button>
+              <button type="button" data-choice="b">No, never</button>
+              <button type="button" data-choice="c">Only at small step sizes</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Yes. The entry and the kinetic energy both use the same late speed, so they agree with each other. Section 4 shows how far out they are.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+
+        <section aria-labelledby="change-title">
+          <h2 id="change-title">2. One part joins or leaves</h2>
+          <p>
+            The engine spins at the matching speed when it joins, and at the coupled speed when it leaves. So the road speed
+            <math><mi>v</mi></math> does not change. The car's account changes by the <strong>coupling work</strong>:
+          </p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: coupling work seen from the engine, scrolls sideways">
+            <math display="block">
+              <msub><mi>W</mi><mtext>cpl</mtext></msub><mo>=</mo><mo class="live" id="ch-sign">+</mo>
+              <mfrac><mn>1</mn><mn>2</mn></mfrac><mi>J</mi><msup><mi>ω</mi><mn>2</mn></msup>
+              <mo>=</mo><mn class="live" id="ch-engine">8,597.5</mn><mspace width="0.3em"/><mtext>J</mtext>
+            </math>
+          </div>
+          <p>Seen from the road, the same energy is a jump in the equivalent mass:</p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: coupling work seen from the road, scrolls sideways">
+            <math display="block">
+              <msub><mi>W</mi><mtext>cpl</mtext></msub><mo>=</mo>
+              <mfrac><mn>1</mn><mn>2</mn></mfrac><mi mathvariant="normal">Δ</mi><msub><mi>m</mi><mtext>eq</mtext></msub><msup><mi>v</mi><mn>2</mn></msup>
+              <mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>×</mo><mn class="live" id="ch-dm">345.49</mn><mo>×</mo><msup><mn class="live" id="ch-v">7.0548</mn><mn>2</mn></msup>
+              <mo>=</mo><mn class="live" id="ch-road">8,597.5</mn><mspace width="0.3em"/><mtext>J</mtext>
+            </math>
+          </div>
+          <p><strong>Predict first:</strong> you change the gear but keep the engine speed. Which numbers change, and which one does not?</p>
+          <p>
+            <button type="button" data-preset="lock">Clutch locks at 2,800 rpm</button>
+            <button type="button" data-preset="out">Engine leaves first at 6,200 rpm</button>
+            <button type="button" data-preset="in">Engine joins second at 3,900 rpm</button>
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="ch-dir">The engine</label>
+              <select id="ch-dir">
+                <option value="1" selected>joins the car</option>
+                <option value="-1">leaves the car</option>
+              </select>
+            </div>
+            <div>
+              <label for="ch-gear">Gear</label>
+              <select id="ch-gear">
+                <option value="13.3" selected>First (13.3 to 1)</option>
+                <option value="8.4">Second (8.4 to 1)</option>
+                <option value="5.95">Third (5.95 to 1)</option>
+              </select>
+            </div>
+            <div>
+              <label for="ch-rpm">Engine speed</label>
+              <input id="ch-rpm" type="range" min="800" max="6200" step="50" value="2800">
+              <output for="ch-rpm" id="ch-rpm-out"></output>
+            </div>
+            <div>
+              <label for="ch-j">Engine inertia J (illustrative)</label>
+              <input id="ch-j" type="range" min="0.12" max="0.3" step="0.01" value="0.2">
+              <output for="ch-j" id="ch-j-out"></output>
+            </div>
+          </div>
+          <p><button type="button" id="ch-reset">Reset</button></p>
+          <p id="ch-summary" aria-live="polite"></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
+            <table class="var-table">
+              <caption>Variable table (the tutorial and the lab use the same symbols)</caption>
+              <thead>
+                <tr><th scope="col">Symbol</th><th scope="col">Meaning</th><th scope="col">SI unit</th><th scope="col">Code name</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>m</td><td>Physical mass of the car</td><td>kg</td><td><code>params.vehicle.massKg</code></td></tr>
+                <tr><td>m<sub>eq</sub></td><td>Equivalent mass of the parts turning with the wheels now</td><td>kg</td><td><code>equivalentMassKg(…)</code>, <code>iceMassKg</code></td></tr>
+                <tr><td>Δm<sub>eq</sub></td><td>Equivalent mass after minus before the change</td><td>kg</td><td><code>afterKg - beforeKg</code></td></tr>
+                <tr><td>v</td><td>Road speed at the instant of the change, positive forwards</td><td>m/s</td><td><code>v</code> in <code>addCouplingChange</code></td></tr>
+                <tr><td>J</td><td>Moment of inertia of a part</td><td>kg·m²</td><td><code>params.inertia.&lt;part&gt;KgM2</code></td></tr>
+                <tr><td>G</td><td>Speed of the part ÷ speed of the wheels</td><td>1</td><td><code>iceOverallRatio(…)</code></td></tr>
+                <tr><td>r</td><td>Wheel radius</td><td>m</td><td><code>params.vehicle.wheelRadiusM</code></td></tr>
+                <tr><td>ω</td><td>Speed of the part</td><td>rad/s</td><td>(from G v/r)</td></tr>
+                <tr><td>W<sub>cpl</sub></td><td>Coupling work: energy brought in (+) or taken out (−)</td><td>J</td><td><code>couplingWorkJ</code></td></tr>
+                <tr><td>W<sub>i</sub></td><td>Work of one force on the car since reset</td><td>J</td><td><code>tractiveWorkJ</code>, <code>aeroWorkJ</code>, …</td></tr>
+                <tr><td>KE, KE<sub>rot</sub></td><td>Kinetic energy of the car's mass; of the parts turning with it</td><td>J</td><td><code>kineticEnergyJ</code>, <code>rotationalKineticEnergyJ</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section aria-labelledby="launch-title">
+          <h2 id="launch-title">3. A launch, change by change</h2>
+          <p>
+            A full-throttle launch of 7 s has five coupling changes. Here the gearbox input side moves with the engine at each
+            shift. Step through them, and <strong>predict the sign</strong> before each click.
+            The table and the chart fill in as you go.
+          </p>
+          <p>
+            <button type="button" id="ev-prev">Previous change</button>
+            <button type="button" id="ev-next">Next change</button>
+            <button type="button" id="ev-reset">Reset</button>
+          </p>
+          <p id="ev-summary" aria-live="polite"></p>
+          <svg id="ev-svg" width="640" height="340" viewBox="0 0 640 340" role="img" aria-labelledby="ev-svg-title ev-svg-desc">
+            <title id="ev-svg-title">Rotational energy and running coupling work during the launch</title>
+            <desc id="ev-svg-desc">The rotational energy climbs while the engine is coupled and drops at each shift. The running coupling work changes only at the five changes. A vertical line marks the selected change. The table below lists the values.</desc>
+          </svg>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Table of coupling changes, scrolls sideways">
+            <table>
+              <caption>The five coupling changes (times to within one 1/60 s step)</caption>
+              <thead>
+                <tr><th scope="col">Change</th><th scope="col">Time, s</th><th scope="col">Speed, m/s</th><th scope="col">Δm<sub>eq</sub>, kg</th><th scope="col">Coupling work, J</th><th scope="col">Running total, J</th></tr>
+              </thead>
+              <tbody id="ev-body"></tbody>
+            </table>
+          </div>
+          <h3>The books after 7 s</h3>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: the energy balance, scrolls sideways">
+            <math display="block">
+              <mi>KE</mi><mo>+</mo><msub><mi>KE</mi><mtext>rot</mtext></msub><mo>=</mo>
+              <munder><mo>∑</mo><mi>i</mi></munder><msub><mi>W</mi><mi>i</mi></msub><mo>+</mo><msub><mi>W</mi><mtext>cpl</mtext></msub>
+            </math>
+          </div>
+          <p id="books-text"></p>
+          <p class="muted">Rounded to 1 J. The constraint work of Slice 10 is 0 in this launch.</p>
+        </section>
+
+        <section aria-labelledby="late-title">
+          <h2 id="late-title">4. Balanced and wrong</h2>
+          <p>
+            The clutch locks somewhere <em>inside</em> a time step. The simulator finds that instant. A simpler build notices
+            the lock-up only when the next step starts, and books it at that later, higher speed. Both were run.
+          </p>
+          <div class="controls-row">
+            <div>
+              <label for="late-hz">Steps per second</label>
+              <select id="late-hz"></select>
+            </div>
+            <div>
+              <label for="late-build">Build</label>
+              <select id="late-build">
+                <option value="located" selected>Simulator: finds the instant</option>
+                <option value="late">Wrong on purpose: next step</option>
+              </select>
+            </div>
+          </div>
+          <p><button type="button" id="late-reset">Reset</button></p>
+          <p id="late-summary" aria-live="polite"></p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Table of late lock-ups, scrolls sideways">
+            <table>
+              <caption>The lock-up entry, J</caption>
+              <thead>
+                <tr><th scope="col">Steps per second</th><th scope="col">Finds the instant</th><th scope="col">Next step</th><th scope="col">Too much</th><th scope="col">Books</th></tr>
+              </thead>
+              <tbody id="late-body"></tbody>
+            </table>
+          </div>
+          <p>
+            The error can be at most about one step's worth of extra speed, so its limit shrinks with the step. The error
+            itself depends on where in the step the lock-up falls.
+          </p>
+        </section>
+
+        <section data-quiz aria-labelledby="check2-title">
+          <h2 id="check2-title">5. Check 2</h2>
+          <div class="question" data-answer="b">
+            <p>Physical meaning: an upshift books −45,316 J. This means…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the car slows down at once</button>
+              <button type="button" data-choice="b">the engine and the gearbox input side stopped turning with the wheels, and took their energy out of the car's account</button>
+              <button type="button" data-choice="c">45,316 J became heat in the clutch</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>The entry says that the energy left the account. The model does not say where it went, and the car keeps its speed.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Hand-calculate: an engine of 0.30 kg·m² joins at 2,800 rpm (293.2 rad/s). The coupling work is about…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">+12,896 J</button>
+              <button type="button" data-choice="b">+87.97 J</button>
+              <button type="button" data-choice="c">+25,793 J</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>½ × 0.30 × 293.215² = 12,896 J. The answer 25,793 J forgets the ½; 87.97 is Jω, not an energy.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Read the code: <code>ledger.couplingWorkJ += 0.5 * (afterKg - beforeKg) * v * v;</code> The car reverses at v = −3 m/s and the engine joins. The entry is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">negative, because v is negative</button>
+              <button type="button" data-choice="b">zero, because the car reverses</button>
+              <button type="button" data-choice="c">positive: afterKg is larger and v × v is positive</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Only the masses decide the sign. A part that joins brings energy, whichever way the car moves.</p>
+          </div>
+          <div class="question" data-answer="b">
+            <p>Predict: the driver shifts from first to second at 5,000 rpm instead of 6,200. The energy taken out is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">the same</button>
+              <button type="button" data-choice="b">about 35 % smaller</button>
+              <button type="button" data-choice="c">about 19 % smaller</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>(5,000/6,200)² = 0.65. The engine speed counts twice, so 19 % less speed is 35 % less energy.</p>
+          </div>
+          <div class="question" data-answer="c">
+            <p>Spot the wrong implementation: the lock-up entry is 9,010 J at 30 Hz, 8,739 J at 60 Hz and 8,605 J at 120 Hz, and the books balance. The likely cause is…</p>
+            <div class="choices">
+              <button type="button" data-choice="a">a missing ½</button>
+              <button type="button" data-choice="b">the wrong sign</button>
+              <button type="button" data-choice="c">the lock-up is booked at the end of the step, not when it happens</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>A missing ½ or a wrong sign would give the same wrong value at every rate, and the books would not balance.</p>
+          </div>
+          <div class="question" data-answer="a">
+            <p>Where does this model stop being meaningful?</p>
+            <div class="choices">
+              <button type="button" data-choice="a">When the engine and the gearbox meet at different speeds</button>
+              <button type="button" data-choice="b">Above 100 km/h</button>
+              <button type="button" data-choice="c">When the car is in sixth gear</button>
+            </div>
+            <p class="feedback" aria-live="polite"></p>
+            <p class="explain" hidden>Then there is a jolt, and part of the energy becomes heat. The model always brings the engine to the matching speed first.</p>
+          </div>
+          <p class="score" data-score aria-live="polite"></p>
+          <button type="button" data-quiz-reset>Try again</button>
+        </section>
+      </main>
+
+      <nav class="pager" aria-label="Lessons">
+        <a href="../index.html#slice-14a">← Previous: Slice 14a · Why Does First Gear Make the Car Feel Heavier?</a>
+        <a href="../index.html">Course map</a>
+      </nav>
+    </div>
+
+    <script>
+      // Slice 14b widgets.
+      // COUPLING_DATA is printed by `node scripts/lib/slice-14b-coupling-work-data.mjs`: the default ICE at full throttle
+      // from rest with R4's illustrative inertias, read from the store's energy ledger; "late" is the same launch on a
+      // deliberately wrong build. scripts/__tests__/slice-14b-numbers.test.mjs rebuilds it and compares.
+      (function () {
+        'use strict';
+
+        var COUPLING_DATA = {"massKg":1650,"wheelRadiusM":0.32,"inertia":{"wheelsKgM2":4,"gearboxInputKgM2":0.015,"engineKgM2":0.2,"evRotorKgM2":0.04},"events":[{"kind":"lock-up","byS":1.083333,"gear":1,"beforeKg":1714.974121,"afterKg":2060.462402,"workJ":8597.522056,"velocityMps":7.054805},{"kind":"shift starts","byS":2.583333,"gear":1,"beforeKg":2060.462402,"afterKg":1689.0625,"workJ":-45315.740296,"velocityMps":15.621353},{"kind":"shift ends","byS":2.883333,"gear":2,"beforeKg":1689.0625,"afterKg":1837.210938,"workJ":17956.998034,"velocityMps":15.569811},{"kind":"shift starts","byS":5.3,"gear":2,"beforeKg":1837.210938,"afterKg":1689.0625,"workJ":-45315.740296,"velocityMps":24.733809},{"kind":"shift ends","byS":5.6,"gear":3,"beforeKg":1689.0625,"afterKg":1763.393921,"workJ":22594.773099,"velocityMps":24.656576}],"ledger":{"tractiveWorkJ":812392.08,"aeroWorkJ":-22384.63,"rollingWorkJ":-23309.83,"couplingWorkJ":-41482.19,"kineticEnergyJ":678580.93,"rotationalKineticEnergyJ":46634.52},"late":[{"hz":15,"locatedJ":8597.522,"workJ":9563.666},{"hz":30,"locatedJ":8597.522,"workJ":9009.532},{"hz":45,"locatedJ":8597.522,"workJ":8828.493},{"hz":60,"locatedJ":8597.522,"workJ":8738.662},{"hz":90,"locatedJ":8597.522,"workJ":8649.291},{"hz":120,"locatedJ":8597.522,"workJ":8604.777}],"trace":{"everyS":0.1,"rotationalJ":[0,14,56.1,126.2,224.3,350.4,504.5,686.6,896.7,1134.7,1400.6,10622.1,12358.2,14317.4,16497.7,18880,21428,24107.3,26887.4,29740.9,32645.2,35583.4,38544.7,41524.3,44523.2,47547.5,4764.4,4753.9,4743.4,22909.9,24203.1,25524.9,26872.1,28241.6,29630.6,31036.3,32456.1,33887.7,35328.9,36778,38233.3,39693.6,41157.7,42624.9,44094.6,45566.5,47040.6,48517,49996.2,51478.6,52965.2,54456.9,55955,11945.2,11920.3,11895.5,34578.1,35420.7,36267.7,37118.7,37973.2,38830.8,39691.2,40554,41418.9,42285.4,43153.4,44022.6,44892.6,45763.4,46634.5],"couplingJ":[0,0,0,0,0,0,0,0,0,0,0,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,8597.5,-36718.2,-36718.2,-36718.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-18761.2,-64077,-64077,-64077,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2,-41482.2]}};
+
+        // PORT-BEGIN: hand port of the entry in addCouplingChange, src/physics/energyLedger.ts:136-139@7e49b46. The number
+        // tests run it against the ledger of the simulator (contract R16.3).
+        var PORT = (function () {
+          function couplingWorkJ(v, beforeKg, afterKg) {
+            return 0.5 * (afterKg - beforeKg) * v * v;
+          }
+          return { couplingWorkJ: couplingWorkJ };
+        })();
+        // PORT-END
+
+        document.addEventListener('DOMContentLoaded', function () {
+          var P = window.Phase2;
+          var Kit = window.CourseKit;
+          var D = COUPLING_DATA;
+          var R = D.wheelRadiusM;
+          function $(id) { return document.getElementById(id); }
+          function num(x, d) {
+            var s = P.formatNumber(Math.abs(x), d).split('.');
+            s[0] = s[0].replace(/\B(?=(\d{3})+$)/g, ',');
+            return s.join('.');
+          }
+          function signed(x, d) { return (x < 0 ? '−' : '+') + num(x, d); }
+          function resetSelects(selects) {
+            selects.forEach(function (s) {
+              for (var i = 0; i < s.options.length; i += 1) if (s.options[i].defaultSelected) s.selectedIndex = i;
+            });
+          }
+          function row(cells) {
+            var tr = document.createElement('tr');
+            cells.forEach(function (c, j) {
+              var cell = document.createElement(j === 0 ? 'th' : 'td');
+              if (j === 0) cell.setAttribute('scope', 'row'); else cell.className = 'num';
+              cell.textContent = c;
+              tr.appendChild(cell);
+            });
+            return tr;
+          }
+
+          // §2 one change.
+          var chDir = $('ch-dir');
+          var chGear = $('ch-gear');
+          var chRpm = $('ch-rpm');
+          var chJ = $('ch-j');
+          function renderChange() {
+            var sign = Number(chDir.value);
+            var G = Number(chGear.value);
+            var J = Number(chJ.value);
+            var omega = (Number(chRpm.value) * 2 * Math.PI) / 60;
+            var v = (omega * R) / G;
+            var dm = (J * G * G) / (R * R);
+            var workJ = sign > 0 ? PORT.couplingWorkJ(v, 0, dm) : PORT.couplingWorkJ(v, dm, 0);
+            $('ch-sign').textContent = sign > 0 ? '+' : '−';
+            $('ch-engine').textContent = signed(sign * 0.5 * J * omega * omega, 1).replace('+', '');
+            $('ch-dm').textContent = sign > 0 ? num(dm, 2) : '(−' + num(dm, 2) + ')';
+            $('ch-v').textContent = num(v, 4);
+            $('ch-road').textContent = signed(workJ, 1).replace('+', '');
+            $('ch-summary').textContent = 'The engine turns at ' + num(omega, 1) + ' rad/s and the car moves at ' + num(v, 2) + ' m/s before and after. The equivalent mass jumps by ' +
+              signed(sign * dm, 1) + ' kg and the account by ' + signed(workJ, 1) + ' J.';
+          }
+          Kit.bindRange(chRpm, { format: function (x) { return num(x, 0) + ' rpm'; }, onInput: renderChange });
+          Kit.bindRange(chJ, { format: function (x) { return num(x, 2) + ' kg·m²'; }, onInput: renderChange });
+          [chDir, chGear].forEach(function (s) { s.addEventListener('change', renderChange); });
+          var PRESETS = { lock: ['1', '13.3', '2800'], out: ['-1', '13.3', '6200'], 'in': ['1', '8.4', '3900'] };
+          Array.prototype.forEach.call(document.querySelectorAll('[data-preset]'), function (b) {
+            b.addEventListener('click', function () {
+              var p = PRESETS[b.getAttribute('data-preset')];
+              chDir.value = p[0];
+              chGear.value = p[1];
+              chRpm.value = p[2];
+              chRpm.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+          });
+          P.bindReset($('ch-reset'), [chRpm, chJ], function () { resetSelects([chDir, chGear]); renderChange(); });
+
+          // §3 the launch.
+          var NAMES = ['Clutch locks', '1→2 shift starts', '1→2 shift ends', '2→3 shift starts', '2→3 shift ends'];
+          var STORY = [
+            'The engine, already at 2,800 rpm, joins.',
+            'At 6,200 rpm the engine and the gearbox input side leave. Since lock-up the tractive force had been spinning them up.',
+            'They come back at 3,903 rpm, the lower speed that second gear asks for, so less comes in than went out.',
+            'At 6,200 rpm again: the same energy leaves as at the first shift, because only the engine speed counts.',
+            'They come back at 4,378 rpm. Third gear is closer to second than second is to first, so more comes back.'
+          ];
+          var evBody = $('ev-body');
+          var running = 0;
+          // A row shows its energies only once its change has been visited, so a prediction stays a prediction.
+          var rows = D.events.map(function (e, i) {
+            running += e.workJ;
+            var known = [NAMES[i], num(e.byS, 2), num(e.velocityMps, 4)];
+            var tr = row(known.concat(['?', '?', '?']));
+            evBody.appendChild(tr);
+            return { tr: tr, energies: [signed(e.afterKg - e.beforeKg, 2), signed(e.workJ, 1), signed(running, 1)] };
+          });
+          var T = D.trace;
+          var evIndex = 0;
+          var evSeen = 0;
+          function points(v) {
+            var next = D.events[evSeen + 1];
+            var until = next ? next.byS - T.everyS : Infinity;
+            return v.map(function (y, i) { return [i * T.everyS, y / 1000]; }).filter(function (pt) { return pt[0] < until; });
+          }
+          function spec(index) {
+            var at = D.events[index].byS;
+            return {
+              xLabel: 'Time (s)',
+              yLabel: 'Energy (kJ)',
+              x: [0, 7],
+              y: [-80, 90],
+              series: [
+                { label: 'Rotational', className: 'trace-rot', points: points(T.rotationalJ) },
+                { label: 'Coupling', className: 'trace-cpl', points: points(T.couplingJ) },
+                { label: 'Selected', className: 'trace-now', points: [[at, -80], [at, 60]] }
+              ]
+            };
+          }
+          var chart = P.plot($('ev-svg'), spec(0));
+          function renderEvent() {
+            var e = D.events[evIndex];
+            rows.forEach(function (r, i) {
+              r.tr.className = i === evIndex ? 'now' : '';
+              r.energies.forEach(function (text, j) { r.tr.cells[3 + j].textContent = i <= evSeen ? text : '?'; });
+            });
+            $('ev-summary').textContent = 'Change ' + (evIndex + 1) + ' of 5, ' + NAMES[evIndex] + ': ' + signed(e.workJ, 1) + ' J at ' + num(e.velocityMps, 2) + ' m/s. ' + STORY[evIndex];
+            chart.update(spec(evIndex));
+          }
+          $('ev-prev').addEventListener('click', function () { evIndex = Math.max(0, evIndex - 1); renderEvent(); });
+          $('ev-next').addEventListener('click', function () { evIndex = Math.min(D.events.length - 1, evIndex + 1); evSeen = Math.max(evSeen, evIndex); renderEvent(); });
+          P.bindReset($('ev-reset'), [], function () { evIndex = 0; evSeen = 0; renderEvent(); });
+          renderEvent();
+          var L = D.ledger;
+          $('books-text').textContent = 'In: tractive ' + signed(L.tractiveWorkJ, 0) + ' J. Out: air drag ' + signed(L.aeroWorkJ, 0) + ', rolling ' + signed(L.rollingWorkJ, 0) +
+            ', coupling ' + signed(L.couplingWorkJ, 0) + ' J. Sum ' + num(L.tractiveWorkJ + L.aeroWorkJ + L.rollingWorkJ + L.couplingWorkJ, 0) + ' J. In the account: ' + num(L.kineticEnergyJ, 0) +
+            ' J of motion and ' + num(L.rotationalKineticEnergyJ, 0) + ' J of spin, ' + num(L.kineticEnergyJ + L.rotationalKineticEnergyJ, 0) + ' J together. Without the coupling entry the books would be ' + num(L.couplingWorkJ, 0) + ' J out.';
+
+          // §4 a late booking.
+          var lateHz = $('late-hz');
+          var lateBuild = $('late-build');
+          D.late.forEach(function (r) {
+            lateHz.appendChild(new Option(String(r.hz), String(r.hz), r.hz === 60, r.hz === 60));
+            $('late-body').appendChild(row([String(r.hz), num(r.locatedJ, 1), num(r.workJ, 1), signed(r.workJ - r.locatedJ, 1), 'balance in both']));
+          });
+          function renderLate() {
+            var r = D.late.filter(function (x) { return x.hz === Number(lateHz.value); })[0];
+            $('late-summary').textContent = lateBuild.value === 'located'
+              ? 'Entry: ' + num(r.locatedJ, 1) + ' J. By hand, ½ × 0.20 × 293.215² = 8,597.5 J. The books balance, and the entry is right at every rate.'
+              : 'Entry: ' + num(r.workJ, 1) + ' J, which is ' + num(r.workJ - r.locatedJ, 1) + ' J too much. The books still balance: the kinetic energy uses the same late speed. Change the rate: a true entry would not move.';
+          }
+          [lateHz, lateBuild].forEach(function (s) { s.addEventListener('change', renderLate); });
+          P.bindReset($('late-reset'), [], function () { resetSelects([lateHz, lateBuild]); renderLate(); });
+          renderLate();
+        });
+      })();
+    </script>
+  </body>
+</html>
