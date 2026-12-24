@@ -121,8 +121,8 @@ const round = (x, digits) => Number(x.toFixed(digits));
 const roundAll = (row, digits) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'number' ? round(v, digits) : v]));
 
 /** Everything the lesson embeds, rounded for the page. The residual is left out: it is rounding noise and differs by platform. */
-export async function buildCouplingData(P) {
-  const physics = P ?? (await loadPhysics());
+export async function buildCouplingData() {
+  const physics = await loadPhysics();
   return {
     massKg: physics.VEHICLE_PARAMS.massKg,
     wheelRadiusM: physics.VEHICLE_PARAMS.wheelRadiusM,

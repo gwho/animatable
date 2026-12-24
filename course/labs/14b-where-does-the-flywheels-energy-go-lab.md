@@ -17,7 +17,7 @@ The variables are the same as in the tutorial and lesson:
 | Symbol | Meaning | SI unit | Code name |
 | --- | --- | --- | --- |
 | $m$ | Physical mass of the car | kg | `params.vehicle.massKg` |
-| $m_{eq}$ | Equivalent mass of the parts turning with the wheels now | kg | `equivalentMassKg(…)`, `iceMassKg` |
+| $m_{eq}$ | Equivalent mass now: the car's mass $m$ plus the equivalent mass of the parts turning with the wheels | kg | `equivalentMassKg(…)`, `iceMassKg` |
 | $m_{before}$, $m_{after}$ | Equivalent mass just before and just after the change | kg | `beforeKg`, `afterKg` |
 | $\Delta m_{eq}$ | $m_{after} - m_{before}$ | kg | `afterKg - beforeKg` |
 | $v$ | Road speed at the instant of the change, positive forwards | m/s | `v` in `addCouplingChange` |

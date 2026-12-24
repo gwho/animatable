@@ -106,7 +106,7 @@ describe('Slice 14b: a lock-up noticed at the step end', () => {
 
 describe('Slice 14b: what the lesson embeds', () => {
   it('traces: rotational energy and running coupling work every 0.1 s for 7 s', async () => {
-    const { trace, events } = await buildCouplingData(P);
+    const { trace, events } = await buildCouplingData();
     assert.equal(trace.rotationalJ.length, 71);
     assert.equal(trace.couplingJ.length, 71);
     assert.equal(trace.couplingJ[0], 0);
@@ -117,7 +117,7 @@ describe('Slice 14b: what the lesson embeds', () => {
 
 describe('Slice 14b, lesson: COUPLING_DATA, the hand port and check 2', () => {
   it('the embedded COUPLING_DATA equals a fresh build from the store, exactly', async () => {
-    assert.deepEqual(LESSON_DATA, await buildCouplingData(P));
+    assert.deepEqual(LESSON_DATA, await buildCouplingData());
   });
 
   it('hand port: every entry equals the ledger of the simulator', () => {
