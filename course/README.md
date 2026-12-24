@@ -103,9 +103,15 @@ Ranking every parameter by its elasticity, and what a ranking cannot tell you: t
 
 [Tutorial](tutorials/13b-building-and-interpreting-a-tornado-chart.md) · [Lesson](lessons/0013b-building-and-interpreting-a-tornado-chart.html) · [Lab](labs/13b-building-and-interpreting-a-tornado-chart-lab.md) · Issue #104
 
-## Slice 14: Equivalent Mass: Why First Gear Feels Heavier
+## Slice 14a: Why Does First Gear Make the Car Feel Heavier?
 
-Rotational kinetic energy and the squared gear ratio.
+Equivalent mass: spinning parts as kilograms, why the gear ratio counts twice, and predicting each car's 0–100 km/h time by hand. All inertias are illustrative. Continues in Slice 14b.
+
+[Tutorial](tutorials/14a-why-does-first-gear-feel-heavier.md) · [Lesson](lessons/0014a-why-does-first-gear-feel-heavier.html) · [Lab](labs/14a-why-does-first-gear-feel-heavier-lab.md) · Issue #121
+
+## Slice 14b: Where Does the Flywheel's Energy Go?
+
+Coupling work: the energy that moves when a spinning part joins or leaves the car, at each shift and at clutch lock-up. Follows Slice 14a.
 
 Coming soon
 
