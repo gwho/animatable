@@ -310,3 +310,63 @@ describe('Slice 14a, lab', () => {
     quoted(Math.sqrt(total(products.slice(0, 2), 2)), 128.1, 0.05);
   });
 });
+
+describe('Slice 14a: equivalent mass depends on the coupled set, not on speed', () => {
+  const params = P.resolveSimParams({ inertia: ILLUSTRATIVE_INERTIA });
+  const lockUpMps = (2800 * 2 * Math.PI * 0.32) / (60 * 8.4); // launch hold speed 2,800 rpm through second gear
+
+  it('counterexample: second gear from 10 to 20 m/s at full throttle, the clutch locks on the way and 137.8125 kg join', () => {
+    const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    const { ice } = store.getMutableState();
+    const ledger = store.getEnergyLedger().ice;
+    for (let n = 0; n < 600 && (ice.gear !== 2 || ice.isShifting); n += 1) store.step(1 / 60);
+    store.setVehicleSpeed(10);
+    store.step(1 / 60);
+    assert.equal(ice.clutchState, 'slipping');
+
+    const seen = [];
+    let lockUpWorkJ = 0;
+    for (let n = 0; n < 600 && ice.velocityMps < 20; n += 1) {
+      assert.equal(ice.gear, 2);
+      assert.equal(ice.isShifting, false);
+      const kg = P.equivalentMassKg(params, 'ice', ice, 'D');
+      if (seen.at(-1)?.kg !== kg) seen.push({ kg, clutch: ice.clutchState });
+      const before = ledger.couplingWorkJ;
+      store.step(1 / 60);
+      lockUpWorkJ += ledger.couplingWorkJ - before;
+    }
+    assert.ok(ice.velocityMps >= 20);
+    assert.deepEqual(seen, [{ kg: 1699.3984375, clutch: 'slipping' }, { kg: 1837.2109375, clutch: 'locked' }]);
+    // By hand: the engine's 0.20 kg·m² through G = 8.4, joining at the located lock-up speed.
+    quoted((0.2 * 8.4 ** 2) / R2, 137.8125, 1e-9);
+    quoted(lockUpMps, 11.1701072, 5e-8);
+    quoted(Math.sqrt((2 * lockUpWorkJ) / 137.8125), lockUpMps, 1e-6);
+  });
+
+  it('with the clutch locked throughout, speed cancels: every gear has one mass from 10 to 20 m/s', () => {
+    for (let gear = 1; gear <= 6; gear += 1) {
+      const at = (velocityMps) => P.equivalentMassKg(params, 'ice', { gear, isShifting: false, clutchState: 'locked', velocityMps }, 'D');
+      for (const v of [12.5, 15, 20]) assert.equal(at(v), at(10));
+    }
+  });
+
+  it('the opening quiz fixes the coupled set, and its follow-up quotes the counterexample', () => {
+    const text = LESSON.replace(/\s+/g, ' ');
+    assert.ok(text.includes('in the same gear, with the clutch locked throughout and the same rotating parts coupled to the wheels. Its equivalent mass…'));
+    for (const figure of ['1,699.40 kg', '1,837.21 kg', '137.81 kg', '11.17 m/s']) assert.ok(text.includes(figure), figure);
+  });
+});
+
+describe('Slice 14a: launch loop and course map', () => {
+  it('launch stops with a named car when 100 km/h is out of reach', () => {
+    assert.throws(() => launch(P, { evRotorKgM2: 1000 }), /launch: ev did not reach 100 km\/h within 60 s/);
+    assert.throws(() => launch(P, { wheelsKgM2: 1e5 }), /launch: ev and ice did not reach 100 km\/h within 60 s/);
+  });
+
+  it('the old #slice-14 anchor still lands on the 14a card', async () => {
+    const map = await readFile(new URL('../../course/index.html', import.meta.url), 'utf8');
+    const card = map.match(/<article class="card" id="slice-14a"[\s\S]*?<\/article>/)[0];
+    assert.equal(map.split('id="slice-14"').length, 2);
+    assert.ok(card.includes('id="slice-14"'));
+  });
+});
