@@ -37,11 +37,11 @@ function massNowKg(P, ice) {
  * from W = ½·Δm·v². `byS` is the end of the step that contains the event. Changes at one
  * instant (input side, then engine, at the end of a shift) are one entry.
  */
-export function bookedEvents(P, hz = 60) {
+export function bookedEvents(P, hz = 60, runS = RUN_S) {
   const { store, ice, ledger } = newLaunch(P);
   const events = [];
   let beforeKg = massNowKg(P, ice);
-  for (let n = 1; n <= RUN_S * hz; n += 1) {
+  for (let n = 1; n <= runS * hz; n += 1) {
     const bookedJ = ledger.couplingWorkJ;
     const wasShifting = ice.isShifting;
     store.step(1 / hz);
@@ -77,17 +77,22 @@ function lockUp(P, hz) {
   return { workJ, maxResidualJ };
 }
 
-const LOCATED = 'const mayCross = locatesClutch &&';
+/** One line of simulationStore.ts and what replaces it, for each fault. */
+const FAULTS = {
+  lateClutch: ['const mayCross = locatesClutch &&', 'const mayCross = false &&'],
+  lateUpshift: ['const crossing = mayShift ? upshiftCrossingS(input, a) : Infinity;', 'const crossing = Infinity;'],
+};
 
-/** The physics with one fault: lock-up and release are noticed at the next step, not located. Built from a temporary copy. */
-async function loadLatePhysics() {
+/** The physics with one fault: that event is noticed at the next step, not located. Built from a temporary copy. */
+export async function loadFaultyPhysics(fault) {
+  const [original, replacement] = FAULTS[fault];
   const dir = await mkdtemp(path.join(tmpdir(), 'slice-14b-'));
   try {
     await cp(PHYSICS_DIR, dir, { recursive: true, filter: (source) => !source.includes('__tests__') });
     const file = path.join(dir, 'simulationStore.ts');
     const source = await readFile(file, 'utf8');
-    if (source.split(LOCATED).length !== 2) throw new Error(`slice 14b: "${LOCATED}" must occur once in simulationStore.ts`);
-    await writeFile(file, source.replace(LOCATED, 'const mayCross = false &&'));
+    if (source.split(original).length !== 2) throw new Error(`slice 14b: "${original}" must occur once in simulationStore.ts`);
+    await writeFile(file, source.replace(original, replacement));
     return await loadPhysicsFrom(path.join(dir, 'index.ts'));
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -95,9 +100,9 @@ async function loadLatePhysics() {
 }
 
 /** The lock-up booked by the real store and by the late one, at each rate. */
-export async function lateLockUp() {
-  const [P, late] = await Promise.all([loadPhysics(), loadLatePhysics()]);
-  return LATE_RATES_HZ.map((hz) => ({ hz, locatedJ: lockUp(P, hz).workJ, ...lockUp(late, hz) }));
+export async function lateLockUp(rates = LATE_RATES_HZ) {
+  const [P, late] = await Promise.all([loadPhysics(), loadFaultyPhysics('lateClutch')]);
+  return rates.map((hz) => ({ hz, locatedJ: lockUp(P, hz).workJ, ...lockUp(late, hz) }));
 }
 
 /** Rotational energy and running coupling work, one sample every 0.1 s. */

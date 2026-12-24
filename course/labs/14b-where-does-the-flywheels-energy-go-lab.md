@@ -10,7 +10,7 @@
 >
 > **Course map:** [HTML](../index.html#slice-14b) · [Tutorial](../tutorials/14b-where-does-the-flywheels-energy-go.md) · [Lesson](../lessons/0014b-where-does-the-flywheels-energy-go.html)
 
-About 32 minutes: stages 1–3 and check 3 are increment 3 (19 min); stage 4 belongs to increment 4 (with the tutorial's §4 and check 4).
+About 28 minutes: stages 1–3 and check 3 are increment 3 (19 min); stage 4 (9 min) belongs to increment 4, with the tutorial's §4 and check 4.
 
 The variables are the same as in the tutorial and lesson:
 
@@ -18,17 +18,20 @@ The variables are the same as in the tutorial and lesson:
 | --- | --- | --- | --- |
 | $m$ | Physical mass of the car | kg | `params.vehicle.massKg` |
 | $m_{eq}$ | Equivalent mass of the parts turning with the wheels now | kg | `equivalentMassKg(…)`, `iceMassKg` |
-| $\Delta m_{eq}$ | Equivalent mass after minus before the change | kg | `afterKg - beforeKg` |
+| $m_{before}$, $m_{after}$ | Equivalent mass just before and just after the change | kg | `beforeKg`, `afterKg` |
+| $\Delta m_{eq}$ | $m_{after} - m_{before}$ | kg | `afterKg - beforeKg` |
 | $v$ | Road speed at the instant of the change, positive forwards | m/s | `v` in `addCouplingChange` |
 | $J$ | Moment of inertia of a part | kg·m² | `params.inertia.<part>KgM2` |
 | $G$ | Speed of the part ÷ speed of the wheels | 1 | `iceOverallRatio(…)` |
 | $r$ | Wheel radius | m | `params.vehicle.wheelRadiusM` |
 | $\omega$ | Speed of the part | rad/s | (from $G v/r$) |
+| $\omega_e$ | Speed of the engine just before it is tied to the wheels | rad/s | (from `engineRpm`) |
 | $W_{cpl}$ | Coupling work: energy brought in (+) or taken out (−) | J | `couplingWorkJ` |
+| $W_c$ | Constraint work (Slice 10): energy change of a stop or snap. **Not** coupling work | J | `constraintWorkJ` |
 | $W_i$ | Work of one force on the car since reset | J | `tractiveWorkJ`, `aeroWorkJ`, … |
 | $KE$, $KE_{rot}$ | Kinetic energy of the car's mass; of the parts turning with it | J | `kineticEnergyJ`, `rotationalKineticEnergyJ` |
 
-The values: $r$ = 0.32 m; $G$ = 13.3 in first gear, 8.4 in second. Illustrative $J$ in kg·m²: engine 0.20, gearbox input side 0.015.
+The values: $r$ = 0.32 m; $G$ = 13.3 in first gear, 8.4 in second, 5.95 in third, 4.55 in fourth. Illustrative $J$ in kg·m²: engine 0.20, gearbox input side 0.015.
 
 **Sign convention:** every entry is energy **into** the car's account. A part that joins is positive; a part that leaves is negative.
 
@@ -36,12 +39,12 @@ The values: $r$ = 0.32 m; $G$ = 13.3 in first gear, 8.4 in second. Illustrative 
 
 **(a) The clutch lets go (worked).** On a hill, the engine drops out at 1,400 rpm: $\omega$ = 146.608 rad/s. Only the engine leaves; the input side stays. $W_{cpl} = -\tfrac12 \times 0.20 \times 146.608^2$ = **−2,149.4 J**.
 
-**(b) The 2→3 upshift (your turn).** It starts at 6,200 rpm. It ends in third gear ($G$ = 5.95) at 24.6566 m/s. Predict first: is the net loss larger or smaller than the 27,359 J of the 1→2 shift? Then compute out, in and net. ____
+**(b) The 3→4 upshift (your turn).** Keep the launch going. The shift starts at 6,200 rpm and ends in fourth gear at 34.7987 m/s. The 1→2 shift lost 27,359 J and the 2→3 shift 22,721 J. Predict first: is this net loss larger or smaller? Then compute out, in and net. ____
 
 <details>
 <summary>Answer</summary>
 
-Out: −45,315.7 J, the same as before, because it depends only on the engine speed. In: $\omega = 5.95 \times 24.6566/0.32$ = 458.46 rad/s, $+\tfrac12 \times 0.215 \times 458.46^2$ = **+22,594.8 J**. Net **−22,721.0 J**: smaller, because second and third gear are closer together (8.4 to 5.95) than first and second (13.3 to 8.4), so the engine slows down less.
+Out: −45,315.7 J, the same as before, because it depends only on the engine speed. In: $\omega = 4.55 \times 34.7987/0.32$ = 494.79 rad/s, $+\tfrac12 \times 0.215 \times 494.79^2$ = **+26,318 J**. Net **−18,998 J**: smaller again. Each step up the gearbox is a smaller ratio change (13.3 ÷ 8.4 = 1.58, then 1.41, then 1.31), so the engine slows down less.
 
 **Confirm:** `node --test --test-name-pattern="lab stage 1" scripts/__tests__/slice-14b-numbers.test.mjs`.
 
@@ -49,7 +52,7 @@ Out: −45,315.7 J, the same as before, because it depends only on the engine sp
 
 ## Stage 2: Diagnose (two faults, one alarm)
 
-Two colleagues each changed one line. For each one, **predict before you run:** will the ledger's residual show it?
+Two colleagues each changed one line. Fault B is the late booking of the lesson; now you plant it yourself. For each one, **predict before you run:** which alarm rings, the ledger's residual, the entry at different step rates, or both? And how many of the five T3 lock-up tests will notice fault B?
 
 Save this as `scripts/lab14b-symptom.mjs` (do not commit it):
 
@@ -104,7 +107,7 @@ Run the symptom script. Then see which lock-up tests notice: `npx vitest run src
 
 **Fault B** changes both sides together. The clutch locks at the next step, a little too fast, and the entry and the kinetic energy use that same speed. The books agree with each other and are both wrong.
 
-**What gives B away?** The entry depends on the step rate. The lock-up speed is fixed by the engine (2,800 rpm), so the true entry cannot depend on how finely you step. That is why the T3 tests compare the entry with $\tfrac12 J \omega^2$ worked out by hand, at five rates. All five fail.
+**What gives B away?** The entry depends on the step rate. The lock-up speed is fixed by the engine (2,800 rpm), so in this launch the true entry cannot depend on how finely you step. (That holds for changes at a fixed engine speed. A downshift, or the end of a shift, happens at whatever road speed the car has, so its true entry moves a little with the step rate.) That is why the T3 tests compare the entry with $\tfrac12 J \omega^2$ worked out by hand, at five rates. All five fail.
 
 **Lesson:** a balance finds entries that disagree with each other. Only an independent value finds entries that agree and are wrong.
 
@@ -197,15 +200,15 @@ function bookCouplingChange(account, v, massKg, beforeKg, afterKg) {
 
 Each of the first three faults is caught by exactly one test. Delete that test, and the fault goes through.
 
-**Compare.** Production's `addCouplingChange` ([L136–L139](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/energyLedger.ts#L136-L139)) has the same first line and leaves the second to `setKineticEnergy`, which three other bookings share. The lesson's port, between `PORT-BEGIN` and `PORT-END`, returns the entry instead of changing an account (contract R16.3).
+**Compare.** Production's `addCouplingChange` ([L136–L139](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/energyLedger.ts#L136-L139)) has the same first line and leaves the second to `setKineticEnergy`, which two other bookings share. The lesson's port, between `PORT-BEGIN` and `PORT-END`, returns the entry instead of changing an account (contract R16.3).
 
 ### Check 3 (end of increment 3)
 
 1. **Explain** (objective 3). Why does your function take `v` once, and not a speed before and a speed after?
-2. **Hand-calculate** (objective 1). Reverse has $G$ = 11.9. The clutch locks at 1,400 rpm while the car reverses. What is the coupling work, and what is its sign?
+2. **Hand-calculate** (objective 1). Reverse has $G$ = 11.9. The throttle is held still, and the clutch locks at 1,400 rpm while the car reverses. What is the coupling work, and what is its sign?
 3. **Read the code** (objective 3). In "two changes at one instant", why must the second call pass 1,020 kg as `beforeKg` and not 1,000?
 4. **Predict a change** (objective 1). The engine's inertia doubles. What happens to the entry at lock-up, and to the lock-up speed?
-5. **Spot a wrong implementation** (objective 4). At 30, 60 and 120 Hz a build books −45,900, −45,600 and −45,400 J at the start of the 1→2 shift, and its books balance. What is your first suspect?
+5. **Spot a wrong implementation** (objective 4). At 30, 60 and 120 Hz a build books −45,823.9, −45,328.1 and −45,544.6 J at the start of the 1→2 shift, and its books balance. What is your first suspect?
 6. **Where the model fails** (objective 4). All 5 tests pass. Name one thing about a real gear change that they do not check.
 
 <details>
@@ -215,7 +218,7 @@ Each of the first three faults is caught by exactly one test. Delete that test, 
 2. $+\tfrac12 \times 0.20 \times 146.608^2$ = **+2,149.4 J**. The gear does not matter, because the engine speed is given. It is positive: the engine joins. The direction of travel does not matter either.
 3. The 20 kg from the first call are already booked. Passing 1,000 would book them twice.
 4. The entry doubles, to 17,195 J, because it is proportional to $J$. The lock-up speed stays 7.0548 m/s: it depends on 2,800 rpm, $G$ and $r$ only.
-5. The instant. The true entry is −45,315.7 J at every rate, because the shift starts at 6,200 rpm. Entries that are too large and move towards it as the step shrinks point to a shift that is noticed late.
+5. The instant. The true entry is −45,315.7 J at every rate, because the shift starts at 6,200 rpm. Entries that are always too large, and that jump about with the step rate, point to a shift that is noticed late: the error depends on where in the step the 6,200 rpm falls, so it need not shrink steadily.
 6. For example: the jolt when the speeds do not match; the heat in the clutch or synchroniser; the time the change really takes. The tests check the arithmetic of a transfer.
 
 </details>

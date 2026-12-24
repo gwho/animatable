@@ -40,9 +40,12 @@
       <main>
         <section data-quiz aria-labelledby="predict-title">
           <h2 id="predict-title">1. Predict before you explore</h2>
-          <p>Answer all three before you touch the controls.</p>
+          <p>
+            Answer all three before you touch the controls. The first two check what you took from the tutorial. The third is
+            new: use the prediction you made at the end of its §3.
+          </p>
           <div class="question" data-answer="b">
-            <p>At lock-up the engine joins the car, and the car's account gains 8,598 J. The car's speed at that instant…</p>
+            <p>In a full-throttle launch the clutch locks. The engine joins the car, and the car's account gains 8,598 J. The car's speed at that instant…</p>
             <div class="choices">
               <button type="button" data-choice="a">jumps up</button>
               <button type="button" data-choice="b">does not change</button>
@@ -78,7 +81,7 @@
         <section aria-labelledby="change-title">
           <h2 id="change-title">2. One part joins or leaves</h2>
           <p>
-            The engine spins at the matching speed when it joins, and at the coupled speed when it leaves. So the road speed
+            Here the engine already spins at the matching speed when it joins, and at the coupled speed when it leaves. So the road speed
             <math><mi>v</mi></math> does not change. The car's account changes by the <strong>coupling work</strong>:
           </p>
           <div class="eq" tabindex="0" role="group" aria-label="Equation: coupling work seen from the engine, scrolls sideways">
@@ -132,6 +135,13 @@
           </div>
           <p><button type="button" id="ch-reset">Reset</button></p>
           <p id="ch-summary" aria-live="polite"></p>
+          <details>
+            <summary>What did not change? (open after you have tried)</summary>
+            <p>
+              The coupling work. Another gear changes the road speed and the jump in equivalent mass, and the two changes cancel:
+              the energy belongs to the engine, and only its speed and its inertia count.
+            </p>
+          </details>
           <div class="table-scroll" tabindex="0" role="group" aria-label="Variable table, scrolls sideways">
             <table class="var-table">
               <caption>Variable table (the tutorial and the lab use the same symbols)</caption>
@@ -141,13 +151,16 @@
               <tbody>
                 <tr><td>m</td><td>Physical mass of the car</td><td>kg</td><td><code>params.vehicle.massKg</code></td></tr>
                 <tr><td>m<sub>eq</sub></td><td>Equivalent mass of the parts turning with the wheels now</td><td>kg</td><td><code>equivalentMassKg(…)</code>, <code>iceMassKg</code></td></tr>
-                <tr><td>Δm<sub>eq</sub></td><td>Equivalent mass after minus before the change</td><td>kg</td><td><code>afterKg - beforeKg</code></td></tr>
+                <tr><td>m<sub>before</sub>, m<sub>after</sub></td><td>Equivalent mass just before and just after the change</td><td>kg</td><td><code>beforeKg</code>, <code>afterKg</code></td></tr>
+                <tr><td>Δm<sub>eq</sub></td><td>m<sub>after</sub> − m<sub>before</sub></td><td>kg</td><td><code>afterKg - beforeKg</code></td></tr>
                 <tr><td>v</td><td>Road speed at the instant of the change, positive forwards</td><td>m/s</td><td><code>v</code> in <code>addCouplingChange</code></td></tr>
                 <tr><td>J</td><td>Moment of inertia of a part</td><td>kg·m²</td><td><code>params.inertia.&lt;part&gt;KgM2</code></td></tr>
                 <tr><td>G</td><td>Speed of the part ÷ speed of the wheels</td><td>1</td><td><code>iceOverallRatio(…)</code></td></tr>
                 <tr><td>r</td><td>Wheel radius</td><td>m</td><td><code>params.vehicle.wheelRadiusM</code></td></tr>
                 <tr><td>ω</td><td>Speed of the part</td><td>rad/s</td><td>(from G v/r)</td></tr>
+                <tr><td>ω<sub>e</sub></td><td>Speed of the engine just before it is tied to the wheels</td><td>rad/s</td><td>(from <code>engineRpm</code>)</td></tr>
                 <tr><td>W<sub>cpl</sub></td><td>Coupling work: energy brought in (+) or taken out (−)</td><td>J</td><td><code>couplingWorkJ</code></td></tr>
+                <tr><td>W<sub>c</sub></td><td>Constraint work (Slice 10): energy change of a stop or snap. <strong>Not</strong> coupling work</td><td>J</td><td><code>constraintWorkJ</code></td></tr>
                 <tr><td>W<sub>i</sub></td><td>Work of one force on the car since reset</td><td>J</td><td><code>tractiveWorkJ</code>, <code>aeroWorkJ</code>, …</td></tr>
                 <tr><td>KE, KE<sub>rot</sub></td><td>Kinetic energy of the car's mass; of the parts turning with it</td><td>J</td><td><code>kineticEnergyJ</code>, <code>rotationalKineticEnergyJ</code></td></tr>
               </tbody>
@@ -223,8 +236,8 @@
             </table>
           </div>
           <p>
-            The error can be at most about one step's worth of extra speed, so its limit shrinks with the step. The error
-            itself depends on where in the step the lock-up falls.
+            The late build can gain at most one step's worth of extra speed, so the limit of its error shrinks with the step.
+            The error itself depends on where in the step the lock-up falls.
           </p>
         </section>
 
@@ -288,7 +301,7 @@
               <button type="button" data-choice="c">When the car is in sixth gear</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>Then there is a jolt, and part of the energy becomes heat. The model always brings the engine to the matching speed first.</p>
+            <p class="explain" hidden>Then there is a jolt, and part of the energy becomes heat. The model has no term for either: it sets the engine to the gearbox speed and the car keeps its own.</p>
           </div>
           <p class="score" data-score aria-live="polite"></p>
           <button type="button" data-quiz-reset>Try again</button>
@@ -389,7 +402,7 @@
           var NAMES = ['Clutch locks', '1→2 shift starts', '1→2 shift ends', '2→3 shift starts', '2→3 shift ends'];
           var STORY = [
             'The engine, already at 2,800 rpm, joins.',
-            'At 6,200 rpm the engine and the gearbox input side leave. Since lock-up the tractive force had been spinning them up.',
+            'At 6,200 rpm the engine and the gearbox input side leave. While they were coupled, the tractive force had been spinning them up.',
             'They come back at 3,903 rpm, the lower speed that second gear asks for, so less comes in than went out.',
             'At 6,200 rpm again: the same energy leaves as at the first shift, because only the engine speed counts.',
             'They come back at 4,378 rpm. Third gear is closer to second than second is to first, so more comes back.'
@@ -456,7 +469,7 @@
             var r = D.late.filter(function (x) { return x.hz === Number(lateHz.value); })[0];
             $('late-summary').textContent = lateBuild.value === 'located'
               ? 'Entry: ' + num(r.locatedJ, 1) + ' J. By hand, ½ × 0.20 × 293.215² = 8,597.5 J. The books balance, and the entry is right at every rate.'
-              : 'Entry: ' + num(r.workJ, 1) + ' J, which is ' + num(r.workJ - r.locatedJ, 1) + ' J too much. The books still balance: the kinetic energy uses the same late speed. Change the rate: a true entry would not move.';
+              : 'Entry: ' + num(r.workJ, 1) + ' J, which is ' + num(r.workJ - r.locatedJ, 1) + ' J too much. The books still balance: the kinetic energy uses the same late speed. Change the rate: the true lock-up entry does not move, because the engine speed at lock-up is fixed.';
           }
           [lateHz, lateBuild].forEach(function (s) { s.addEventListener('change', renderLate); });
           P.bindReset($('late-reset'), [], function () { resetSelects([lateHz, lateBuild]); renderLate(); });

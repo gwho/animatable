@@ -13,7 +13,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
-import { LATE_RATES_HZ, bookedEvents, buildCouplingData, lateLockUp, launchLedger } from '../lib/slice-14b-coupling-work-data.mjs';
+import { ILLUSTRATIVE_INERTIA } from '../lib/slice-14a-equivalent-mass-data.mjs';
+import { LATE_RATES_HZ, bookedEvents, buildCouplingData, lateLockUp, launchLedger, loadFaultyPhysics } from '../lib/slice-14b-coupling-work-data.mjs';
 
 const P = await loadPhysics();
 const J = { wheels: 4, input: 0.015, engine: 0.2 };
@@ -99,8 +100,6 @@ describe('Slice 14b: a lock-up noticed at the step end', () => {
       quoted(r.locatedJ, 8597.52, 0.005);
       assert.ok(r.workJ > r.locatedJ);
       assert.ok(r.maxResidualJ < 1e-6, `${r.hz} Hz residual ${r.maxResidualJ}`);
-      // Late by at most one step: Δm·v·a·h, with a rounded up to 6.1 m/s².
-      assert.ok(r.workJ - r.locatedJ < (energyJ(J.engine, (G1 * (7.0548 + 6.1 / r.hz)) / R) - 8597.52) + 0.01);
     }
   });
 });
@@ -178,29 +177,72 @@ describe('Slice 14b, tutorial', () => {
     quoted(0.5 * m1 * v ** 2 - 0.5 * (m1 + dm) * after(0) ** 2, 7156, 0.5);
   });
 
-  it('checks 1 and 4, limits: 2,149.4 J at 1,400 rpm; 33,556.7 J into the engine; 5.2 to 12.9 kJ; at most 244 J late', () => {
+  it('checks 1 and 4, limits: 2,149.4 J at 1,400 rpm; 33,556.7 J into the engine; 5.2 to 12.9 kJ', () => {
     quoted(radPerS(1400), 146.608, 5e-4);
     quoted(energyJ(J.engine, radPerS(1400)), 2149.4, 0.05);
     quoted(energyJ(J.engine, radPerS(6200)), 42154.2, 0.05);
     quoted(energyJ(J.engine, radPerS(6200)) - energyJ(J.engine, radPerS(2800)), 33556.7, 0.05);
     quoted(energyJ(0.12, radPerS(2800)) / 1000, 5.2, 0.05);
     quoted(energyJ(0.3, radPerS(2800)) / 1000, 12.9, 0.05);
-    quoted((345.5 * 7.05 * 6.0) / 60, 244, 0.5);
+  });
+
+  it('L3 bound: 6.56 m/s² before the lock-up gives at most 269 J at 60 Hz, and no late lock-up from 15 to 300 Hz exceeds it', async () => {
+    const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    const ice = store.getMutableState().ice;
+    const ledger = store.getEnergyLedger().ice;
+    const speeds = [0];
+    while (ledger.couplingWorkJ === 0) {
+      store.step(1 / 60);
+      speeds.push(ice.velocityMps);
+    }
+    // The last step contains the lock-up; the one before it is all slip.
+    const a = (speeds.at(-2) - speeds.at(-3)) * 60;
+    quoted(a, 6.56, 0.005);
+    const dm = (J.engine * G1 ** 2) / R ** 2;
+    const v = (radPerS(2800) * R) / G1;
+    const boundJ = (hz) => 0.5 * dm * ((v + 6.56 / hz) ** 2 - v ** 2);
+    quoted(boundJ(60), 269, 0.5);
+    quoted((dm * v * 6.56) / 60, 266, 0.5);
+    const rows = await lateLockUp(Array.from({ length: 286 }, (_, i) => 15 + i));
+    for (const { hz, locatedJ, workJ } of rows) assert.ok(workJ - locatedJ < boundJ(hz) + 1e-6, `${hz} Hz: ${workJ - locatedJ}`);
+    // The bound is tight, and the acceleration after the lock-up (about 5.5 m/s²) would not be one.
+    assert.ok(rows.some(({ hz, locatedJ, workJ }) => workJ - locatedJ > 0.99 * boundJ(hz)));
+  });
+
+  it('limits: lifting to 0.2 at 5.035 m/s sets the engine from 2,800 to 1,998 rpm and books only 4,379.1 J', () => {
+    const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    const ice = store.getMutableState().ice;
+    const ledger = store.getEnergyLedger().ice;
+    while (ice.velocityMps < 5.03) store.step(1 / 60);
+    quoted(ice.velocityMps, 5.035, 5e-4);
+    quoted(ice.engineRpm, 2800, 1e-6);
+    quoted((((G1 * ice.velocityMps) / R) * 60) / (2 * Math.PI), 1998, 0.5);
+    store.setControls({ throttle: 0.2 });
+    store.step(1 / 60);
+    quoted(ledger.couplingWorkJ, 4379.1, 0.05);
   });
 });
 
 describe('Slice 14b, lab', () => {
-  it('lab stage 1: the 2→3 shift nets −22,721.0 J', () => {
-    const [, , , out, back] = bookedEvents(P);
-    quoted(back.velocityMps, 24.6566, 5e-5);
-    quoted((G3 * back.velocityMps) / R, 458.46, 0.005);
-    quoted(out.workJ + back.workJ, -22721.0, 0.05);
+  it('lab stage 1: the 2→3 shift nets −22,721 J and the 3→4 shift −18,998 J', () => {
+    const [, , , out3, back3, out4, back4] = bookedEvents(P, 60, 12);
+    quoted(out3.workJ + back3.workJ, -22721, 0.5);
+    quoted(out4.workJ, -45315.7, 0.05);
+    quoted(back4.velocityMps, 34.7987, 5e-5);
+    quoted((4.55 * back4.velocityMps) / R, 494.79, 0.005);
+    quoted(back4.workJ, 26318, 0.5);
+    quoted(out4.workJ + back4.workJ, -18998, 0.5);
   });
 
   it('lab stage 2: fault A doubles the entry; fault B gives 9,009.5, 8,738.7 and 8,604.8 J', async () => {
     quoted(2 * energyJ(J.engine, radPerS(2800)), 17195.0, 0.05);
     const rows = await lateLockUp();
     for (const [hz, workJ] of [[30, 9009.5], [60, 8738.7], [120, 8604.8]]) quoted(rows.find((r) => r.hz === hz).workJ, workJ, 0.05);
+  });
+
+  it('lab check 3: an upshift noticed late books −45,823.9, −45,328.1 and −45,544.6 J at 30, 60 and 120 Hz', async () => {
+    const late = await loadFaultyPhysics('lateUpshift');
+    for (const [hz, workJ] of [[30, -45823.9], [60, -45328.1], [120, -45544.6]]) quoted(bookedEvents(late, hz)[1].workJ, workJ, 0.05);
   });
 
   it('lab stage 4: the delivery is $4,200 and gains $1,200; booked late, $4,400 and $1,000, and both balance', () => {
