@@ -1,12 +1,12 @@
-# Phase 2 handover (Wave 5 in progress)
+# Phase 2 handover (end of Wave 5)
 
-- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) and finally at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c7) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7). **Updated** 2026-12-23 to describe `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46) (P2 merged, Wave 5 in progress): Wave 5 table, Slice 14 unblocked, settled P2 decisions, next task (§6).
+- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) and finally at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c7) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7). **Updated** 2026-12-23 to describe `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46) (P2 merged, Wave 5 in progress): Wave 5 table, Slice 14 unblocked, settled P2 decisions, next task (§6). **Updated** 2026-12-25 at [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5): Slices 14a and 14b, the Wave 5 retro, model limits (§3), next step (§6) and learner progress (§7).
 - **Purpose:** a fresh agent or contributor can continue Phase 2 from this file and the files it links, without the conversation history.
 - **Status words:** *Done* means merged to `master` with its issue closed. *Decided* means the owner chose and the choice is recorded in the linked file. *Open* means nobody has decided yet.
 
 ## 1. Completed work
 
-Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is five complete waves (0–4), all merged with merge commits per contract R18.7, and Wave 5 in progress (#114 and #118 were squash-merged on the owner's instruction).
+Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5). Waves 0–4 were merged with merge commits per contract R18.7. Wave 5's PRs were squash-merged.
 
 ### Wave 0: foundations (closed 2026-12-14; retro in [`docs/retros/wave-0.md`](../retros/wave-0.md))
 
@@ -89,15 +89,27 @@ Slice 13 was split into 13a and 13b by the owner (R3.4). Later slice numbers are
   - a live manual redeploy (TD-20, open until evidenced) and, separately, a dry run (TD-24). The refused, stale and manual deploy paths are regression-tested only;
   - Firefox, WebKit and screen readers (TD-9, #60). All accessibility and smoke evidence is Chromium only.
 
-### Wave 5: rotating inertia (in progress; owner-approved 2026-12-21)
+### Wave 5: rotating inertia and Slices 14a–14b (closed 2026-12-25; retro in [`docs/retros/wave-5.md`](../retros/wave-5.md))
 
 | Issue | PR | Merge | What it did |
 | --- | --- | --- | --- |
 | W5-5 #113 | #114 | `001c90f` | Pinned, checksum-verified `actionlint` in `static-checks` (pays TD-21) |
 | R4 #115 | #116 | `3e8bcbf` | Rotating-inertia research report: the equation form, and illustrative values with ranges (no value could be sourced) |
 | P2 #117 | #118 | `7e49b46` | Opt-in equivalent mass of rotating parts, `SimParams.inertia`, all 0 by default ([ADR 0013](../adr/0013-equivalent-mass.md)); clutch lock-up and release located inside the step when the engine has inertia; coupling work and rotational kinetic energy in the ledger |
+| P2 records #119 | #120 | `cd8237a` | ADR 0013 accepted; handover and debt register |
+| Slice 14a #121 | #122 | `9ee1025` | Course slice "Why does first gear make the car feel heavier?" (equivalent mass) |
+| Slice 14b #123 | #124 | `7ef3407` | Course slice "Where does the flywheel's energy go?" (coupling work and the energy ledger) |
+| Closure #125 | this PR | – | Wave 5 retro, debt register, handover |
 
-Not done yet: Slice 14, the Wave 5 retro (which must record that some P2 tests were written after the code), and TD-25, which gets its own `fix(physics)` PR.
+Slice 14 was split into 14a and 14b by the owner (R3.4). Later slice numbers are unchanged. TD-25 is not fixed; it gets its own `fix(physics)` PR.
+
+**State of `master` at [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407)** (verified 2026-12-25):
+
+- 478 Vitest tests and 469 script tests pass, and `verify:historical` reproduces 4/4 fixtures.
+- `test:a11y` reports 0 violations on 19 pages, and `test:smoke` 0 problems on 9 lessons, each at 320 and 1280 px (Chromium).
+- `src/` is unchanged since `7e49b46`. Both fingerprints reproduce: `4dec5206…` by default and `b31e07f6…` with the illustrative inertias.
+- The deployed SHA is `7ef3407`, and the 60 live course files equal that commit.
+- Firefox, WebKit and screen readers have not been checked (#60).
 
 **State of `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46)** (verified 2026-12-23):
 
@@ -130,7 +142,7 @@ Not done yet: Slice 14, the Wave 5 retro (which must record that some P2 tests w
 
 ## 2. Remaining work against the Phase 2 roadmap
 
-The roadmap is 19 course slices (08–26) plus a maths primer M1, in three tracks. Track A (08–12) is done. Track B has 13a and 13b; Slice 14 is next. The audits are summarised in §4. Each slice is one course PR and follows the [contract](../specs/phase-2-course-contract.md). Production changes come first, in their own `fix/` or `feat/` PRs (ADR 0006).
+The roadmap is 19 course slices (08–26) plus a maths primer M1, in three tracks. Track A (08–12) is done. Track B has 13a, 13b, 14a and 14b; Slice 15 is next in the roadmap. The audits are summarised in §4. Each slice is one course PR and follows the [contract](../specs/phase-2-course-contract.md). Production changes come first, in their own `fix/` or `feat/` PRs (ADR 0006).
 
 | Track | Slice | Central question | Production PRs that must merge first |
 | --- | --- | --- | --- |
@@ -140,7 +152,8 @@ The roadmap is 19 course slices (08–26) plus a maths primer M1, in three track
 | | 12 | First-order lags done right (exact exponential) | B10 (done, #81). **Done** (#102) |
 | B Vehicle realism | 13a | Which parameter matters most? (elasticity) | feat P1 `SimParams` (done, #69, [ADR 0007](../adr/0007-sim-params.md)). **Done** (#105) |
 | | 13b | Building and interpreting a tornado chart | P1. **Done** (#106) |
-| | 14 | Equivalent mass of rotating parts | P1, feat P2 (done, #118, [ADR 0013](../adr/0013-equivalent-mass.md)). **Next** |
+| | 14a | Why does first gear make the car feel heavier? (equivalent mass) | P1, feat P2 (done, #118, [ADR 0013](../adr/0013-equivalent-mass.md)). **Done** (#122) |
+| | 14b | Where does the flywheel's energy go? (coupling work) | P2. **Done** (#124) |
 | | 15 | Traction limit `min(F, μN)` | P1, **feat P3** |
 | | 16 | Load transfer (RWD vs FWD launch) | P1, P3, **feat P4** |
 | | 17 | Is the simulator right about real cars? (validation in class) | R2 (done) + owner decision on R2 tolerances |
@@ -157,7 +170,7 @@ The roadmap is 19 course slices (08–26) plus a maths primer M1, in three track
 
 Follow-ups that are not slices:
 
-- **Retros.** Waves 0–4 are written ([`wave-4.md`](../retros/wave-4.md) is the latest). Q8 asks for one after each wave.
+- **Retros.** Waves 0–5 are written ([`wave-5.md`](../retros/wave-5.md) is the latest). Q8 asks for one after each wave.
 - **Debt.** Everything known to be unfinished, wrong or unverified is in the [debt register](debt-register.md), with a target wave.
 - **#60** Firefox, WebKit and screen-reader verification. Keep this separate from physics PRs.
 
@@ -191,12 +204,18 @@ Settled decisions, which should not be reopened:
 
 The reasoning for each is in the contract, ADR 0006 and the research reports.
 
+**Limits of the inertia model that later work must respect** ([Wave 5 retro §C](../retros/wave-5.md)):
+
+- Some speed matches are prescribed. The energy difference lies outside the car's account, and the model cannot say how much would accelerate the vehicle and how much would dissipate as heat. Do not call it heat.
+- A closed ledger shows that the entries agree with each other, not that their timing is right.
+- Every inertia value is illustrative.
+
 ## 4. Dependencies, blockers and recommended order
 
 **Blockers:**
 
 - Track A is complete. The Track A audit (owner's planning notes, `wave-4/closure/track-a-audit.md`) finds Slices 08–12 complete and live; the Track B audit (`wave-4/closure/track-b-audit.md`) finds 13a and 13b complete and live. Neither has learner evidence yet.
-- Slice 14 is unblocked: feat P2 is merged and verified.
+- Slices 14a and 14b are complete and live. Slice 15 needs feat P3 first.
 - Track B and the battery slices are unblocked (P1 merged).
 - Slice 17 waits on the tolerance decision.
 - Slices 22–24 wait on the Motor v2 decision.
@@ -204,7 +223,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 **Recommended order:**
 
-1. **Wave 5**, remaining: Slice 14, then the retro (§6).
+1. Plan Wave 6 with the owner in a new thread (§6).
 2. Pay the high-severity items in the [debt register](debt-register.md) before the slices that depend on them.
 3. Ask the owner for the Motor v2 and tolerance decisions while Track A runs, so Slices 17 and 21–22 are not stalled.
 4. Track B (13–18), then Track C (19–20, M1, 21–26). M1 can be written any time before 21.
@@ -235,27 +254,27 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 | [`docs/research/`](../research/README.md) | R1–R3 reports, template, experiments |
 | [`docs/adr/0012-deploy-only-ci-verified-commits.md`](../adr/0012-deploy-only-ci-verified-commits.md) | Deploy gating, concurrency, manual redeploy and dry run |
 | [`docs/adr/0010-ice-shift-events-split-the-step.md`](../adr/0010-ice-shift-events-split-the-step.md), [`0011`](../adr/0011-energy-ledger-per-sub-interval.md) | Wave 3 physics decisions: shift events split the step; the energy ledger |
-| [`docs/retros/wave-0.md`](../retros/wave-0.md) to [`wave-4.md`](../retros/wave-4.md) | Findings F-1 to F-15, W1-1 to W1-5, W2-1 to W2-8, W3-1 to W3-10, W4-1 to W4-6 and their status |
+| [`docs/retros/wave-0.md`](../retros/wave-0.md) to [`wave-5.md`](../retros/wave-5.md) | Findings F-1 to F-15, W1-1 to W1-5, W2-1 to W2-8, W3-1 to W3-10, W4-1 to W4-6, W5-1 to W5-8 and their status |
 | [`docs/handover/debt-register.md`](debt-register.md) | Outstanding technical and educational debt, with targets |
 | [`scripts/historical/`](../../scripts/historical/) and `npm run verify:historical` | Frozen "before" results and how to regenerate them from pinned commits (R20.6) |
 | [`docs/agents/issue-tracker.md`](../agents/issue-tracker.md), [`domain.md`](../agents/domain.md) | Issue conventions (draft-first, no triage labels) and domain context |
 | [`GLOSSARY.md`](../../GLOSSARY.md) | Canonical terms; new terms go here in the same PR |
 | [`course/tutorials/11-cliffs-shifts-and-events.md`](../../course/tutorials/11-cliffs-shifts-and-events.md) | The most complete Phase 2 slice: full R12.1, fixtures, sabotage experiments, tested hand ports |
 
-## 6. Recommended next implementation task
+## 6. Next step
 
-**Slice 14, "Why does first gear make the car feel heavier?"**, a course PR on the merged P2 (`7e49b46`). The owner approved its planning and test-first development on 2026-12-23. Rules he set:
+Wave 5 is complete once its closure PR is merged. **Wave 6 is not planned.** The owner plans it in a new thread, and nothing starts before he approves it.
 
-- its own course PR, with no production change, under the full contract;
-- every inertia is labelled illustrative (R4 found no sourced value);
-- if the reading estimate is above 80 minutes, he sees the proposed split before the complete slice is built;
-- the merge needs his separate approval.
+Open items that Wave 6 planning can draw on, in no order of priority:
 
-After it: the Wave 5 retro, which covers the test-first deviations in P2 and reviews the existing timing artifacts (TD-22), and TD-25 in its own `fix(physics)` PR once approved. A separate timing-trend script stays deferred unless the retro's evidence justifies it. TD-20 (live manual redeploy) and TD-24 (dry run) still need the owner.
+- TD-25, the upshift onset missed at an exact landing: its own `fix(physics)` PR, not yet approved;
+- TD-26, the two slow tests;
+- feat P3 (traction limit) and Slice 15, the next slice in Track B;
+- the Motor v2 and validation-tolerance decisions (§3).
+
+Tracked separately: #60 (Firefox, WebKit and screen readers). Owner actions: TD-20 (live manual redeploy) and TD-24 (dry run).
 
 Each PR merges only with the owner's explicit approval.
-
-*Wave 4 (approved 2026-12-19) is complete: see §1.*
 
 ### Rules for a `feat(physics)` PR (owner's Q6 policy, not otherwise written in the repository)
 
@@ -271,6 +290,6 @@ Each PR merges only with the owner's explicit approval.
 
 The owner is learning to read, review and write this code. Each meaningful PR comes with a companion lesson in the project conversation (not in `src/` or `course/`): problem, concepts, guided reading order with permalinks, a code walkthrough, a hand-traced example, how to read the tests, three exercises done in a scratch folder outside the repository, and three check questions. Exercises never block development.
 
-Wave 3's companion lessons were 4–9 (B8, B10, B9, the energy ledger, Slice 10, Slice 11). Lessons 7 and 9 are interactive pages that embed the real physics. Wave 4 added Track B programming lessons 11 (numerical differentiation, sweeps, regression tests) and 12 (sorting, transforms, charts; interactive). All live in the owner's learning workspace (`learning-workspace/`, outside the repository), with a learning record and the Track A assessment (Slices 08–12; questions, progressive hints and a marking guide, no solutions until attempted). Keep the workspace, lessons and assessment records as they are; learner assessment is independent of development and never blocks a PR.
+Wave 3's companion lessons were 4–9 (B8, B10, B9, the energy ledger, Slice 10, Slice 11). Lessons 7 and 9 are interactive pages that embed the real physics. Wave 4 added Track B programming lessons 11 (numerical differentiation, sweeps, regression tests) and 12 (sorting, transforms, charts; interactive). Wave 5 added Track B lessons 13 (reading a research experiment) and 14 (from a physical equation to production code); §13 of lesson 14 is an exercise on energy transferred, dissipated or outside the accounting boundary. All live in the owner's learning workspace (`learning-workspace/`, outside the repository), with a learning record and the Track A assessment (Slices 08–12; questions, progressive hints and a marking guide, no solutions until attempted). Keep the workspace, lessons and assessment records as they are; learner assessment is independent of development and never blocks a PR.
 
 **Recorded competence:** every topic is at "introduced". No exercise or assessment answer has been submitted yet, so nothing is recorded as practised or demonstrated. A topic moves up only on evidence the owner produces independently. **Time budgets** in the slices are author or reading-rate estimates; the learning record's "Actual" column is filled only from the owner's attempts.
