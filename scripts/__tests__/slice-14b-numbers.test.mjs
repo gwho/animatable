@@ -166,7 +166,7 @@ describe('Slice 14b, tutorial', () => {
     for (const [key, value] of Object.entries(table)) quoted(l[key], value, 0.5, key);
   });
 
-  it('Equation 2: matched speeds leave 7.0548 m/s; an engine at rest gives 5.8719 m/s and destroys 7,156 J', () => {
+  it('Equation 2: matched speeds leave 7.0548 m/s; an engine at rest gives 5.8719 m/s and dissipates 7,156 J', () => {
     const v = (radPerS(2800) * R) / G1;
     const m1 = 1650 + (J.wheels + J.input * G1 ** 2) / R ** 2;
     const dm = (J.engine * G1 ** 2) / R ** 2;
@@ -220,6 +220,7 @@ describe('Slice 14b, tutorial', () => {
     store.setControls({ throttle: 0.2 });
     store.step(1 / 60);
     quoted(ledger.couplingWorkJ, 4379.1, 0.05);
+    quoted(energyJ(J.engine, radPerS(2800)) - ledger.couplingWorkJ, 4218.4, 0.05);
   });
 });
 

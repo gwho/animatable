@@ -159,7 +159,7 @@ $$v_{after} = \frac{m_{before}\,v + \dfrac{J G}{r}\,\omega_e}{m_{before} + \dfra
 
 <details><summary>Answer</summary>
 
-Matched: the top becomes $\big(m_{before} + J G^2/r^2\big)v$, so $v_{after} = v$. **No jolt.** Standing still: $v_{after} = \dfrac{m_{before}}{m_{after}}\,v$ = 7.0548 × 1,714.97/2,060.46 = **5.8719 m/s**, a jolt of 1.18 m/s that destroys 7,156 J.
+Matched: the top becomes $\big(m_{before} + J G^2/r^2\big)v$, so $v_{after} = v$. **No jolt.** Standing still: $v_{after} = \dfrac{m_{before}}{m_{after}}\,v$ = 7.0548 × 1,714.97/2,060.46 = **5.8719 m/s**, a jolt of 1.18 m/s that dissipates 7,156 J of mechanical energy.
 
 The second case is what you get if you "conserve $m_{eq}v$". It silently assumes that the engine was not turning. At lock-up it turns at 2,800 rpm.
 
@@ -254,9 +254,9 @@ At 60 Hz, $a h$ = 0.1093 m/s and the bound is **269 J** (the short form gives 26
 - **Sign conventions:** energy into the car's account is positive. $v^2$ has no sign, so the rule is the same in reverse.
 - **The inertias are illustrative, not sourced.** Coupling work grows in proportion to $J$: with R4's engine range, 0.12 to 0.30 kg·m², the lock-up brings 5.2 to 12.9 kJ.
 - **Where the energy goes after a part leaves is not modelled** (**engineering assumption**, ADR 0013 §3). During a shift the model *prescribes* the engine's speed, from 6,200 to 3,903 rpm. The engine alone loses 25,450 J there. In a real car that becomes friction and pumping losses in the engine, heat in the clutch and synchroniser, or a push on the car if the clutch bites early. The model gives no split.
-- **Speed matching is often imposed.** At the end of a shift the engine arrives at exactly the right speed. If you lift the throttle while the clutch slips, the model lowers its slip speed, and the clutch can lock at once: the engine is then *set* to the gearbox's speed. Lift from full to 0.2 at 5.035 m/s and the engine drops from 2,800 to 1,998 rpm. It held 8,597.5 J, but only 4,379.1 J is booked. The rest would be clutch heat and a jolt in a real car, and here it is not accounted for (ADR 0013 §3, S3).
+- **Speed matching is often imposed.** At the end of a shift the engine arrives at exactly the right speed. If you lift the throttle while the clutch slips, the model lowers its slip speed, and the clutch can lock at once: the engine is then *set* to the gearbox's speed. Lift from full to 0.2 at 5.035 m/s and the engine drops from 2,800 to 1,998 rpm. It held 8,597.5 J, but only 4,379.1 J is booked. The difference, 4,218.4 J, is a change in the engine's rotational energy that the model *prescribes*, outside the car's account. In a real drivetrain, some of it could accelerate the vehicle and some could dissipate as heat. The model cannot determine that allocation (ADR 0013 §3, S3).
 - **Numerical stability:** the ledger entry feeds nothing back into the motion, so it cannot make a run unstable. The mass updated beside it does: the next forces act on the new $m_{eq}$. That is why a lock-up noticed late makes the motion slightly wrong too, not only the books.
-- **Where it stops being reliable, shown:** when the speeds do not match. With an engine at standstill, Equation 1 would still say +8,597.5 J; Equation 2 says that the speed falls to 5.87 m/s and the account *loses* 7,156 J.
+- **Where it stops being reliable, shown:** when the speeds do not match. With an engine at standstill, Equation 1 would still say +8,597.5 J; Equation 2 says that the speed falls to 5.87 m/s and 7,156 J of mechanical energy is dissipated.
 
 ## Check 4 (end of increment 4): check yourself
 
