@@ -26,6 +26,14 @@ A cumulative reference for Phase 2: every maths concept the course uses, in one 
 - **In code:** `equivalentMassKg`, [`equivalentMass.ts` L60–71](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/equivalentMass.ts#L60-L71); reproduced by *Slice 14a: equivalent mass by hand* in `scripts/__tests__/slice-14a-numbers.test.mjs`.
 - **Taught in:** [Slice 14a](../index.html#slice-14a). **Builds on:** kinetic energy (Slice 10).
 
+### The energy of a jump: coupling work (Slice 14b)
+
+- **Used for:** keeping an energy ledger balanced when a part joins or leaves the moving system in an instant.
+- **Statement:** if $E = \tfrac12 m v^2$ and $m$ jumps by $\Delta m$ while $v$ stays the same, then $\Delta E = \tfrac12\,\Delta m\,v^2$, taken at the $v$ **of that instant** (an **exact identity**). For a part at ratio $G$ it equals $\tfrac12 J(\omega_{after}^2 - \omega_{before}^2)$ in the car's account. That $v$ stays the same needs matched speeds, an **engineering assumption** of the model at every shift.
+- **Units:** kg·(m/s)² = J. Positive: energy into the account.
+- **In code:** `addCouplingChange`, [`energyLedger.ts` L136–139](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/energyLedger.ts#L136-L139); reproduced by *Slice 14b: the five coupling changes of a full-throttle launch* in `scripts/__tests__/slice-14b-numbers.test.mjs`.
+- **Taught in:** [Slice 14b](../index.html#slice-14b). **Builds on:** A quadratic quantity through a ratio: equivalent mass.
+
 ## Functions and rates of change
 
 ### Rate of change as change over time (Slice 08)

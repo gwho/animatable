@@ -328,7 +328,7 @@ The mass of a car without rotating parts that would have the same kinetic energy
 
 The energy $W_{cpl} = \tfrac12\,\Delta m_{eq}\,v^2$ (J) carried into the car's energy boundary when a rotating part starts turning with the wheels (positive) or out of it when the part stops (negative), taken at the speed of that instant. It is a transfer across the boundary, not established heat: the model has no clutch impulse and no synchroniser loss. Not to be confused with Constraint Work, $W_c$.
 
-*Code:* `addCouplingChange` in `src/physics/energyLedger.ts`; tested in `src/physics/__tests__/rotatingInertia.test.ts`.
+*Code:* `addCouplingChange` in `src/physics/energyLedger.ts`; tested in `src/physics/__tests__/rotatingInertia.test.ts`. Taught in [Slice 14b](course/tutorials/14b-where-does-the-flywheels-energy-go.md).
 
 ## Rotational Kinetic Energy
 

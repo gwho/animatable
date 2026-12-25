@@ -111,9 +111,9 @@ Equivalent mass: spinning parts as kilograms, why the gear ratio counts twice, a
 
 ## Slice 14b: Where Does the Flywheel's Energy Go?
 
-Coupling work: the energy that moves when a spinning part joins or leaves the car, at each shift and at clutch lock-up. Follows Slice 14a.
+Coupling work: the energy that moves when a spinning part joins or leaves the car, at each shift and at clutch lock-up, and what a balanced ledger does and does not prove. All inertias are illustrative. Follows Slice 14a.
 
-Coming soon
+[Tutorial](tutorials/14b-where-does-the-flywheels-energy-go.md) · [Lesson](lessons/0014b-where-does-the-flywheels-energy-go.html) · [Lab](labs/14b-where-does-the-flywheels-energy-go-lab.md) · Issue #123
 
 ## Slice 15: The Traction Limit
 
