@@ -96,7 +96,6 @@ Slice 13 was split into 13a and 13b by the owner (R3.4). Later slice numbers are
 | W5-5 #113 | #114 | `001c90f` | Pinned, checksum-verified `actionlint` in `static-checks` (pays TD-21) |
 | R4 #115 | #116 | `3e8bcbf` | Rotating-inertia research report: the equation form, and illustrative values with ranges (no value could be sourced) |
 | P2 #117 | #118 | `7e49b46` | Opt-in equivalent mass of rotating parts, `SimParams.inertia`, all 0 by default ([ADR 0013](../adr/0013-equivalent-mass.md)); clutch lock-up and release located inside the step when the engine has inertia; coupling work and rotational kinetic energy in the ledger |
-
 | P2 records #119 | #120 | `cd8237a` | ADR 0013 accepted; handover and debt register |
 | Slice 14a #121 | #122 | `9ee1025` | Course slice "Why does first gear make the car feel heavier?" (equivalent mass) |
 | Slice 14b #123 | #124 | `7ef3407` | Course slice "Where does the flywheel's energy go?" (coupling work and the energy ledger) |
