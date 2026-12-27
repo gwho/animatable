@@ -15,6 +15,7 @@ on:
     paths:
       - scripts/historical/**
       - scripts/verify-historical.mjs
+      - scripts/lib/bounded-loop.mjs
       - scripts/lib/physics-bundle.mjs
 
 permissions:

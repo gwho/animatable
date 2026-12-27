@@ -3,8 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decideDeploy } from '../ci/deploy-gate.mjs';
-import { collectTimings, overBudget, summaryMarkdown, toCsv } from '../ci/test-timings.mjs';
+import { collectTimings, overBudget, summaryMarkdown, toCsv, unmatchedBudgets } from '../ci/test-timings.mjs';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -206,15 +208,53 @@ test('timings: slowest first, with file names; a listed test uses its own budget
   assert.match(summaryMarkdown(rows, []), /3 tests, 18\.6 s summed\. No test is over its budget\./);
 });
 
-test('timings: every listed budget names a real test with that explicit timeout, budget = half of it', () => {
-  const budgets = JSON.parse(readFileSync(new URL('../ci/test-timing-budgets.json', import.meta.url), 'utf8'));
-  assert.equal(budgets.defaultBudgetMs, 2500); // half of Vitest's default 5,000 ms
-  for (const t of budgets.tests) {
-    const source = readFileSync(new URL(`../../src/physics/__tests__/${t.file}`, import.meta.url), 'utf8');
-    assert.ok(source.includes(`it('${t.title}'`), t.title);
-    assert.ok(source.includes(`}, ${t.timeoutMs.toLocaleString('en-US').replaceAll(',', '_')});`), `${t.file}: timeout ${t.timeoutMs}`);
-    assert.equal(t.budgetMs, t.timeoutMs / 2);
+/** Vitest's own default timeout. A test that differs from it must have a listed budget. */
+const VITEST_DEFAULT_TIMEOUT_MS = 5000;
+
+/**
+ * Every test Vitest collects, as { file, title, timeoutMs }, without running any. Asking
+ * Vitest covers each way to set a timeout and each title made in a loop or by `it.each`.
+ * `task.timeout` is not documented API: the check below fails if an upgrade removes it.
+ */
+async function collectTests() {
+  const { createVitest } = await import('vitest/node');
+  const vitest = await createVitest('test', { root: fileURLToPath(new URL('../..', import.meta.url)), watch: false, reporters: [{}] });
+  try {
+    const { testModules, unhandledErrors } = await vitest.collect(undefined, { staticParse: false });
+    assert.deepEqual(unhandledErrors, []);
+    return testModules.flatMap((m) => {
+      assert.deepEqual(m.errors(), [], m.moduleId);
+      return [...m.children.allTests()].map((t) => ({ file: basename(m.moduleId), title: t.name, timeoutMs: t.task.timeout }));
+    });
+  } finally {
+    await vitest.close();
   }
+}
+
+/** Budgets that should be listed: every test with a timeout of its own, at half of it. */
+const expectedBudgets = (tests) =>
+  tests.filter((t) => t.timeoutMs !== VITEST_DEFAULT_TIMEOUT_MS).map((t) => ({ ...t, budgetMs: t.timeoutMs / 2 }));
+
+test('timings: the budgets are exactly the tests with their own timeout, at half of it (TD-26)', async () => {
+  const budgets = JSON.parse(readFileSync(new URL('../ci/test-timing-budgets.json', import.meta.url), 'utf8'));
+  assert.equal(budgets.defaultBudgetMs, VITEST_DEFAULT_TIMEOUT_MS / 2);
+  const tests = await collectTests();
+  assert.ok(tests.length > 400, `only ${tests.length} tests collected`);
+  for (const t of tests) assert.ok(Number.isFinite(t.timeoutMs) && t.timeoutMs > 0, `${t.file}: "${t.title}" has timeout ${t.timeoutMs}`);
+  const sorted = (list) => list.map((t) => JSON.stringify([t.file, t.title, t.timeoutMs, t.budgetMs])).sort();
+  assert.deepEqual(sorted(budgets.tests), sorted(expectedBudgets(tests)));
+});
+
+test('timings: no global timeout, so one slow test cannot raise the limit of the rest', () => {
+  const config = readFileSync(new URL('../../vitest.config.ts', import.meta.url), 'utf8');
+  const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.doesNotMatch(config + JSON.stringify(scripts) + readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'), /(test|hook)-?timeout/i);
+});
+
+test('timings: a listed budget that no test in the report uses is named', () => {
+  const rows = [{ file: 'a.test.ts', shortTitle: 'kept' }];
+  const tests = [{ file: 'a.test.ts', title: 'kept' }, { file: 'a.test.ts', title: 'renamed' }];
+  assert.deepEqual(unmatchedBudgets(rows, { tests }).map((t) => t.title), ['renamed']);
 });
 
 // --- actionlint in static-checks (Wave 5, W5-5, #113; pays TD-21)

@@ -284,6 +284,7 @@ describe('energy ledger: reverse, direction changes and B2', () => {
     store.setGearSelector('N');
     const st = store.getMutableState();
     let coastSteps = 0;
+    // bounded: at most 13,500 passes; the two checks after it fail if the cars still roll
     while ((st.ice.velocityMps !== 0 || st.ev.velocityMps !== 0) && coastSteps < 300 * 45) {
       runClosed(store, 1 / 45, 1);
       coastSteps += 1;

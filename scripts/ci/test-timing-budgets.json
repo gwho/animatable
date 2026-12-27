@@ -1,7 +1,67 @@
 {
-  "comment": "Advisory slowdown warnings (Wave 4 W4-2; Wave 3 retro: separate correctness from performance monitoring, no global timeout increases). A test warns when it takes more than half its timeout: defaultBudgetMs is half of Vitest's default 5 s timeout; a test with its own timeout is listed here with half of that. Warnings never fail CI.",
+  "comment": "Advisory slowdown warnings (Wave 4 W4-2; Wave 3 retro: separate correctness from performance monitoring, no global timeout increases). A test warns when it takes more than half its timeout: defaultBudgetMs is half of Vitest's default 5 s timeout; every test with its own timeout is listed here with half of that (ci-gates.test.mjs fails if one is missing, TD-26). Warnings never fail CI.",
   "defaultBudgetMs": 2500,
   "tests": [
+    {
+      "file": "rotatingInertiaConvergence.test.ts",
+      "title": "finite steps: the store’s ratio misses m_eq/m by a first-order error, 3.9e-5 at 60 Hz",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaConvergence.test.ts",
+      "title": "0–100 km/h: every ratio in [1.8, 2.2], and rates that do not divide the shift sit on the same error line",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaConvergence.test.ts",
+      "title": "400 m time and trap speed: every ratio in [1.8, 2.2]",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaConvergence.test.ts",
+      "title": "launch through lock-up and three upshifts, 10 s, both cars",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaConvergence.test.ts",
+      "title": "without engine inertia the delay costs nothing: ratios are 2",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaConvergence.test.ts",
+      "title": "against the exact solution: order 1 ± 0.1, always early, error below 0.35·h; the fitted limit agrees",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaEvents.test.ts",
+      "title": "every pair of car state and control change, at speeds around each gear’s clutch target: 0.2 s of shift left",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaEvents.test.ts",
+      "title": "every pair of car state and control change, at speeds around each gear’s clutch target: 0.01 s of shift left",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaEvents.test.ts",
+      "title": "every pair of car state and control change, at speeds around each gear’s clutch target: 0 s of shift left",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
+    {
+      "file": "rotatingInertiaEvents.test.ts",
+      "title": "every pair of car state and control change: the whole grid finds clutch crossings and shift ends",
+      "timeoutMs": 30000,
+      "budgetMs": 15000
+    },
     {
       "file": "shiftEvent.test.ts",
       "title": "no event is skipped or applied twice: same shifts, same order, at every rate from 30 to 7,680 Hz",
