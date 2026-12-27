@@ -17,6 +17,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
+import { stepUntil } from '../lib/bounded-loop.mjs';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
 import { buildCliffData, readBeforeFixture } from '../lib/slice-11-cliff-data.mjs';
 
@@ -268,7 +269,7 @@ describe('Slice 11: the quarter mile and B9 in the event table', () => {
     const st = s.getMutableState();
     let t = 0;
     let scheme = null;
-    while (st.ev.quarterMile === null) {
+    const recordStep = () => {
       const x0 = st.ev.distanceM;
       const v0 = st.ev.velocityMps;
       s.step(1 / 60);
@@ -277,7 +278,12 @@ describe('Slice 11: the quarter mile and B9 in the event table', () => {
         scheme = t + (-v0 + Math.sqrt(v0 * v0 + 2 * a * (400 - x0))) / a;
       }
       t += 1 / 60;
-    }
+    };
+    stepUntil(() => st.ev.quarterMile !== null, recordStep, {
+      maxSteps: 60 * 60,
+      what: 'EV 400 m record at 1/60 s (limit 60 s)',
+      describe: () => `x ${st.ev.distanceM} m, v ${st.ev.velocityMps} m/s`,
+    });
     quoted(st.ev.quarterMile.timeS, 13.343745, 5e-7);
     quoted((scheme - st.ev.quarterMile.timeS) * 1e6, 1.12, 0.005);
   });

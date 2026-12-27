@@ -14,6 +14,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { stepUntil, stepsWithin } from './bounded-loop.mjs';
 import { loadPhysics } from './physics-bundle.mjs';
 
 export const KMH_100_MPS = 100 / 3.6;
@@ -38,6 +39,9 @@ export function readBeforeFixture() {
   return JSON.parse(readFileSync(FIXTURE, 'utf8'));
 }
 
+/** Longest simulated run (s): a full-throttle 400 m takes about 13 to 20 s (TD-26). */
+const RUN_LIMIT_S = 120;
+
 /**
  * Both cars from rest at full throttle with `vehicle` overrides, stepped at `hz` until both
  * have a 400 m record: { ev: { t100, et, trap }, ice: { … } }. t100 is interpolated linearly
@@ -50,7 +54,7 @@ export function runMetrics(P, vehicle = {}, hz = 60) {
   const out = { ev: {}, ice: {} };
   const prev = { ev: 0, ice: 0 };
   let t = 0;
-  while (state.ev.quarterMile === null || state.ice.quarterMile === null) {
+  const stepAndTime = () => {
     store.step(dt);
     t += dt;
     for (const car of CARS) {
@@ -58,7 +62,12 @@ export function runMetrics(P, vehicle = {}, hz = 60) {
       if (out[car].t100 === undefined && v >= KMH_100_MPS) out[car].t100 = t - dt + (dt * (KMH_100_MPS - prev[car])) / (v - prev[car]);
       prev[car] = v;
     }
-  }
+  };
+  stepUntil(() => state.ev.quarterMile !== null && state.ice.quarterMile !== null, stepAndTime, {
+    maxSteps: stepsWithin(RUN_LIMIT_S, dt),
+    what: `both 400 m records with vehicle ${JSON.stringify(vehicle)} at ${hz} Hz (limit ${RUN_LIMIT_S} s)`,
+    describe: () => CARS.map((car) => `${car} x ${state[car].distanceM} m, v ${state[car].velocityMps} m/s`).join('; '),
+  });
   for (const car of CARS) {
     out[car].et = state[car].quarterMile.timeS;
     out[car].trap = state[car].quarterMile.trapSpeedMps;

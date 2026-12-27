@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { simulateUntil, stepUntil, stepsWithin } from './lib/bounded-loop.mjs';
 import { loadPhysicsFrom } from './lib/physics-bundle.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -90,6 +91,8 @@ function freeRevRun(P, hz) {
 /** Mass-elasticity probe: relative mass perturbations h (central difference uses m₀(1 ± h)). */
 const MASS_PERTURBATIONS = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1];
 const KMH_100_MPS = 100 / 3.6;
+/** Longest simulated run (s) of a fixture generator; the runs take about 13 to 15 s (TD-26). */
+const RUN_LIMIT_S = 120;
 
 /**
  * Both default cars at full throttle from rest with the vehicle mass set to `massKg`, stepped at
@@ -101,7 +104,7 @@ function zeroTo100(P, massKg) {
   const out = {};
   const prev = { ev: 0, ice: 0 };
   let t = 0;
-  while (out.ev === undefined || out.ice === undefined) {
+  const stepAndTime = () => {
     store.step(P.FIXED_DT);
     t += P.FIXED_DT;
     for (const car of ['ev', 'ice']) {
@@ -109,7 +112,12 @@ function zeroTo100(P, massKg) {
       if (out[car] === undefined && v >= KMH_100_MPS) out[car] = t - P.FIXED_DT + (P.FIXED_DT * (KMH_100_MPS - prev[car])) / (v - prev[car]);
       prev[car] = v;
     }
-  }
+  };
+  stepUntil(() => out.ev !== undefined && out.ice !== undefined, stepAndTime, {
+    maxSteps: stepsWithin(RUN_LIMIT_S, P.FIXED_DT),
+    what: `both cars to 100 km/h at ${massKg} kg (limit ${RUN_LIMIT_S} s)`,
+    describe: () => `EV v ${state.ev.velocityMps} m/s, ICE v ${state.ice.velocityMps} m/s`,
+  });
   return out;
 }
 
@@ -128,7 +136,11 @@ export const FIXTURES = [
       const runs = SUBDIVISIONS.map((n) => {
         const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
         const { ev, ice } = store.getMutableState();
-        while (ev.quarterMile === null || ice.quarterMile === null) store.step(P.FIXED_DT / n);
+        simulateUntil(store, P.FIXED_DT / n, () => ev.quarterMile !== null && ice.quarterMile !== null, {
+          limitS: RUN_LIMIT_S,
+          what: 'both 400 m records',
+          describe: () => `EV x ${ev.distanceM} m, ICE x ${ice.distanceM} m`,
+        });
         return { ev: ev.quarterMile.timeS, ice: ice.quarterMile.timeS };
       });
       return {

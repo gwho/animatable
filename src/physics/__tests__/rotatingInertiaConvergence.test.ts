@@ -19,6 +19,7 @@ function make(controls: Partial<SimulationControls>, inertia: Partial<typeof ILL
 function passTime(store: SimulationStore, car: 'ice' | 'ev', target: number, dt: number): number {
   const st = store.getMutableState();
   const up = target > st[car].velocityMps;
+  // bounded: throws after 400 s of simulated time
   for (;;) {
     const [t, v] = [st.timeS, st[car].velocityMps];
     store.step(dt);
@@ -116,6 +117,7 @@ describe('T17: the ICE converges at first order through lock-up, shifts and rele
       };
       const first = build();
       let steps = 0;
+      // bounded: throws after 60 s of simulated time
       while (first.getMutableState().ice.velocityMps > target) {
         first.step(1 / hz);
         steps += 1;
