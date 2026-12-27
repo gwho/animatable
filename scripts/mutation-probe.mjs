@@ -105,6 +105,10 @@ export const MUTANTS = [
  ['M63 clutch search trusts a shift that a control cancels', 'simulationStore.ts', 'locatesClutch && !wasShifting', 'locatesClutch && !ice.isShifting'],
  ['M64 onset search ruled out by the gear before a downshift', 'simulationStore.ts', ' || leavesIceTopGear(ice, input)', ''],
  ['M65 onset searched through a change of direction', 'simulationStore.ts', '!(a > 0) || ice.velocityMps < -ZERO_VELOCITY_EPSILON', '!(a > 0)'],
+ // M66–M68 (TD-25, #131): the one definition of "has reached the upshift speed".
+ ['M66 onset at the step start compares recomputed rpm (the TD-25 bug)', 'drivetrain.ts', 'hasReachedIceUpshift(state.gear, v)) {', 'coupled(state.gear) >= ICE_UPSHIFT_RPM) {'],
+ ['M67 upshift reached v>=v* -> v>v*', 'drivetrain.ts', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear)', 'finiteOr(velocityMps, 0) > iceUpshiftSpeedMps(gear)'],
+ ['M68 upshift reached within a tolerance of 1e-12', 'drivetrain.ts', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear)', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear) * (1 - 1e-12)'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */
