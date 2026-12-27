@@ -287,7 +287,7 @@ describe('Slice 11: the quarter mile and B9 in the event table', () => {
     quoted(st.ev.quarterMile.timeS, 13.343745, 5e-7);
     quoted((scheme - st.ev.quarterMile.timeS) * 1e6, 1.12, 0.005);
   });
-  it('B9 onset at the step end: rpm recomputed from v* is 9.1e-13 below 6,200 in gears 2 and 4, so the drivetrain\'s own check would miss it', () => {
+  it('B9 onset at the step end: rpm recomputed from v* is 9.1e-13 below 6,200 in gears 2 and 4, so a check on the recomputed rpm would miss it (the drivetrain\'s own, until TD-25)', () => {
     const diff = [1, 2, 3, 4, 5].map((g) => P.wheelCoupledRpm(P.iceUpshiftSpeedMps(g), 1, P.getIceGearRatio(g) * P.ICE_FINAL_DRIVE) - P.ICE_UPSHIFT_RPM);
     assert.ok(diff[1] < 0 && diff[3] < 0, `gears 2, 4: ${diff}`);
     assert.ok(diff[0] >= 0 && diff[2] >= 0 && diff[4] >= 0, `gears 1, 3, 5: ${diff}`);

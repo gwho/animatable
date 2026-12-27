@@ -29,7 +29,6 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 | TD-12 | Drivetrain efficiency multiplies when power flows from wheel to motor | Audit F19 | Medium (latent until regen) | B11, before Slice 18 |
 | TD-13 | No traction limit: launches exceed μN | Audit F21 | Taught as a limitation | feat P3, Slice 15 |
 | TD-14 | No rotational inertia by default. Opt-in since P2 (#118, ADR 0013) and taught in Slices 14a and 14b. Engine speed is still prescribed during slip and shifts, so the model cannot say how the energy of an imposed speed match divides between acceleration and heat | Audit F22; Wave 5 retro §C | Taught as a limitation | No slice planned |
-| TD-25 | An upshift is missed for one step when a step starts exactly at the 6,200 rpm speed in 2nd or 4th: `iceUpshiftSpeedMps(2)` turns the engine at 6,199.999999999999 rpm by rounding, so neither the search nor the drivetrain starts it. Repro: full throttle in 2nd, `setVehicleSpeed(iceUpshiftSpeedMps(2))`, `step(0.1)`. Default parameters; since B9 | Independent review of #118 | Low: the onset is at most one step late and only an exact landing reaches it | Own `fix(physics)` PR; may move pinned results (R20.5) |
 | TD-15 | No brakes, regen or engine braking | Audit F23 | Taught as a limitation | feat P5, Slice 18 |
 | TD-16 | Ideal 800 V bus | Audit F24 | Taught as a limitation | feat P6, Slice 19 |
 | TD-17 | The EV cliff is the R = L = 0 idealisation | D2, CLAUDE.md | Taught as a limitation | Motor v2 (Slice 22) |
@@ -50,6 +49,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 ## 4. Paid in Wave 6
 
 - TD-26 slow and unbounded tests: every wait for a simulated event in the test code has a limit and reports the car's state when it fails, with a guard that parses the test code for new open loops; the 864-case grid is split in three with its cases unchanged; every test with its own timeout has a listed budget, and a gate test compares that list with the timeouts Vitest itself collects. No timeout was raised.
+- TD-25 missed upshift at an exact landing (#131): a step that starts exactly at the upshift speed of 2nd or 4th now starts the shift. Before, it was missed for one step, or altogether if the car was slowing; 1st gear, while coasting, shifted one double early. The store's search and the drivetrain ask one function, `hasReachedIceUpshift`, which compares speeds. The entry said that only an exact landing reaches the bug; an ordinary step can land there by rounding, though very rarely (its length must fall in a window of about 1e-16 to 5e-15 s), so `setVehicleSpeed` was not needed. Both fingerprints are unchanged.
 
 ## 5. Paid in Wave 5
 

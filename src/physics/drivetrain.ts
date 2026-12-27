@@ -119,6 +119,19 @@ export function iceUpshiftSpeedMps(gear: number): number {
   return (rpmToRadPerS(ICE_UPSHIFT_RPM) * WHEEL_RADIUS_M) / (getIceGearRatio(gear) * ICE_FINAL_DRIVE);
 }
 
+/**
+ * True when a forward speed has reached `gear`'s upshift speed. The one definition
+ * of "at 6,200 rpm": the store's event search and stepIceDrivetrain both ask here,
+ * so a step that starts at v* is always one side's or the other's to shift (TD-25).
+ * It compares speeds. The engine speed recomputed from v* can round to
+ * 6,199.999999999999 rpm (2nd and 4th), so comparing that with 6,200 disagreed with
+ * the search at exactly v*. Both operands are doubles, so no tolerance is needed.
+ * A speed that is not finite counts as standstill, as in wheelCoupledRpm.
+ */
+export function hasReachedIceUpshift(gear: number, velocityMps: number): boolean {
+  return finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear);
+}
+
 /** True while an auto-D upshift from the current gear is still possible. */
 export function canIceUpshift(state: Readonly<IceDrivetrainState>, gearMode: IceGearMode, gearSelector: GearSelector): boolean {
   return gearSelector === 'D' && gearMode === 'auto' && !state.isStalled && !state.isShifting && state.gear < ICE_GEAR_COUNT;
@@ -144,7 +157,7 @@ export function leavesIceTopGear(state: Readonly<IceDrivetrainState>, input: Rea
 /**
  * Starts an upshift at this instant: clutch open, zero torque, ICE_SHIFT_DURATION_S
  * left. The store calls it at the exact crossing time inside a step (B9, #82);
- * stepIceDrivetrain calls it when a step already starts at or above 6,200 rpm.
+ * stepIceDrivetrain calls it when a step already starts at or above v* (hasReachedIceUpshift).
  */
 export function beginIceUpshift(state: IceDrivetrainState, velocityMps: number): void {
   state.isShifting = true;
@@ -309,7 +322,7 @@ function computeIceWheelTorque(
 
   // --- Auto upshift due at the step start (the store starts in-step upshifts
   // itself, at the exact crossing time, B9). The whole step is then interrupted.
-  if (canIceUpshift(state, input.gearMode, input.gearSelector) && coupled(state.gear) >= ICE_UPSHIFT_RPM) {
+  if (canIceUpshift(state, input.gearMode, input.gearSelector) && hasReachedIceUpshift(state.gear, v)) {
     beginIceUpshift(state, v);
   }
 
@@ -320,7 +333,7 @@ function computeIceWheelTorque(
     state.shiftTimerS -= dt;
     const progress = clamp01(1 - state.shiftTimerS / ICE_SHIFT_DURATION_S);
     // Synchroniser drags the input shaft from the old gear's speed to the new one's.
-    // Clamped `coupled` is deliberate: upshifts start only in auto D at ≥ 6,200 rpm,
+    // Clamped `coupled` is deliberate: upshifts start only in auto D at v ≥ v*,
     // so v > 0 here and the clamped and signed speeds are equal.
     state.inputShaftRpm = lerp(coupled(state.gear), coupled(state.targetGear), progress);
     state.engineRpm = Math.max(ICE_IDLE_RPM, state.inputShaftRpm);

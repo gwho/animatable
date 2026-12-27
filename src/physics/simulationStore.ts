@@ -31,6 +31,7 @@ import {
   leavesIceTopGear,
   iceOverallRatio,
   iceSlipTargetRpm,
+  hasReachedIceUpshift,
   iceUpshiftSpeedMps,
   WHEEL_RADIUS_M,
   type ClutchCrossing,
@@ -535,10 +536,11 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
    */
   function upshiftCrossingS(input: Readonly<IceDrivetrainInput>, a: number): number {
     const ice = state.ice;
-    const vStar = iceUpshiftSpeedMps(iceProbe.gear); // the gear after any downshift at this instant
-    if (ice.velocityMps >= vStar) return Infinity; // the drivetrain starts it at the step start
+    const gear = iceProbe.gear; // the gear after any downshift at this instant
+    const v = finiteOr(ice.velocityMps, 0); // as hasReachedIceUpshift reads it
+    if (hasReachedIceUpshift(gear, v)) return Infinity; // the drivetrain starts it at the step start
     if (!(a > 0) || ice.velocityMps < -ZERO_VELOCITY_EPSILON) return Infinity; // a car rolling back is stopped at 0 first
-    const s = (vStar - ice.velocityMps) / a;
+    const s = (iceUpshiftSpeedMps(gear) - v) / a;
     return s <= input.dt ? s : Infinity;
   }
 

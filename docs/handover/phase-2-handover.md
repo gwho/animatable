@@ -101,7 +101,7 @@ Slice 13 was split into 13a and 13b by the owner (R3.4). Later slice numbers are
 | Slice 14b #123 | #124 | `7ef3407` | Course slice "Where does the flywheel's energy go?" (coupling work and the energy ledger) |
 | Closure #125 | this PR | – | Wave 5 retro, debt register, handover |
 
-Slice 14 was split into 14a and 14b by the owner (R3.4). Later slice numbers are unchanged. TD-25 is not fixed; it gets its own `fix(physics)` PR.
+Slice 14 was split into 14a and 14b by the owner (R3.4). Later slice numbers are unchanged. TD-25 was left for its own `fix(physics)` PR (Wave 6, #131).
 
 **State of `master` at [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407)** (verified 2026-12-25):
 
@@ -267,7 +267,6 @@ Wave 5 is complete once its closure PR is merged. **Wave 6 is not planned.** The
 
 Open items that Wave 6 planning can draw on, in no order of priority:
 
-- TD-25, the upshift onset missed at an exact landing: its own `fix(physics)` PR, not yet approved;
 - TD-26, the two slow tests;
 - feat P3 (traction limit) and Slice 15, the next slice in Track B;
 - the Motor v2 and validation-tolerance decisions (§3).
