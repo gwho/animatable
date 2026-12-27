@@ -411,13 +411,13 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
     // Coast to between the limits: below 8 km/h, above 0.5 m/s.
     const s = store.getMutableState();
-    runUntil(store, FIXED_DT, () => !(s.ev.velocityMps > 1.5 || s.ice.velocityMps > 1.5), 600, () => `both cars below 1.5 m/s: EV ${s.ev.velocityMps}, ICE ${s.ice.velocityMps} m/s`);
+    runUntil(store, FIXED_DT, () => !(s.ev.velocityMps > 1.5 || s.ice.velocityMps > 1.5), 600);
     store.setGearSelector('R');
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false); // EV may reselect
     expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true); // ICE still too fast
     // The EV now reverses under power; the ICE keeps coasting in N.
     store.setThrottle(1);
-    runUntil(store, FIXED_DT, () => !(s.ice.velocityMps > ICE_DIRECTION_INHIBIT_MPS), 600, () => `ICE below its reselection limit: ${s.ice.velocityMps} m/s`);
+    runUntil(store, FIXED_DT, () => !(s.ice.velocityMps > ICE_DIRECTION_INHIBIT_MPS), 600);
     expect(s.ev.velocityMps).toBeLessThan(0);
     expect(s.ice.isDirectionInhibited).toBe(true);
     // The EV going backwards does not touch the ICE latch, and the ICE

@@ -91,7 +91,7 @@ function freeRevRun(P, hz) {
 /** Mass-elasticity probe: relative mass perturbations h (central difference uses m₀(1 ± h)). */
 const MASS_PERTURBATIONS = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1];
 const KMH_100_MPS = 100 / 3.6;
-/** Longest simulated run (s) of a fixture generator; the runs take about 13 to 15 s (TD-26). */
+/** Longest simulated run (s) of a fixture generator; the 400 m runs take about 14 s and the 100 km/h runs about 6 s (TD-26). */
 const RUN_LIMIT_S = 120;
 
 /**

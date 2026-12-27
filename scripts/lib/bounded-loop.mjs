@@ -35,7 +35,7 @@ export function stepsWithin(limitS, dtS) {
 
 /**
  * Steps `store` by `dtS` until `done()`, for at most `limitS` seconds of simulated time.
- * The error gives the simulated time reached and, if given, `describe()`.
+ * The error gives the limit, the step and, if given, `describe()`.
  */
 export function simulateUntil(store, dtS, done, { limitS, what, describe }) {
   if (!(dtS > 0) || !(limitS > 0)) throw new RangeError(`simulateUntil(${what}): dtS and limitS must be positive, got ${dtS} and ${limitS}`);

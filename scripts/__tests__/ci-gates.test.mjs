@@ -2,7 +2,9 @@
 // and the advisory test-timing report.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decideDeploy } from '../ci/deploy-gate.mjs';
 import { collectTimings, overBudget, summaryMarkdown, toCsv, unmatchedBudgets } from '../ci/test-timings.mjs';
 
@@ -206,54 +208,47 @@ test('timings: slowest first, with file names; a listed test uses its own budget
   assert.match(summaryMarkdown(rows, []), /3 tests, 18\.6 s summed\. No test is over its budget\./);
 });
 
+/** Vitest's own default timeout. A test that differs from it must have a listed budget. */
+const VITEST_DEFAULT_TIMEOUT_MS = 5000;
+
 /**
- * Every test in `source` that sets its own timeout, as { title, timeoutMs }. Reads the repository's
- * one style: `it('title', () => {` … `}, 30_000);`. A template title is returned as written.
+ * Every test Vitest collects, as { file, title, timeoutMs }, without running any. Asking
+ * Vitest covers each way to set a timeout and each title made in a loop or by `it.each`.
+ * `task.timeout` is not documented API: the check below fails if an upgrade removes it.
  */
-function explicitTimeouts(source) {
-  const found = [];
-  let title = null;
-  for (const line of source.split('\n')) {
-    title = /^\s*it\((['`])(.*)\1, /.exec(line)?.[2] ?? title;
-    const ms = /^\s*\}, ([\d_]+)\);/.exec(line)?.[1];
-    if (ms) found.push({ title, timeoutMs: Number(ms.replaceAll('_', '')) });
+async function collectTests() {
+  const { createVitest } = await import('vitest/node');
+  const vitest = await createVitest('test', { root: fileURLToPath(new URL('../..', import.meta.url)), watch: false, reporters: [{}] });
+  try {
+    const { testModules, unhandledErrors } = await vitest.collect(undefined, { staticParse: false });
+    assert.deepEqual(unhandledErrors, []);
+    return testModules.flatMap((m) => {
+      assert.deepEqual(m.errors(), [], m.moduleId);
+      return [...m.children.allTests()].map((t) => ({ file: basename(m.moduleId), title: t.name, timeoutMs: t.task.timeout }));
+    });
+  } finally {
+    await vitest.close();
   }
-  return found;
 }
-const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** True when `title` is `written`, or fills in the `${…}` holes of a template title. */
-const titleMatches = (written, title) => new RegExp(`^${written.split(/\$\{[^}]*\}/).map(escapeRegExp).join('.+')}$`).test(title);
 
-const PHYSICS_TESTS = new URL('../../src/physics/__tests__/', import.meta.url);
+/** Budgets that should be listed: every test with a timeout of its own, at half of it. */
+const expectedBudgets = (tests) =>
+  tests.filter((t) => t.timeoutMs !== VITEST_DEFAULT_TIMEOUT_MS).map((t) => ({ ...t, budgetMs: t.timeoutMs / 2 }));
 
-test('timings: the budgets list every test with its own timeout, and no other, at half of it (TD-26)', () => {
+test('timings: the budgets are exactly the tests with their own timeout, at half of it (TD-26)', async () => {
   const budgets = JSON.parse(readFileSync(new URL('../ci/test-timing-budgets.json', import.meta.url), 'utf8'));
-  assert.equal(budgets.defaultBudgetMs, 2500); // half of Vitest's default 5,000 ms
-  const files = readdirSync(PHYSICS_TESTS).filter((f) => f.endsWith('.test.ts'));
-  const declared = files.flatMap((file) => explicitTimeouts(readFileSync(new URL(file, PHYSICS_TESTS), 'utf8')).map((t) => ({ file, ...t })));
-  assert.ok(declared.length >= 8, `only ${declared.length} explicit timeouts found`);
-  for (const d of declared) {
-    assert.ok(budgets.tests.some((t) => t.file === d.file && titleMatches(d.title, t.title)), `${d.file}: "${d.title}" sets ${d.timeoutMs} ms but has no budget`);
-  }
-  for (const t of budgets.tests) {
-    const d = declared.find((x) => x.file === t.file && titleMatches(x.title, t.title));
-    assert.ok(d, `${t.file}: "${t.title}" has a budget but no timeout of its own`);
-    assert.equal(t.timeoutMs, d.timeoutMs, t.title);
-    assert.equal(t.budgetMs, t.timeoutMs / 2, t.title);
-  }
-});
-
-test('timings: the reader of explicit timeouts sees plain and template titles, and only those tests', () => {
-  const source = "  it('plain', () => {\n  });\n  it('slow', () => {\n  }, 30_000);\n    it(`at ${x} s`, () => {\n    }, 9000);\n";
-  assert.deepEqual(explicitTimeouts(source), [{ title: 'slow', timeoutMs: 30000 }, { title: 'at ${x} s', timeoutMs: 9000 }]);
-  assert.ok(titleMatches('at ${x} s (a)', 'at 0.2 s (a)'));
-  assert.ok(!titleMatches('at ${x} s (a)', 'at 0.2 s a'));
+  assert.equal(budgets.defaultBudgetMs, VITEST_DEFAULT_TIMEOUT_MS / 2);
+  const tests = await collectTests();
+  assert.ok(tests.length > 400, `only ${tests.length} tests collected`);
+  for (const t of tests) assert.ok(Number.isFinite(t.timeoutMs) && t.timeoutMs > 0, `${t.file}: "${t.title}" has timeout ${t.timeoutMs}`);
+  const sorted = (list) => list.map((t) => JSON.stringify([t.file, t.title, t.timeoutMs, t.budgetMs])).sort();
+  assert.deepEqual(sorted(budgets.tests), sorted(expectedBudgets(tests)));
 });
 
 test('timings: no global timeout, so one slow test cannot raise the limit of the rest', () => {
   const config = readFileSync(new URL('../../vitest.config.ts', import.meta.url), 'utf8');
   const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-  assert.doesNotMatch(config + JSON.stringify(scripts) + readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'), /testTimeout|hookTimeout/i);
+  assert.doesNotMatch(config + JSON.stringify(scripts) + readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'), /(test|hook)-?timeout/i);
 });
 
 test('timings: a listed budget that no test in the report uses is named', () => {

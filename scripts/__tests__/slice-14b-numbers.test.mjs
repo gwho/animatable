@@ -60,7 +60,7 @@ function speedsUntilLockUp(store) {
 const SPEED_LIMIT_S = 10;
 function runToSpeed(store, mps) {
   const ice = store.getMutableState().ice;
-  simulateUntil(store, 1 / 60, () => ice.velocityMps >= mps, {
+  simulateUntil(store, 1 / 60, () => !(ice.velocityMps < mps), {
     limitS: SPEED_LIMIT_S,
     what: `ICE speed ${mps} m/s`,
     describe: () => `v ${ice.velocityMps} m/s, a ${ice.accelerationMps2} m/s², clutch ${ice.clutchState}`,

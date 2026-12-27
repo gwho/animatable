@@ -49,7 +49,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 
 ## 4. Paid in Wave 6
 
-- TD-26 slow and unbounded tests: every wait for a simulated event has a limit and names the car's state when it fails, with a guard against new open loops; the 864-case grid is split in three with its cases unchanged; every test with its own timeout has a listed budget, and a gate test keeps the list complete. No timeout was raised.
+- TD-26 slow and unbounded tests: every wait for a simulated event in the test code has a limit and reports the car's state when it fails, with a guard that parses the test code for new open loops; the 864-case grid is split in three with its cases unchanged; every test with its own timeout has a listed budget, and a gate test compares that list with the timeouts Vitest itself collects. No timeout was raised.
 
 ## 5. Paid in Wave 5
 

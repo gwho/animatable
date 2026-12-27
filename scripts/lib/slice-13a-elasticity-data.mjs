@@ -39,7 +39,7 @@ export function readBeforeFixture() {
   return JSON.parse(readFileSync(FIXTURE, 'utf8'));
 }
 
-/** Longest simulated run (s): a full-throttle 400 m takes about 13 to 20 s (TD-26). */
+/** Longest simulated run (s): a full-throttle 400 m takes about 11 to 18 s over every parameter set here (TD-26). */
 const RUN_LIMIT_S = 120;
 
 /**

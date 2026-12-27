@@ -116,6 +116,7 @@ export function autoCoastS(j: Inertias, v0: number, v1: number): number {
     t += 0.3;
     gear += 1;
   }
+  // bounded: each pass goes down one gear, and gear 1 ends at v1
   for (; v > v1; gear -= 1) {
     const until = gear > 1 ? Math.max(v1, speedAt(2_000, OVERALL[gear]!)) : v1;
     t += coastTimeS(inGear(gear), v, until);
@@ -124,8 +125,24 @@ export function autoCoastS(j: Inertias, v0: number, v1: number): number {
   return t;
 }
 
-/** Steps until `done`; throws after `limitS`, so a broken physics fails a test instead of hanging it. */
-export function runUntil(store: { step(dt: number): void }, dt: number, done: () => boolean, limitS = 60, describe?: () => string): void {
+/** The parts of a store that `runUntil` needs. */
+interface Steppable {
+  step(dt: number): void;
+  getMutableState(): Readonly<{
+    timeS: number;
+    ice: Readonly<{ velocityMps: number; gear: number; clutchState: string; isShifting: boolean }>;
+    ev: Readonly<{ velocityMps: number }>;
+  }>;
+}
+
+/** Both cars in one line, for the message of a wait that failed. */
+export function describeState(store: Steppable): string {
+  const { timeS, ice, ev } = store.getMutableState();
+  return `t ${timeS} s; ICE v ${ice.velocityMps} m/s, gear ${ice.gear}, clutch ${ice.clutchState}${ice.isShifting ? ', shifting' : ''}; EV v ${ev.velocityMps} m/s`;
+}
+
+/** Steps until `done`; throws after `limitS` with the cars' state, so a broken physics fails a test instead of hanging it. */
+export function runUntil(store: Steppable, dt: number, done: () => boolean, limitS = 60): void {
   for (let i = 0; i < limitS / dt && !done(); i += 1) store.step(dt);
-  if (!done()) throw new Error(`the awaited event did not happen within ${limitS} s${describe ? ` (${describe()})` : ''}`);
+  if (!done()) throw new Error(`the awaited event did not happen within ${limitS} s (${describeState(store)})`);
 }

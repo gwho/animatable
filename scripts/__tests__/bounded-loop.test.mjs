@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parseAst } from 'rolldown/parseAst';
 import { simulateUntil, stepUntil, stepsWithin } from '../lib/bounded-loop.mjs';
 import { runMetrics } from '../lib/slice-13a-elasticity-data.mjs';
 import { FIXTURES } from '../verify-historical.mjs';
@@ -100,51 +101,113 @@ describe('shared waits fail, naming the car, when the event never happens', () =
 
 // --- Guard -------------------------------------------------------------------
 //
-// Every loop with no counter in its header must either go through the helper or say
-// why it ends, in a `// bounded: <reason>` comment on its line or the line above.
-// The reason is for the reviewer: this check cannot tell a true one from a false one,
-// and it does not see a counted `for` whose counter never moves.
+// Every loop that no counter limits must either go through a helper or say why it ends,
+// in a `// bounded: <reason>` comment on its line or the line above. A `for` counts as
+// limited when its condition compares, with < or >, a variable that its update changes;
+// `for (let n = 0; !done(); n += 1)` counts, but limits nothing, so it is reported.
+//
+// What this cannot see: whether a reason is true (that is for the reviewer), a counter
+// that the body resets, recursion or callbacks that reschedule themselves, helpers in
+// src/ outside __tests__, and loops inside the course pages, where the smoke test's own
+// timeouts apply.
 //
 // Not scanned: scripts/validate-mathml.mjs, an HTML tokenizer. Its loops move an index
 // through a string of fixed length and wait for no simulated event.
 const NOT_SCANNED = new Set(['scripts/validate-mathml.mjs']);
-
-const OPEN_LOOP = /\bwhile\s*\(|\bdo\s*\{|\bfor\s*\([^;()]*;(?:[^;]*);\s*\)/;
 const REASON = /\/\/ bounded: \S/;
 
-/** The 1-based lines of `source` that open an unexplained loop. Comment lines are skipped. */
-function unexplainedLoops(source) {
-  const lines = source.split('\n');
-  return lines.flatMap((line, i) => {
-    if (/^\s*(\/\/|\*|\/\*)/.test(line) || !OPEN_LOOP.test(line.replace(/\/\/ .*$/, ''))) return [];
-    return REASON.test(line) || REASON.test(lines[i - 1] ?? '') ? [] : [i + 1];
+/** Calls `visit` on every syntax-tree node under `node`. */
+function walkTree(node, visit) {
+  if (Array.isArray(node)) for (const n of node) walkTree(n, visit);
+  else if (node && typeof node === 'object') {
+    if (typeof node.type === 'string') visit(node);
+    for (const value of Object.values(node)) walkTree(value, visit);
+  }
+}
+
+function namesIn(node) {
+  const names = new Set();
+  walkTree(node, (n) => n.type === 'Identifier' && names.add(n.name));
+  return names;
+}
+
+/** True when the condition of a `for` compares (< or >) a variable that its update changes. */
+function isCounted({ test, update }) {
+  if (!test || !update) return false;
+  const changed = new Set();
+  walkTree(update, (n) => {
+    if (n.type === 'UpdateExpression') for (const name of namesIn(n.argument)) changed.add(name);
+    if (n.type === 'AssignmentExpression') for (const name of namesIn(n.left)) changed.add(name);
   });
+  // The counter itself, or arithmetic on it such as `k + 1`; not `a[k]` or `f(k)`, which need not rise.
+  const usesCounter = (n) => (n.type === 'BinaryExpression' ? usesCounter(n.left) || usesCounter(n.right) : n.type === 'Identifier' && changed.has(n.name));
+  // Every way to stay in the loop must include the comparison: `a && b` needs one side, `a || b` both.
+  const limits = (n) => {
+    if (n.type === 'ParenthesizedExpression') return limits(n.expression);
+    if (n.type === 'LogicalExpression') return n.operator === '&&' ? limits(n.left) || limits(n.right) : limits(n.left) && limits(n.right);
+    if (n.type !== 'BinaryExpression' || !/^[<>]=?$/.test(n.operator)) return false;
+    return [n.left, n.right].some(usesCounter);
+  };
+  return limits(test);
+}
+
+/** The 1-based lines of `source` that open a loop which is neither counted nor explained. */
+function unexplainedLoops(source, lang = 'js') {
+  const lines = source.split('\n');
+  const found = [];
+  walkTree(parseAst(source, { lang }), (n) => {
+    const open = n.type === 'WhileStatement' || n.type === 'DoWhileStatement' || (n.type === 'ForStatement' && !isCounted(n));
+    if (!open) return;
+    const i = source.slice(0, n.start).split('\n').length - 1;
+    if (!REASON.test(lines[i]) && !/^\s*\/\/ bounded: \S/.test(lines[i - 1] ?? '')) found.push(i + 1);
+  });
+  return found;
 }
 
 function testSources() {
-  const walk = (dir) => readdirSync(join(REPO, dir), { recursive: true, withFileTypes: true });
   const files = [];
-  for (const e of walk('scripts')) if (e.isFile() && e.name.endsWith('.mjs')) files.push(join(e.parentPath, e.name));
-  for (const e of walk('src')) if (e.isFile() && /__tests__/.test(e.parentPath) && /\.tsx?$/.test(e.name)) files.push(join(e.parentPath, e.name));
-  return files;
+  for (const dir of ['scripts', 'src']) {
+    for (const e of readdirSync(join(REPO, dir), { recursive: true, withFileTypes: true })) {
+      const path = relative(REPO, join(e.parentPath, e.name));
+      if (e.isFile() && /\.[cm]?[jt]sx?$/.test(e.name) && (dir === 'scripts' || path.includes('__tests__'))) files.push(path);
+    }
+  }
+  return files.filter((f) => !NOT_SCANNED.has(f));
 }
 
 describe('guard: no unexplained open loop in test code', () => {
-  it('finds each loop form, and accepts a reason only next to the loop', () => {
-    const found = (s) => unexplainedLoops(s).length;
-    for (const s of ['while (v > 0) step();', '  while(true) {', 'do {', 'for (;;) {', 'for (let i = 0; i < n; ) {']) assert.equal(found(s), 1, s);
-    for (const s of ['for (let i = 0; i < n; i += 1) {', 'for (const x of xs) {', '// while (v > 0) step();', ' * `while (!done()) step()`', 'const meanwhile = f(x);']) assert.equal(found(s), 0, s);
-    assert.equal(found('// bounded: at most 12 events\nfor (;;) {'), 0);
-    assert.equal(found('while (i < n) i += 1; // bounded: i rises to n'), 0);
-    assert.equal(found('// bounded:\nwhile (x) {'), 1, 'an empty reason');
-    assert.equal(found('// bounded: at most 12\n\nwhile (x) {'), 1, 'a reason two lines up');
+  const count = (s) => unexplainedLoops(s).length;
+
+  it('reports every loop that nothing limits, however it is written', () => {
+    for (const s of [
+      'while (v > 0) step();', 'while\n(v > 0) step();', '/* x */ while (true) { }', 'do { step(); } while (v > 0)', 'do\n{ step(); }\nwhile (v > 0)',
+      'for (;;) { }', 'for (;; n += 1) { }', 'for (let i = f(); i < n; ) { }', 'for (let n = 0; !done(); n += 1) step();',
+      'for (let n = 0; pending().length > 0; n += 1) step();', 'for (let i = 0; i < n || !done(); i += 1) step();', 'for (let i = 0; a[i] > 0; i += 1) { }', 'const f = () => { while (x) y(); };',
+    ]) assert.equal(count(s), 1, s);
+    assert.deepEqual(unexplainedLoops('const a = 1;\nwhile (a) {\n  for (;;) {}\n}'), [2, 3]);
+    assert.deepEqual(unexplainedLoops('let v: number = 1;\nwhile (v! > 0) v -= 1;', 'ts'), [2]);
+  });
+
+  it('accepts counted loops, loops over a list, and text that only looks like a loop', () => {
+    for (const s of [
+      'for (let i = 0; i < n; i += 1) { }', 'for (let i = 9; i >= 0; i--) { }', 'for (let i = 0; i < limitS / dt && !done(); i += 1) step();', 'for (const x of xs) { }',
+      'for (let k = 1; k + 1 < n; k += 1) { }',
+      '// while (v > 0) step();', 'const s = "while (v > 0)";', 'const meanwhile = f(x);',
+    ]) assert.equal(count(s), 0, s);
+  });
+
+  it('accepts a reason only next to the loop, and only if it says something', () => {
+    assert.equal(count('// bounded: at most 12 events\nfor (;;) { }'), 0);
+    assert.equal(count('while (i < n) i += 1; // bounded: i rises to n'), 0);
+    assert.equal(count('// bounded:\nwhile (x) { }'), 1);
+    assert.equal(count('// bounded: at most 12\n\nwhile (x) { }'), 1);
+    assert.equal(count('while (a) a -= 1; // bounded: a falls\nwhile (x) { }'), 1, 'one reason does not cover the next loop');
   });
 
   it('scripts/ and every src __tests__ folder', () => {
     const files = testSources();
     assert.ok(files.length > 60, `only ${files.length} files scanned`);
-    const open = files.map((f) => relative(REPO, f)).filter((f) => !NOT_SCANNED.has(f) && !f.endsWith('bounded-loop.test.mjs'))
-      .flatMap((f) => unexplainedLoops(readFileSync(join(REPO, f), 'utf8')).map((line) => `${f}:${line}`));
+    const open = files.flatMap((f) => unexplainedLoops(readFileSync(join(REPO, f), 'utf8'), f.split('.').at(-1).replace(/^[cm]/, '')).map((line) => `${f}:${line}`));
     assert.deepEqual(open, [], 'use stepUntil/simulateUntil (scripts/lib/bounded-loop.mjs) or runUntil (inertiaOracle.ts), or add `// bounded: <reason>`');
   });
 });
