@@ -78,7 +78,8 @@ describe('W4-1: a step that ends exactly on the upshift speed starts the shift a
 
       // `<=` sees the crossing at h = s, starts the shift there, and no time is left
       // in the step: the whole 0.3 s still lies ahead. With `<` the step would end
-      // unshifted and the shift would start one step late.
+      // unshifted on v*, and its end state would not show the shift that is due (the next
+      // step would start it at the same instant; until TD-25, 2nd and 4th missed it).
       expect(st.ice.isShifting).toBe(true);
       expect(st.ice.targetGear).toBe(gear + 1);
       expect(st.ice.shiftTimerS).toBe(ICE_SHIFT_DURATION_S);

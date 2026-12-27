@@ -157,7 +157,7 @@ export function leavesIceTopGear(state: Readonly<IceDrivetrainState>, input: Rea
 /**
  * Starts an upshift at this instant: clutch open, zero torque, ICE_SHIFT_DURATION_S
  * left. The store calls it at the exact crossing time inside a step (B9, #82);
- * stepIceDrivetrain calls it when a step already starts at or above 6,200 rpm.
+ * stepIceDrivetrain calls it when a step already starts at or above v* (hasReachedIceUpshift).
  */
 export function beginIceUpshift(state: IceDrivetrainState, velocityMps: number): void {
   state.isShifting = true;
@@ -333,7 +333,7 @@ function computeIceWheelTorque(
     state.shiftTimerS -= dt;
     const progress = clamp01(1 - state.shiftTimerS / ICE_SHIFT_DURATION_S);
     // Synchroniser drags the input shaft from the old gear's speed to the new one's.
-    // Clamped `coupled` is deliberate: upshifts start only in auto D at ≥ 6,200 rpm,
+    // Clamped `coupled` is deliberate: upshifts start only in auto D at v ≥ v*,
     // so v > 0 here and the clamped and signed speeds are equal.
     state.inputShaftRpm = lerp(coupled(state.gear), coupled(state.targetGear), progress);
     state.engineRpm = Math.max(ICE_IDLE_RPM, state.inputShaftRpm);
