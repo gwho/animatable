@@ -6,7 +6,7 @@
 
 ## 1. Completed work
 
-Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5). Waves 0–4 were merged with merge commits per contract R18.7. Wave 5 had seven: the six in its retro and the closure PR #126. Six were squash-merged (#114, #118, #120, #122, #124, #126) and #116 used a merge commit (`3e8bcbf`). From Wave 6 the rule is R18.7 again: merge commits, with the reviewed SHA as precondition (owner decision D6-1, 2026-12-27).
+Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5). Waves 0–4 were merged with merge commits per contract R18.7. Wave 5 had seven: the six in its retro and the closure PR #126. Six were squash-merged (#114, #118, #120, #122, #124, #126) and #116 used a merge commit (`3e8bcbf`). From Wave 6 the rule is R18.7 again: merge commits, with the reviewed SHA as precondition, unless the owner approves a squash for that PR (owner decision D6-1, 2026-12-27).
 
 ### Wave 0: foundations (closed 2026-12-14; retro in [`docs/retros/wave-0.md`](../retros/wave-0.md))
 
@@ -239,7 +239,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
   - Write the PR body per CLAUDE.md: Summary, bottom-up Merge Danger, Blast Radius, tiered Evidence, what was not verified. Add a commit-reading learning guide.
   - Mark ready only when CI is green on the head SHA.
 - **Deployment:** a merge to `master` normally deploys itself once its CI push run succeeds (ADR 0012). CI success alone is not proof of publication: in the rare case in ADR 0012's Concurrency section an automatic deploy is skipped and the site stays on the previous commit. Check the deploy run's gate log and the Pages deployment SHA. **Manual recovery:** Actions → "Deploy to GitHub Pages" → Run workflow on `master` with `dry_run` off; it publishes the tip only if a successful CI push run on `master` of this repository exists for that exact SHA. A **dry run** (`dry_run` on) is a separate check: it runs the gate and build, skips the push and branch checks and publishes nothing. The agent's token cannot dispatch workflows, so the owner runs both. **Evidence so far:** automatic deploys are observed live (4 of 4 published the CI-passed SHA); the refused, stale, live-manual and dry-run paths are regression-tested only. Neither manual path has been run (debt TD-20 live redeploy, open until evidenced; TD-24 dry run).
-- **Merging:** the owner approves every merge. Merge with a merge commit and the `sha` precondition. Never rebase or force-push a PR branch. In a glossary conflict, keep `master`'s entries first (R18.7).
+- **Merging:** the owner approves every merge. Merge with a merge commit and the `sha` precondition; a squash needs the owner's explicit exception for that PR. Never rebase or force-push a PR branch. In a glossary conflict, keep `master`'s entries first (R18.7).
 
 ## 5. Files to read first
 
