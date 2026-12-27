@@ -49,7 +49,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 ## 4. Paid in Wave 6
 
 - TD-26 slow and unbounded tests: every wait for a simulated event in the test code has a limit and reports the car's state when it fails, with a guard that parses the test code for new open loops; the 864-case grid is split in three with its cases unchanged; every test with its own timeout has a listed budget, and a gate test compares that list with the timeouts Vitest itself collects. No timeout was raised.
-- TD-25 missed upshift at an exact landing (#131): a step that starts exactly at the upshift speed of 2nd or 4th now starts the shift. The store's search and the drivetrain ask one function, `hasReachedIceUpshift`, which compares speeds. The entry said that only an exact landing reaches the bug; an ordinary step can land there by rounding, so `setVehicleSpeed` was not needed. Both fingerprints are unchanged.
+- TD-25 missed upshift at an exact landing (#131): a step that starts exactly at the upshift speed of 2nd or 4th now starts the shift. Before, it was missed for one step, or altogether if the car was slowing; 1st gear, while coasting, shifted one double early. The store's search and the drivetrain ask one function, `hasReachedIceUpshift`, which compares speeds. The entry said that only an exact landing reaches the bug; an ordinary step can land there by rounding, though very rarely (its length must fall in a window of about 1e-16 to 5e-15 s), so `setVehicleSpeed` was not needed. Both fingerprints are unchanged.
 
 ## 5. Paid in Wave 5
 
