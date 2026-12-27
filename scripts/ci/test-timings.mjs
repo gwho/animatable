@@ -32,6 +32,12 @@ export function overBudget(rows, budgets) {
     .filter((r) => r.durationMs > r.budgetMs);
 }
 
+/** Listed budgets that match no test in the report: a renamed test would silently fall back to the default. */
+export function unmatchedBudgets(rows, budgets) {
+  const seen = new Set(rows.map((r) => `${r.file}\u0000${r.shortTitle}`));
+  return (budgets.tests ?? []).filter((t) => !seen.has(`${t.file}\u0000${t.title}`));
+}
+
 export function toCsv(rows) {
   const q = (s) => `"${String(s).replaceAll('"', '""')}"`;
   return ['file,title,duration_ms,status', ...rows.map((r) => [q(r.file), q(r.title), r.durationMs.toFixed(1), r.status].join(','))].join('\n') + '\n';
@@ -56,10 +62,14 @@ function main(argv) {
   if (!reportPath) throw new Error('usage: node scripts/ci/test-timings.mjs <vitest-report.json> [--budgets=file]');
   const budgetsPath = argv.find((a) => a.startsWith('--budgets='))?.slice('--budgets='.length) ?? DEFAULT_BUDGETS;
   const rows = collectTimings(JSON.parse(readFileSync(reportPath, 'utf8')));
-  const slow = overBudget(rows, JSON.parse(readFileSync(budgetsPath, 'utf8')));
+  const budgets = JSON.parse(readFileSync(budgetsPath, 'utf8'));
+  const slow = overBudget(rows, budgets);
   writeFileSync(join(dirname(reportPath), 'timings.csv'), toCsv(rows));
   for (const r of slow) {
     console.log(`::warning title=Slow test (advisory)::${r.file} › ${r.title} took ${r.durationMs.toFixed(0)} ms, budget ${r.budgetMs} ms (half its timeout)`);
+  }
+  for (const t of unmatchedBudgets(rows, budgets)) {
+    console.log(`::warning title=Unused timing budget (advisory)::${t.file} › ${t.title} is listed but did not run`);
   }
   const md = summaryMarkdown(rows, slow);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
