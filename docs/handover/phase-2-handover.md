@@ -6,7 +6,7 @@
 
 ## 1. Completed work
 
-Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5). Waves 0–4 were merged with merge commits per contract R18.7. Wave 5's PRs were squash-merged.
+Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5). Waves 0–4 were merged with merge commits per contract R18.7. Wave 5 had seven: the six in its retro and the closure PR #126. Six were squash-merged (#114, #118, #120, #122, #124, #126) and #116 used a merge commit (`3e8bcbf`). From Wave 6 the rule is R18.7 again: merge commits, with the reviewed SHA as precondition (owner decision D6-1, 2026-12-27).
 
 ### Wave 0: foundations (closed 2026-12-14; retro in [`docs/retros/wave-0.md`](../retros/wave-0.md))
 

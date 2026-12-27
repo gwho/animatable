@@ -225,7 +225,7 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R18.5** The PR author cannot be requested as reviewer; the merge gate is Jesse's explicit approval.
 - **R18.6** Each wave ends with a retro in `docs/retros/wave-N.md` (what happened, what worked, what didn't, what changes). The next wave's first PR links it, and applies or explicitly declines each finding that touches this contract.
 - **R18.7** Integration (Wave 0 retro F-3):
-  - Merge with a merge commit, against the reviewed head SHA (the `sha` precondition), one PR at a time, in the planned order. The owner may approve a whole wave at once.
+  - Merge with a merge commit, against the reviewed head SHA (the `sha` precondition), one PR at a time, in the planned order. The owner may approve a whole wave at once. A squash merge needs the owner's explicit exception for that PR, recorded in its approval report (owner decision D6-1, 2026-12-27: six of Wave 5's seven PRs were squash-merged, which took their test-first commits out of `master`'s history).
   - Resolve a conflict by merging `master` into the branch. Never rebase or force-push a branch that has a PR.
   - In a `GLOSSARY.md` conflict, keep the entries already on `master` first and the branch's entries after them (R18.4).
   - A stacked PR is retargeted to `master` as soon as its base PR merges, and before it is merged itself.
