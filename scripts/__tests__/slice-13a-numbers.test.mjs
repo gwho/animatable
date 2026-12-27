@@ -19,6 +19,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
+import { stepUntil, stepsWithin } from '../lib/bounded-loop.mjs';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
 import {
   CONFIGS,
@@ -364,11 +365,16 @@ describe('Slice 13a, tutorial §4, Why Not and limitations', () => {
     let onsets = 0;
     let was = false;
     let at = null;
-    while (at === null) {
+    const watchOnsets = () => {
       store.step(P.FIXED_DT);
       if (ice.isShifting && !was && ++onsets === 4) at = ice.distanceM;
       was = ice.isShifting;
-    }
+    };
+    stepUntil(() => at !== null, watchOnsets, {
+      maxSteps: stepsWithin(60, P.FIXED_DT),
+      what: 'fourth ICE upshift (limit 60 s)',
+      describe: () => `${onsets} upshifts so far, gear ${ice.gear}, v ${ice.velocityMps} m/s, x ${ice.distanceM} m`,
+    });
     quoted(at, 387, 0.5);
     const all = LESSON_DATA.grid.noDrag.ice.trap.flat();
     quoted(Math.max(...all), 0.02, 0.005);

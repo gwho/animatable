@@ -12,6 +12,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
+import { simulateUntil, stepUntil } from '../lib/bounded-loop.mjs';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
 import { ILLUSTRATIVE_INERTIA } from '../lib/slice-14a-equivalent-mass-data.mjs';
 import { LATE_RATES_HZ, bookedEvents, buildCouplingData, lateLockUp, launchLedger, loadFaultyPhysics } from '../lib/slice-14b-coupling-work-data.mjs';
@@ -29,6 +30,42 @@ const LESSON = await readFile(new URL('../../course/lessons/0014b-where-does-the
 const LESSON_DATA = JSON.parse(LESSON.match(/var COUPLING_DATA = (\{.*?\});\n/)[1]);
 const portSource = LESSON.match(/\/\/ PORT-BEGIN[\s\S]*?\n(\s*var PORT = [\s\S]*?)\n\s*\/\/ PORT-END/)[1];
 const PORT = new Function(`${portSource}\nreturn PORT;`)();
+
+/**
+ * The launch runs at 1/60 s until the clutch locks (about 1 s in), recording the ICE's
+ * speed after each step. Bounded (TD-26): a car whose clutch never locks fails here
+ * with its state instead of hanging the run.
+ */
+const LOCK_UP_LIMIT_S = 10;
+function speedsUntilLockUp(store) {
+  const ice = store.getMutableState().ice;
+  const ledger = store.getEnergyLedger().ice;
+  const speeds = [0];
+  stepUntil(
+    () => ledger.couplingWorkJ !== 0,
+    () => {
+      store.step(1 / 60);
+      speeds.push(ice.velocityMps);
+    },
+    {
+      maxSteps: LOCK_UP_LIMIT_S * 60,
+      what: `ICE clutch lock-up, coupling work still 0 J after ${LOCK_UP_LIMIT_S} s at 1/60 s`,
+      describe: () => `v ${ice.velocityMps} m/s, clutch ${ice.clutchState}, engine ${ice.engineRpm} rpm`,
+    },
+  );
+  return speeds;
+}
+
+/** Full throttle at 1/60 s until the ICE reaches 5.03 m/s (about 0.8 s). Bounded as above. */
+const SPEED_LIMIT_S = 10;
+function runToSpeed(store, mps) {
+  const ice = store.getMutableState().ice;
+  simulateUntil(store, 1 / 60, () => !(ice.velocityMps < mps), {
+    limitS: SPEED_LIMIT_S,
+    what: `ICE speed ${mps} m/s`,
+    describe: () => `v ${ice.velocityMps} m/s, a ${ice.accelerationMps2} m/s², clutch ${ice.clutchState}`,
+  });
+}
 
 function quoted(actual, expected, halfUnit, label = '') {
   assert.ok(Math.abs(actual - expected) <= halfUnit, `${label} actual ${actual}, quoted ${expected} ± ${halfUnit}`);
@@ -188,13 +225,7 @@ describe('Slice 14b, tutorial', () => {
 
   it('L3 bound: 6.56 m/s² before the lock-up gives at most 269 J at 60 Hz, and no late lock-up from 15 to 300 Hz exceeds it', async () => {
     const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
-    const ice = store.getMutableState().ice;
-    const ledger = store.getEnergyLedger().ice;
-    const speeds = [0];
-    while (ledger.couplingWorkJ === 0) {
-      store.step(1 / 60);
-      speeds.push(ice.velocityMps);
-    }
+    const speeds = speedsUntilLockUp(store);
     // The last step contains the lock-up; the one before it is all slip.
     const a = (speeds.at(-2) - speeds.at(-3)) * 60;
     quoted(a, 6.56, 0.005);
@@ -213,7 +244,7 @@ describe('Slice 14b, tutorial', () => {
     const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
     const ice = store.getMutableState().ice;
     const ledger = store.getEnergyLedger().ice;
-    while (ice.velocityMps < 5.03) store.step(1 / 60);
+    runToSpeed(store, 5.03);
     quoted(ice.velocityMps, 5.035, 5e-4);
     quoted(ice.engineRpm, 2800, 1e-6);
     quoted((((G1 * ice.velocityMps) / R) * 60) / (2 * Math.PI), 1998, 0.5);
@@ -252,5 +283,32 @@ describe('Slice 14b, lab', () => {
     assert.equal(400 * 10.5 + 1000 * 0.5 + 1400 * 0.5, close);
     assert.equal(400 * 10.5, 4200);
     assert.equal(400 * 11 + 1000 * 1, close);
+  });
+});
+
+describe('Slice 14b: the launch waits are bounded (TD-26)', () => {
+  // Planted cars that never get there: with the throttle closed the car stays at rest,
+  // so the clutch never locks and 5.03 m/s is never reached. Each wait must fail with
+  // the car's state after its limit instead of running for ever.
+  const parked = () => P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 0 } });
+
+  it('a clutch that never locks fails after 10 s of simulated time, naming the clutch state', () => {
+    const store = parked();
+    assert.throws(() => speedsUntilLockUp(store), /ICE clutch lock-up, coupling work still 0 J after 10 s at 1\/60 s: not reached within 600 steps; v 0 m\/s, clutch \w+/);
+    assert.ok(Math.abs(store.getMutableState().timeS - 10) < 1e-9, `stopped at ${store.getMutableState().timeS} s`);
+  });
+
+  it('a car that never reaches 5.03 m/s fails after 10 s of simulated time, naming its speed', () => {
+    const store = parked();
+    assert.throws(() => runToSpeed(store, 5.03), /ICE speed 5\.03 m\/s \(limit 10 s of simulated time at dt = 0\.016666666666666666 s\): not reached within 600 steps; v 0 m\/s/);
+    assert.ok(Math.abs(store.getMutableState().timeS - 10) < 1e-9, `stopped at ${store.getMutableState().timeS} s`);
+  });
+
+  it('the real launch uses a small part of each limit', () => {
+    const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    assert.ok(speedsUntilLockUp(store).length - 1 < 0.2 * LOCK_UP_LIMIT_S * 60);
+    const second = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    runToSpeed(second, 5.03);
+    assert.ok(second.getMutableState().timeS < 0.2 * SPEED_LIMIT_S);
   });
 });

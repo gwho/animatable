@@ -68,6 +68,7 @@ export function launch(P, inertia, hz = 60) {
   const out = { ev: {}, ice: { timeS: {} } };
   const prev = { ev: 0, ice: 0 };
   const pending = () => CARS.filter((car) => out[car].t100 === undefined);
+  // bounded: throws after LAUNCH_LIMIT_S of simulated time
   for (let n = 0; pending().length > 0; n += 1) {
     if (n >= LAUNCH_LIMIT_S * hz) throw new Error(`launch: ${pending().join(' and ')} did not reach 100 km/h within ${LAUNCH_LIMIT_S} s (inertia ${JSON.stringify(inertia)})`);
     store.step(dt);

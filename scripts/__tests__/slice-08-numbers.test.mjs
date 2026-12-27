@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { stepUntil, stepsWithin } from '../lib/bounded-loop.mjs';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
 
 const P = await loadPhysics();
@@ -19,6 +20,25 @@ const k = 0.5 * 1.225 * 0.28 * 2.3; // ½ρC_dA, kg/m
 const rollingN = 0.012 * m * g; // C_rr·m·g, N
 const r = 0.32; // m
 const evWheelTorqueNm = 400 * 9 * 0.95; // τ·G·η, N·m
+
+/**
+ * Coast-down from 30 m/s with no wheel torque, by the production integrator at step dt, to rest.
+ * Bounded (TD-26): the car stops after about 176 s at every dt used here; the limit is 600 s.
+ */
+const COAST_LIMIT_S = 600;
+function coastFrom30(dt) {
+  const s = { velocityMps: 30, distanceM: 0 };
+  stepUntil(
+    () => !(s.velocityMps > 0),
+    () => P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt),
+    {
+      maxSteps: stepsWithin(COAST_LIMIT_S, dt),
+      what: `coast-down to rest from 30 m/s at dt = ${dt} s (limit ${COAST_LIMIT_S} s)`,
+      describe: () => `v ${s.velocityMps} m/s, x ${s.distanceM} m`,
+    },
+  );
+  return s;
+}
 
 /** One Euler step exactly as the tutorial writes it: v first, then the trapezoid for x. */
 function handStep(v, x, a, dt) {
@@ -140,10 +160,7 @@ describe('Slice 08: obvious-way and limitation numbers', () => {
     ]);
     const shortfall = new Map();
     for (const [dt, [xQuoted, shortQuoted]] of quoted) {
-      const s = { velocityMps: 30, distanceM: 0 };
-      while (s.velocityMps > 0) {
-        P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt);
-      }
+      const s = coastFrom30(dt);
       // Display rounding of the tutorial table: 3 decimals (0.0005 m).
       assert.ok(Math.abs(s.distanceM - xQuoted) < 0.0006, `x at dt ${dt}: ${s.distanceM}`);
       assert.ok(Math.abs(exact - s.distanceM - shortQuoted) < 0.0006, `short at dt ${dt}`);
@@ -163,6 +180,7 @@ describe('Slice 08: lesson numbers', () => {
       const dt = i * 0.05;
       const s = { velocityMps: 0, distanceM: 0 };
       let t = 0;
+      // bounded: each pass adds min(dt, 10 − t), so at most ⌈10/dt⌉ ≤ 200 passes.
       while (t < 10 - 1e-12) {
         const h = Math.min(dt, 10 - t);
         P.integrateLongitudinal(s, 2, h);
@@ -264,10 +282,7 @@ describe('Slice 08: tutorial check yourself', () => {
   it('Q4: coast-down shortfall at Δt = 1/30 s is about 0.309 m, double the 1/60 s value', () => {
     const exact = (m / (2 * k)) * Math.log(1 + (k * 30 * 30) / rollingN);
     const short = (dt) => {
-      const s = { velocityMps: 30, distanceM: 0 };
-      while (s.velocityMps > 0) {
-        P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt);
-      }
+      const s = coastFrom30(dt);
       return exact - s.distanceM;
     };
     const at30 = short(1 / 30);
@@ -298,10 +313,7 @@ describe('Slice 08: supporting numbers named by the independent review', () => {
   it('coast-down Relative column: 7.1e-5, 2.1e-3, 4.3e-3, 8.5e-3', () => {
     const exact = (m / (2 * k)) * Math.log(1 + (k * 30 * 30) / rollingN);
     for (const [dt, relQuoted, unit] of [[1 / 60, 7.1, 1e-5], [0.5, 2.1, 1e-3], [1, 4.3, 1e-3], [2, 8.5, 1e-3]]) {
-      const s = { velocityMps: 30, distanceM: 0 };
-      while (s.velocityMps > 0) {
-        P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt);
-      }
+      const s = coastFrom30(dt);
       const rel = (exact - s.distanceM) / exact;
       assert.ok(Math.abs(rel / unit - relQuoted) < 0.05, `rel at ${dt}: ${rel}`);
     }

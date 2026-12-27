@@ -18,6 +18,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { simulateUntil, stepUntil, stepsWithin } from '../lib/bounded-loop.mjs';
 import { loadPhysics } from '../lib/physics-bundle.mjs';
 
 const P = await loadPhysics();
@@ -68,21 +69,38 @@ function quarterMile(subdivisions) {
   if (!quarterMileCache.has(subdivisions)) quarterMileCache.set(subdivisions, runQuarterMile(subdivisions));
   return quarterMileCache.get(subdivisions);
 }
+/** Limit (simulated s) for both cars' 400 m runs, which take about 13–15 s (TD-26). */
+const QUARTER_MILE_LIMIT_S = 60;
+function describeCars(state) {
+  return `EV x ${state.ev.distanceM} m, v ${state.ev.velocityMps} m/s; ICE x ${state.ice.distanceM} m, v ${state.ice.velocityMps} m/s`;
+}
 function runQuarterMile(subdivisions) {
   const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
-  const { ev, ice } = store.getMutableState();
-  while (ev.quarterMile === null || ice.quarterMile === null) store.step(P.FIXED_DT / subdivisions);
+  const state = store.getMutableState();
+  const { ev, ice } = state;
+  simulateUntil(store, P.FIXED_DT / subdivisions, () => ev.quarterMile !== null && ice.quarterMile !== null, {
+    limitS: QUARTER_MILE_LIMIT_S,
+    what: `both 400 m records at 1/${60 * subdivisions} s`,
+    describe: () => describeCars(state),
+  });
   return { ev: ev.quarterMile.timeS, ice: ice.quarterMile.timeS };
 }
 
 // --- Coast-down from 30 m/s (Slice 08's limitation table) ---------------------
+/** The car stops after about 176 s at every dt used here (TD-26). */
+const COAST_LIMIT_S = 600;
 const xCoastExact = (m / (2 * k)) * Math.log(1 + (k * 30 * 30) / rollingN);
 function coastDistance(dt) {
   const s = { velocityMps: 30, distanceM: 0 };
-  while (s.velocityMps > 0) {
-    const a = P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2;
-    P.integrateLongitudinal(s, a, dt);
-  }
+  stepUntil(
+    () => !(s.velocityMps > 0),
+    () => P.integrateLongitudinal(s, P.computeLongitudinalForces(0, s.velocityMps, 0).accelerationMps2, dt),
+    {
+      maxSteps: stepsWithin(COAST_LIMIT_S, dt),
+      what: `coast-down to rest from 30 m/s at dt = ${dt} s (limit ${COAST_LIMIT_S} s)`,
+      describe: () => `v ${s.velocityMps} m/s, x ${s.distanceM} m`,
+    },
+  );
   return s.distanceM;
 }
 
@@ -251,8 +269,9 @@ describe('Slice 09: B9 limitation prose (tutorial)', () => {
 describe('Slice 09: tutorial L3 note and check yourself', () => {
   it('L3: at 400 m the EV has a ≈ 1.63 m/s², v ≈ 47.5 m/s; a·Δt²/(8v) ≈ 1.2e-6 s', () => {
     const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
-    const { ev } = store.getMutableState();
-    while (ev.quarterMile === null) store.step(P.FIXED_DT);
+    const state = store.getMutableState();
+    const { ev } = state;
+    simulateUntil(store, P.FIXED_DT, () => ev.quarterMile !== null, { limitS: QUARTER_MILE_LIMIT_S, what: 'EV 400 m record', describe: () => describeCars(state) });
     quoted(ev.accelerationMps2, 1.63, 5e-3);
     quoted(ev.velocityMps, 47.5, 0.05);
     quoted((ev.accelerationMps2 * P.FIXED_DT ** 2) / (8 * ev.velocityMps), 1.2e-6, 5e-8);
@@ -284,7 +303,11 @@ describe('Slice 09: tutorial L3 note and check yourself', () => {
     const endOfStep = (subdivisions) => {
       const store = P.createSimulationStore({ initialControls: { throttle: 1 } });
       const st = store.getMutableState();
-      while (st.ev.distanceM < P.QUARTER_MILE_M) store.step(P.FIXED_DT / subdivisions);
+      simulateUntil(store, P.FIXED_DT / subdivisions, () => !(st.ev.distanceM < P.QUARTER_MILE_M), {
+        limitS: QUARTER_MILE_LIMIT_S,
+        what: `EV past ${P.QUARTER_MILE_M} m`,
+        describe: () => describeCars(st),
+      });
       return st.timeS;
     };
     [13.35, 13.35, 13.35, 13.347917].forEach((q, i) => quoted(endOfStep(2 ** i), q, 5e-7, `k=${2 ** i}`));
@@ -446,12 +469,16 @@ describe('Slice 09: lesson 0009 widgets and quoted numbers', async () => {
     const handCoast = (dt) => {
       let v = 30;
       let x = 0;
-      while (v > 0) {
-        let v1 = v + coastAccel(v) * dt;
-        if (Math.sign(v1) !== Math.sign(v)) v1 = 0;
-        x += 0.5 * (v + v1) * dt;
-        v = v1;
-      }
+      stepUntil(
+        () => !(v > 0),
+        () => {
+          let v1 = v + coastAccel(v) * dt;
+          if (Math.sign(v1) !== Math.sign(v)) v1 = 0;
+          x += 0.5 * (v + v1) * dt;
+          v = v1;
+        },
+        { maxSteps: stepsWithin(COAST_LIMIT_S, dt), what: `hand-ported coast-down to rest at dt = ${dt} s (limit ${COAST_LIMIT_S} s)`, describe: () => `v ${v} m/s, x ${x} m` },
+      );
       return x;
     };
     [16, 32, 64, 128, 256, 512, 1024].forEach((hz) => assert.equal(handCoast(1 / hz), coastDistance(1 / hz), `${hz} Hz`));

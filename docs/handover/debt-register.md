@@ -16,7 +16,6 @@
 | TD-9 | Firefox, WebKit and screen readers never verified; all accessibility and smoke evidence is Chromium only | F-11, #60 | Medium | Owner or a one-off CI step |
 | TD-20 | Live manual redeploy (`workflow_dispatch`, `dry_run: false`) has never been run; the recovery path is regression-tested only. **Stays open until a successful live manual redeploy is evidenced** (gate log + deployment SHA = CI-passed SHA). A dry run does not close it | Retro W4-2a | Medium | Owner: one live manual redeploy of the `master` tip |
 | TD-24 | Dry run (`dry_run: true`) has never been run; the gate and build path without publication is regression-tested only | Retro W4-2b | Low | Owner: one dry run (separate from TD-20) |
-| TD-26 | Two tests in the rotating-inertia suites are slow. "Controls set at any moment" took 9.6 to 19.4 s on `master` CI, against a 30 s timeout; the automatic-downshift convergence test 3.7 to 7.9 s. Neither is in `test-timing-budgets.json`, so the warnings quote the wrong budget. Found by the TD-22 review; a trend script is still not justified | Wave 5 retro §E | Medium: a slow CI machine could fail a correct build | A `test/` PR: make the grid cheaper without dropping cases, or split it; list both budgets. No global timeout increase |
 | TD-23 | Course gates have no mutation measure beyond the smoke self-test fixtures | Retro §C | Low | Add a fixture with each new gate rule |
 
 ## 2. Technical debt: physics model
@@ -48,12 +47,16 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 | ED-7 | Companion lessons 1–3 exist only as thread messages, not in the learning workspace | Learning workspace notes | Low | Owner's choice |
 | ED-8 | The `/teach` skill is user-invocable only; Claude applies its methods by hand | Skills policy | Low | Owner |
 
-## 4. Paid in Wave 5
+## 4. Paid in Wave 6
+
+- TD-26 slow and unbounded tests: every wait for a simulated event in the test code has a limit and reports the car's state when it fails, with a guard that parses the test code for new open loops; the 864-case grid is split in three with its cases unchanged; every test with its own timeout has a listed budget, and a gate test compares that list with the timeouts Vitest itself collects. No timeout was raised.
+
+## 5. Paid in Wave 5
 
 - TD-21 workflow linter: a pinned, checksum-verified `actionlint` step in `static-checks` (#113).
 - TD-22 timing artifacts read in the retro. What it found is TD-26.
 
-## 5. Paid in Wave 4
+## 6. Paid in Wave 4
 
 - TD-1 boundary tests and the non-equivalent event cap (#96);
 - TD-2 mutants M41–M48 for the event loop, locator, classifier and ledger (#96; 48/48 dedicated);
@@ -65,7 +68,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 - ED-5 Slice 12 built: Track A complete (#102);
 - TD-19 lesson-gate hardening from #98's second review, plus the `</scripture>` end-tag case; the tokenizer is checked against Chromium in CI (#108).
 
-## 6. Paid in Wave 3
+## 7. Paid in Wave 3
 
 For reference, the debt that Wave 3 retired:
 

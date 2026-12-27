@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, autoCoastS, coastTimeS, evKineticJ, iceKineticJ, speedAt, runUntil, worksJ } from './inertiaOracle';
+import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, autoCoastS, coastTimeS, evKineticJ, iceKineticJ, speedAt, runUntil, worksJ, describeState } from './inertiaOracle';
 
 const V100 = 100 / 3.6;
 const RATIO = 1_720.703125 / MASS; // EV: wheels and rotor
@@ -19,12 +19,13 @@ function make(controls: Partial<SimulationControls>, inertia: Partial<typeof ILL
 function passTime(store: SimulationStore, car: 'ice' | 'ev', target: number, dt: number): number {
   const st = store.getMutableState();
   const up = target > st[car].velocityMps;
+  // bounded: throws after 400 s of simulated time
   for (;;) {
     const [t, v] = [st.timeS, st[car].velocityMps];
     store.step(dt);
     const now = st[car].velocityMps;
     if (up ? now >= target : now <= target) return t + ((target - v) / (now - v)) * dt;
-    if (st.timeS > 400) throw new Error('never passed the target');
+    if (st.timeS > 400) throw new Error(`the ${car} never passed ${target} m/s (${describeState(store)})`);
   }
 }
 
@@ -116,10 +117,11 @@ describe('T17: the ICE converges at first order through lock-up, shifts and rele
       };
       const first = build();
       let steps = 0;
+      // bounded: throws after 60 s of simulated time
       while (first.getMutableState().ice.velocityMps > target) {
         first.step(1 / hz);
         steps += 1;
-        if (steps > 60 * hz) throw new Error('the car never slowed to the release speed');
+        if (steps > 60 * hz) throw new Error(`the ICE never slowed to ${target} m/s (${describeState(first)})`);
       }
       // The release splits its step, so v(t) bends there: use the acceleration of the part before it.
       const before = build();

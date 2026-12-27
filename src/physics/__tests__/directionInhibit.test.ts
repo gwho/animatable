@@ -23,6 +23,7 @@ import {
   isDirectionChangeInhibited,
   type SimulationStore,
 } from '../index';
+import { runUntil } from './inertiaOracle';
 
 const KMH_100 = 100 / 3.6;
 
@@ -410,13 +411,13 @@ describe('B2: store behaviour (latched neutral, deliberate reselection)', () => 
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(true);
     // Coast to between the limits: below 8 km/h, above 0.5 m/s.
     const s = store.getMutableState();
-    while (s.ev.velocityMps > 1.5 || s.ice.velocityMps > 1.5) store.step();
+    runUntil(store, FIXED_DT, () => !(s.ev.velocityMps > 1.5 || s.ice.velocityMps > 1.5), 600);
     store.setGearSelector('R');
     expect(store.getUiSnapshot().ev.isDirectionInhibited).toBe(false); // EV may reselect
     expect(store.getUiSnapshot().ice.isDirectionInhibited).toBe(true); // ICE still too fast
     // The EV now reverses under power; the ICE keeps coasting in N.
     store.setThrottle(1);
-    while (s.ice.velocityMps > ICE_DIRECTION_INHIBIT_MPS) store.step();
+    runUntil(store, FIXED_DT, () => !(s.ice.velocityMps > ICE_DIRECTION_INHIBIT_MPS), 600);
     expect(s.ev.velocityMps).toBeLessThan(0);
     expect(s.ice.isDirectionInhibited).toBe(true);
     // The EV going backwards does not touch the ICE latch, and the ICE
