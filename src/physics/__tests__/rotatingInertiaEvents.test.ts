@@ -24,10 +24,13 @@ const make = (controls: Partial<SimulationControls>, params: SimParamOverrides =
 /** A step so short that it only makes the store judge its state: 1e-12 s changes v by ~1e-11 m/s. */
 const GLANCE_S = 1e-12;
 
-function nextEvent(replay: Build, leftS: number): { kind: Kind; s: number } | null {
-  const now = replay().getMutableState();
+/**
+ * The next event within `leftS`, judged from `current` (read only) and `glance`, a second
+ * store in the same state that this function may step.
+ */
+function nextEvent(current: SimulationStore, glance: SimulationStore, leftS: number): { kind: Kind; s: number } | null {
+  const now = current.getMutableState();
   const v = now.ice.velocityMps;
-  const glance = replay();
   glance.step(GLANCE_S);
   const { ice, controls } = glance.getMutableState();
   // Still shifting after a glance: a running shift, or one that starts at once and outlasts the step.
@@ -49,7 +52,14 @@ function nextEvent(replay: Build, leftS: number): { kind: Kind; s: number } | nu
   return due[0] ?? null;
 }
 
-/** The same dt as public steps ending at each event. */
+/**
+ * The same dt as public steps ending at each event.
+ *
+ * `current` takes those steps in turn. Each glance needs a second store in the same
+ * state, which only a replay of the steps so far can give (the store cannot be copied).
+ * The store is deterministic (ADR 0002), so `current` is bit-identical to a replay:
+ * before TD-26 the state was rebuilt twice per event and once more at the end.
+ */
 function splitStep(build: Build, dt: number): { store: SimulationStore; events: Kind[] } {
   const taken: number[] = [];
   const events: Kind[] = [];
@@ -58,11 +68,15 @@ function splitStep(build: Build, dt: number): { store: SimulationStore; events: 
     for (const h of taken) store.step(h);
     return store;
   };
+  const current = build();
   let left = dt;
+  // bounded: at most 12 events, then one last step
   for (;;) {
-    const event = events.length < 12 ? nextEvent(replay, left) : null;
-    taken.push(event ? event.s : left);
-    if (!event) return { store: replay(), events };
+    const event = events.length < 12 ? nextEvent(current, replay(), left) : null;
+    const h = event ? event.s : left;
+    taken.push(h);
+    current.step(h);
+    if (!event) return { store: current, events };
     events.push(event.kind);
     left -= event.s;
   }
@@ -215,36 +229,61 @@ describe('a control cancels the running shift: the clutch crossing in that step 
 });
 
 describe('controls set at any moment: the next step equals its split', () => {
-  it('every pair of car state and control change, at speeds around each gear’s clutch target', () => {
-    const patches: Partial<SimulationControls>[] = [];
-    for (const iceGearMode of ['auto', 'locked-4th'] as const) {
-      for (const iceClutchMode of ['auto-slip', 'locked-clutch'] as const) {
-        for (const gearSelector of ['D', 'N', 'R'] as const) {
-          for (const throttle of [0, 0.3, 0.661, 1]) patches.push({ iceGearMode, iceClutchMode, gearSelector, throttle, gradePercent: throttle < 0.5 ? 15 : 0 });
-        }
+  /**
+   * 48 control patches × 3 gears × 2 speeds × 3 shift times left = 864 cases.
+   * TD-26: one test of all 864 took up to 19.4 s of its 30 s timeout on CI, so the
+   * grid is split by time left into three tests of 288 cases, each case unchanged.
+   * The counts over the whole grid are checked in a fourth test, from the same
+   * memoised runs: it costs nothing after the three, and still works run alone.
+   */
+  const LEFT_S = [0.2, 0.01, 0] as const;
+  const patches: Partial<SimulationControls>[] = [];
+  for (const iceGearMode of ['auto', 'locked-4th'] as const) {
+    for (const iceClutchMode of ['auto-slip', 'locked-clutch'] as const) {
+      for (const gearSelector of ['D', 'N', 'R'] as const) {
+        for (const throttle of [0, 0.3, 0.661, 1]) patches.push({ iceGearMode, iceClutchMode, gearSelector, throttle, gradePercent: throttle < 0.5 ? 15 : 0 });
       }
     }
-    const count = { clutch: 0, 'shift end': 0, onset: 0 };
-    let most = 0;
+  }
+  type Tally = { cases: number; most: number; count: Record<Kind, number> };
+  const tallies = new Map<number, Tally>();
+  const tally = (leftS: number): Tally => {
+    const known = tallies.get(leftS);
+    if (known) return known;
+    const result: Tally = { cases: 0, most: 0, count: { clutch: 0, 'shift end': 0, onset: 0 } };
     for (const patch of patches) {
       const target = 800 + 2_000 * patch.throttle!;
       for (const gear of [1, 2, 4]) {
         for (const dv of [-0.05, 0.02]) {
-          for (const leftS of [0.2, 0.01, 0]) {
-            const events = check(() => {
-              const store = duringFirstShift(speedAt(target, OVERALL[gear]!) + dv, leftS);
-              store.setControls(patch);
-              return store;
-            }, 1 / 30);
-            for (const kind of events) count[kind] += 1;
-            most = Math.max(most, events.length);
-          }
+          const events = check(() => {
+            const store = duringFirstShift(speedAt(target, OVERALL[gear]!) + dv, leftS);
+            store.setControls(patch);
+            return store;
+          }, 1 / 30);
+          for (const kind of events) result.count[kind] += 1;
+          result.most = Math.max(result.most, events.length);
+          result.cases += 1;
         }
       }
     }
-    expect(count.clutch).toBeGreaterThan(15);
-    expect(count['shift end']).toBeGreaterThan(20);
-    expect(most).toBeLessThanOrEqual(2);
+    tallies.set(leftS, result);
+    return result;
+  };
+
+  for (const leftS of LEFT_S) {
+    it(`every pair of car state and control change, at speeds around each gear’s clutch target: ${leftS} s of shift left`, () => {
+      const { cases, most } = tally(leftS);
+      expect(cases).toBe(288);
+      expect(most).toBeLessThanOrEqual(2);
+    }, 30_000);
+  }
+
+  it('every pair of car state and control change: the whole grid finds clutch crossings and shift ends', () => {
+    const all = LEFT_S.map(tally);
+    const sum = (kind: Kind): number => all.reduce((s, t) => s + t.count[kind], 0);
+    expect(all.reduce((s, t) => s + t.cases, 0)).toBe(864);
+    expect(sum('clutch')).toBeGreaterThan(15);
+    expect(sum('shift end')).toBeGreaterThan(20);
   }, 30_000);
 
   it('a step that begins with a downshift looks for the next onset in the gear it lands in (a 100 kg car: nothing heavier gets that far)', () => {
