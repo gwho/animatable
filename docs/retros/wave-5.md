@@ -17,7 +17,7 @@ Priorities and effort use the Wave 0 scale (P0 blocks everything, P3 later; S �
 | Slice 14a #122 | #121 | `9ee1025` | 11 | +1,662 / −9, 11 files | Slice 14 split under the 80-minute rule |
 | Slice 14b #124 | #123 | `7ef3407` | 7 | +1,439 / −7, 10 files | |
 
-- **Approval:** the owner approved every merge. All were squash-merged with the `sha` precondition, and each was followed by checks on `master` CI, the deployed SHA and the live course files. All six deployments published the SHA that CI had passed.
+- **Approval:** the owner approved every merge. Five of the six were squash-merged; #116 used a merge commit (`3e8bcbf`). All used the `sha` precondition, and each was followed by checks on `master` CI, the deployed SHA and the live course files. All six deployments published the SHA that CI had passed. (Corrected in Wave 6: this line first said that all six were squash-merged. The closure PR #126 merged after this retro's period and was also squash-merged.)
 - **State of `7ef3407`:** 478 Vitest and 469 script tests pass; `verify:historical` 4/4; `test:a11y` 0 violations on 19 pages; `test:smoke` 9 lessons × 2 widths, 0 problems.
 - **Physics:** the default fingerprint is still `4dec5206…`. The one with illustrative inertias is `b31e07f6…`. `src/` has not changed since `7e49b46`.
 - **Mutation:** 65/65 killed by dedicated tests, fingerprints on and off. Run at `6cbc72b`, whose `src/` is identical to `7e49b46`'s; not repeated for the course slices.
