@@ -177,10 +177,10 @@ for (const mu of [0.3, 0.5, 0.7, 0.9, 1.0, 1.2, undefined]) {
   console.log(`mu ${mu ?? 'none'}  ${row.join('   |   ')}`);
 }
 
-console.log('Where the lead comes from (share 0.50): an ICE that shifts in 0 s removes the shift interrupts and leaves the rest');
-for (const mu of [0.3, 0.5, 0.7, 0.9, 1.0, 1.2, undefined]) {
-  const [e, i, z] = [run({ car: 'ev', mu, share: 0.5 }), run({ car: 'ice', mu, share: 0.5 }), run({ car: 'ice', mu, share: 0.5, shiftS: 0 })];
-  console.log(`mu ${mu ?? 'none'}  0-100: lead ${f(i.t100 - e.t100)} s = shifts ${f(i.t100 - z.t100)} + wheel power ${f(z.t100 - e.t100)}   |   400 m: ${f(i.t400 - e.t400)} = ${f(i.t400 - z.t400)} + ${f(z.t400 - e.t400)}`);
+console.log('Where the lead comes from (equal shares): an ICE that shifts in 0 s removes the shift interrupts and leaves the rest');
+for (const [mu, share] of [[0.3, 0.5], [0.5, 0.5], [0.7, 0.5], [0.9, 0.5], [1.0, 0.5], [1.2, 0.5], [1.2, 0.6], [undefined, 0.5]]) {
+  const [e, i, z] = [run({ car: 'ev', mu, share }), run({ car: 'ice', mu, share }), run({ car: 'ice', mu, share, shiftS: 0 })];
+  console.log(`mu ${mu ?? 'none'} share ${f(share)}  0-100: lead ${f(i.t100 - e.t100)} s = shifts ${f(i.t100 - z.t100)} + wheel power ${f(z.t100 - e.t100)}   |   400 m: ${f(i.t400 - e.t400)} = ${f(i.t400 - z.t400)} + ${f(z.t400 - e.t400)}`);
 }
 
 console.log('\n# 5. R2 §3e recomputed (mu 1.0; R2 gave 6.04 s at share 0.50 and 5.63 s at 0.55, at 60 Hz)');
@@ -321,6 +321,21 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
   console.log('the tie also ends at the ICE\'s first upshift, however low the grip');
   check('tie: product 0.15, largest speed difference to 56 km/h (m/s)', 0, speedGap(at(0.15), 56), 1e-9);
   console.log(`product 0.15, largest speed difference to 60 km/h: ${f(speedGap(at(0.15), 60), 3)} m/s (upshift at ${f((C.upRpm * RPM * C.r * 3.6) / 13.3, 1)} km/h)`);
+
+  console.log('the threshold moves with throttle and direction (no inertia)');
+  const launchIceN = (throttle, ratio) => (throttle * iceTq(800 + 2000 * throttle) * ratio * C.iceEta) / C.r;
+  check('threshold at half throttle: EV, 0.5 x 10,687.5 / 16,186.5', 0.3301, demandN('ev', 0) / 2 / W, 5e-5);
+  check('threshold at half throttle: ICE at launch, 1,800 rpm, 113.3 N m', 0.25609, launchIceN(0.5, 13.3) / W, 5e-5);
+  check('threshold in reverse: ICE at launch, ratio 3.4 x 3.5 = 11.9', 0.63348, launchIceN(1, 11.9) / W, 5e-5);
+  // Production, no limit, half throttle: the EV, not the ICE, is the quicker car.
+  const half = P.createSimulationStore({ initialControls: { throttle: 0.5 } });
+  const h = half.getMutableState();
+  const got = {};
+  for (let i = 0; i < 6 * 3840; i += 1) {
+    half.step(1 / 3840);
+    for (const car of ['ev', 'ice']) if (got[car] === undefined && h[car].velocityMps >= V50) got[car] = h.timeS;
+  }
+  check('no limit, half throttle, production: ICE minus EV to 50 km/h (s)', 0.208, got.ice - got.ev, 1e-3);
 
   console.log('with the illustrative inertias (4.0, 0.015, 0.2, 0.04 kg m2)');
   const [jEv, jIce] = [threshold('ev', J), threshold('ice', J)];
