@@ -320,7 +320,7 @@ How hard a part is to spin up, $J$ (kg·m²): the sum of its mass elements times
 
 ## Traction-Limited
 
-A car is traction-limited while its drivetrain offers at least as much force at the road as its driven tyres can pass on, $\mu N_d$ (friction coefficient times the load on the driven axle, N). Its motion then depends on grip, mass and resistance, not on engine or motor torque. Two cars with the same mass, resistance, grip and start keep equal speeds while both are traction-limited. See [R5](docs/research/R5-traction-limit.md) §4.
+A car is traction-limited while its drivetrain offers at least as much force at the road as its driven tyres can pass on, $\mu N_d$ (friction coefficient times the load on the driven axle, N). Its motion then depends on grip, resistance and the mass it carries (its undriven wheels' inertia included), not on engine or motor torque. Two cars with the same mass, undriven-wheel inertia, resistance, grip and starting speed keep equal speeds while both are traction-limited. See [R5](docs/research/R5-traction-limit.md) §4.
 
 ## Powertrain-Limited
 

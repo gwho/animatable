@@ -272,11 +272,21 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
   }
   const at = (product, more = {}) => ({ mu: product / 0.5, share: 0.5, ...more });
   const lead = (o, ev = {}) => run({ car: 'ice', ...o }).t50 - run({ car: 'ev', ...o, ...ev }).t50;
-  /** Largest speed difference between the cars, step by step, while the EV is below `kmh`. */
+  /**
+   * Largest speed difference between the cars at equal times, while the EV is below `kmh`.
+   * An upshift cuts one of the ICE's steps, so from there on its times differ from the EV's.
+   */
   const speedGap = (o, kmh = 50) => {
     const [e, i] = [[], []];
     run({ car: 'ev', ...o, trace: e }); run({ car: 'ice', ...o, trace: i });
-    return e.reduce((worst, [, v], n) => (v < kmh / 3.6 ? Math.max(worst, Math.abs(v - i[n][1])) : worst), 0);
+    let n = 0;
+    return e.reduce((worst, [t, v]) => {
+      if (v >= kmh / 3.6) return worst;
+      while (i[n][0] < t && n < i.length - 1) n += 1; // bounded: n only grows, to the end of the trace
+      const [t1, v1] = i[n];
+      const [t0, v0] = n > 0 ? i[n - 1] : [0, 0];
+      return Math.max(worst, Math.abs(v - (t1 === t ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0))));
+    }, 0);
   };
 
   const [kEv, kIce] = [threshold('ev'), threshold('ice')];
