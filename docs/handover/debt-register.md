@@ -51,6 +51,8 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 - TD-26 slow and unbounded tests: every wait for a simulated event in the test code has a limit and reports the car's state when it fails, with a guard that parses the test code for new open loops; the 864-case grid is split in three with its cases unchanged; every test with its own timeout has a listed budget, and a gate test compares that list with the timeouts Vitest itself collects. No timeout was raised.
 - TD-25 missed upshift at an exact landing (#131): a step that starts exactly at the upshift speed of 2nd or 4th now starts the shift. Before, it was missed for one step, or altogether if the car was slowing; 1st gear, while coasting, shifted one double early. The store's search and the drivetrain ask one function, `hasReachedIceUpshift`, which compares speeds. The entry said that only an exact landing reaches the bug; an ordinary step can land there by rounding, though very rarely (its length must fall in a window of about 1e-16 to 5e-15 s), so `setVehicleSpeed` was not needed. Both fingerprints are unchanged.
 
+- TD-27 untested clamp in the clutch search (#133): the event search clamps a crossing time that rounding left just below zero, so the clutch changes at the step start. Removing the clamp left every test green. Tests now start on the slip target and up to eight doubles either side of it, for lock-up and release, in automatic 1st, locked 4th and reverse, and mutant M69 removes the clamp. Production code is unchanged: a search of 540,000 random cases and 164,832 starts had found no lost event.
+
 ## 5. Paid in Wave 5
 
 - TD-21 workflow linter: a pinned, checksum-verified `actionlint` step in `static-checks` (#113).
