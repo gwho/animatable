@@ -19,7 +19,7 @@
 // Set R5_BUILD_DIR=<dir> to reuse a build. Exit code 1 on any FAIL.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -29,6 +29,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 let buildDir = process.env.R5_BUILD_DIR ? resolve(process.env.R5_BUILD_DIR) : undefined;
 if (!buildDir) {
   buildDir = mkdtempSync(join(tmpdir(), 'r5-physics-'));
+  process.on('exit', () => rmSync(buildDir, { recursive: true, force: true })); // only the directory this run made
   execFileSync('npx', ['tsc', 'src/physics/index.ts', '--ignoreConfig', '--outDir', buildDir, '--module', 'commonjs', '--target', 'es2022'], { cwd: repoRoot, stdio: 'inherit' });
 }
 if (!existsSync(join(buildDir, 'package.json'))) writeFileSync(join(buildDir, 'package.json'), '{"type":"commonjs"}\n');

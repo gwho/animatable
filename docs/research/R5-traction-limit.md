@@ -30,7 +30,7 @@ The model has no limit today (debt TD-13, audit F21). R2 §3e showed that a limi
 
 ## 3. Existing implementation
 
-- `computeLongitudinalForces` sets the driving force to wheel torque over wheel radius, without a cap: [`vehicleDynamics.ts#L72`](https://github.com/gwho/animatable/blob/55ddf6c9769aa605000bf2768897b932471d30da/src/physics/vehicleDynamics.ts#L72).
+- `computeLongitudinalForces` sets the driving force to wheel torque over wheel radius, without a cap: [`vehicleDynamics.ts#L69`](https://github.com/gwho/animatable/blob/55ddf6c9769aa605000bf2768897b932471d30da/src/physics/vehicleDynamics.ts#L69).
 - The EV gives 400 N·m from rest: [`powertrains.ts`](https://github.com/gwho/animatable/blob/55ddf6c9769aa605000bf2768897b932471d30da/src/physics/powertrains.ts). The ICE launches with the engine held at 2,800 rpm while the clutch slips: [`drivetrain.ts`](https://github.com/gwho/animatable/blob/55ddf6c9769aa605000bf2768897b932471d30da/src/physics/drivetrain.ts).
 - Road wheels roll without slip in every display and in the equivalent mass (ADR 0013).
 - The model has no axle loads, no centre-of-gravity height and no brakes.
