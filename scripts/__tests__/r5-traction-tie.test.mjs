@@ -62,7 +62,7 @@ describe('R5: the launch tie and its threshold', () => {
   });
 
   it('fails if the threshold ignores the rotating parts', async () => {
-    const { status, failed } = runExperiment(await planted('no-inertia-term', 'const x = drivenKg(car, v, inertia) / (C.m + undriven(inertia));', 'const x = 0;'));
+    const { status, failed } = runExperiment(await planted('no-inertia-term', 'const x = drivenKg(car, v, inertia) / (C.m + undrivenKg(inertia));', 'const x = 0;'));
     assert.equal(status, 1);
     assert.ok(failed.includes('tie with inertias: ICE threshold, now the lower one'), failed.join('\n'));
   });
