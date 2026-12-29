@@ -3,7 +3,7 @@
 Each report answers one engineering question that a physics change or a course slice depends on. Reports are findings, not decisions: the "Recommended engineering decision" section is accepted or rejected on the report's pull request, and the dependent implementation spec summarises the report and cites it by an immutable commit SHA.
 
 - Structure: [TEMPLATE.md](TEMPLATE.md) (15 sections, Reproduction, Independent review).
-- Experiments: `experiments/RN-*.mjs`, standalone Node scripts that never modify `src/`. They print inputs, expected values, actual values, tolerance and PASS/FAIL. They are not CI-gated.
+- Experiments: `experiments/RN-*.mjs`, standalone Node scripts that never modify `src/`. They print inputs, expected values, actual values, tolerance and PASS/FAIL. They are not CI-gated, except R5's, which `scripts/__tests__/r5-traction-tie.test.mjs` runs.
 - One report per pull request, labels `docs` and `research`, branch `research/rN-slug`.
 
 ## Index

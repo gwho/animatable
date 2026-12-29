@@ -318,6 +318,18 @@ How hard a part is to spin up, $J$ (kg·m²): the sum of its mass elements times
 
 *Code:* `params.inertia` in `src/physics/params.ts`.
 
+## Traction-Limited
+
+A car is traction-limited while its drivetrain offers at least as much force at the road as its driven tyres can pass on, $\mu N_d$ (friction coefficient times the load on the driven axle, N). Its motion then depends on grip, mass and resistance, not on engine or motor torque. Two cars with the same mass, resistance, grip and start keep equal speeds while both are traction-limited. See [R5](docs/research/R5-traction-limit.md) §4.
+
+## Powertrain-Limited
+
+A car is powertrain-limited while its drivetrain offers less force at the road than its driven tyres could pass on. A car that is shifting or in neutral offers none, so it is powertrain-limited too. The opposite of Traction-Limited.
+
+## Traction Threshold
+
+The largest product of friction coefficient and driven-axle share, $\mu\lambda$ (dimensionless), at which a car that starts from rest stays Traction-Limited up to a given speed. Without rotating parts it is the smallest wheel force on the way divided by the car's load on the road: 10,687.5 N / 16,186.5 N = 0.660 for the EV to 50 km/h at full throttle on the flat. It changes with throttle, gear, direction, grade and rotating inertia.
+
 ## Equivalent Mass
 
 The mass of a car without rotating parts that would have the same kinetic energy as this one: $m_{eq} = m + \sum J G^2 / r^2$ over the parts turning with the wheels, where $J$ is a part's moment of inertia (kg·m²), $G$ its speed ratio to the wheels and $r$ the wheel radius (m). It replaces $m$ in the inertial term only, $m_{eq}\,a = \sum F$; weight and rolling resistance keep the physical mass. An ICE car's equivalent mass changes with the gear and the clutch; the EV's does not. Reflecting the inertia without driveline loss is an **approximation** (D5-3). All inertias are 0 by default (ADR 0013).

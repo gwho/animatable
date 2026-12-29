@@ -235,15 +235,17 @@ console.log('\n# 9. force at the driven tyres with the illustrative inertias of 
 
 console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat road, static load)');
 {
-  // A second method, sharing only the retyped constants and torque curves with run(): time as an
-  // integral over speed, t = integral of dv / a(v), by the midpoint rule, split at clutch lock-up.
+  // A second method: time as an integral over speed, t = integral of dv / a(v), by the midpoint rule,
+  // split at clutch lock-up. It shares the retyped constants and torque curves with run(), and
+  // restates the force and mass formulas on purpose, so that an error in one of the two shows.
   const V50 = 50 / 3.6;
   const J = { wheels: 4, input: 0.015, engine: 0.2, rotor: 0.04 };
   const q = C.r * C.r;
-  const vLock = (C.slipRpm * RPM * C.r) / 13.3;
-  const demandN = (car, v, tq) => (car === 'ev' ? (evTqAt((v * C.evG) / C.r / RPM, tq) * C.evG * C.evEta) / C.r : (iceTq(Math.max(C.slipRpm, (v * 13.3) / C.r / RPM)) * 13.3 * C.iceEta) / C.r);
-  const undriven = (inertia) => (inertia ? inertia.wheels / 2 / q : 0);
-  const drivenKg = (car, v, inertia) => (inertia ? undriven(inertia) + (car === 'ev' ? inertia.rotor * C.evG ** 2 : (inertia.input + (v >= vLock ? inertia.engine : 0)) * 13.3 ** 2) / q : 0);
+  const G1 = C.gears[0] * C.final;
+  const vLock = (C.slipRpm * RPM * C.r) / G1;
+  const demandN = (car, v, tq) => (car === 'ev' ? (evTqAt((v * C.evG) / C.r / RPM, tq) * C.evG * C.evEta) / C.r : (iceTq(Math.max(C.slipRpm, (v * G1) / C.r / RPM)) * G1 * C.iceEta) / C.r);
+  const undrivenKg = (inertia) => (inertia ? inertia.wheels / 2 / q : 0);
+  const drivenKg = (car, v, inertia) => (inertia ? undrivenKg(inertia) + (car === 'ev' ? inertia.rotor * C.evG ** 2 : (inertia.input + (v >= vLock ? inertia.engine : 0)) * G1 ** 2) / q : 0);
   const dragN = (v) => C.k * v * v + C.crr * W;
   function timeTo50(car, product, { inertia, tq } = {}) {
     let t = 0;
@@ -252,8 +254,8 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
       const dv = (to - from) / n;
       for (let i = 0; i < n; i += 1) {
         const v = from + dv * (i + 0.5);
-        const mu = undriven(inertia);
-        t += dv / Math.min((product * W - dragN(v)) / (C.m + mu), (demandN(car, v, tq) - dragN(v)) / (C.m + mu + drivenKg(car, v, inertia)));
+        const carriedKg = C.m + undrivenKg(inertia);
+        t += dv / Math.min((product * W - dragN(v)) / carriedKg, (demandN(car, v, tq) - dragN(v)) / (carriedKg + drivenKg(car, v, inertia)));
       }
     }
     return t;
@@ -263,7 +265,7 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
     let least = Infinity;
     for (let i = 0; i <= 20000; i += 1) {
       const v = (V50 * i) / 20000;
-      const x = drivenKg(car, v, inertia) / (C.m + undriven(inertia));
+      const x = drivenKg(car, v, inertia) / (C.m + undrivenKg(inertia));
       least = Math.min(least, (demandN(car, v) + x * dragN(v)) / (W * (1 + x)));
     }
     return least;
@@ -301,6 +303,18 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
     check(`tie broken: product ${f(0.66027 + d, 5)}, the same by the second method`, timeTo50('ice', kEv + d) - timeTo50('ev', kEv + d), lead(at(kEv + d)), 5e-5);
   }
 
+  const kFree = (360 * G1 * C.iceEta) / C.r / W;
+  check('product above which the ICE is never limited, 360 N m x 13.3 x 0.88 / 0.32 / 16,186.5', 0.81346, kFree, 5e-6);
+  console.log('product  EV       ICE      ICE - EV | second method: EV, ICE, difference');
+  let methodsGap = 0;
+  for (const product of [0.6, kEv - 0.0005, kEv, kEv + 0.0005, kEv + 0.005, 0.72, kFree, 1]) {
+    const [e, i] = [run({ car: 'ev', ...at(product) }).t50, run({ car: 'ice', ...at(product) }).t50];
+    const [e2, i2] = [timeTo50('ev', product), timeTo50('ice', product)];
+    methodsGap = Math.max(methodsGap, Math.abs(e - e2), Math.abs(i - i2));
+    console.log(`${f(product, 5)}  ${f(e, 3)}  ${f(i, 3)}  ${f(i - e, 4)} | ${f(e2, 3)}  ${f(i2, 3)}  ${f(i2 - e2, 4)}`);
+  }
+  check('tie: largest difference between the two methods in this table (s)', 0, methodsGap, 5e-5);
+
   const grid = { tie: 0, broken: 0, wrong: 0 };
   for (let mu = 3; mu <= 14; mu += 1) for (let share = 40; share <= 75; share += 5) {
     const o = { mu: mu / 10, share: share / 100 };
@@ -328,14 +342,19 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
   check('threshold at half throttle: ICE at launch, 1,800 rpm, 113.3 N m', 0.25609, launchIceN(0.5, 13.3) / W, 5e-5);
   check('threshold in reverse: ICE at launch, ratio 3.4 x 3.5 = 11.9', 0.63348, launchIceN(1, 11.9) / W, 5e-5);
   // Production, no limit, half throttle: the EV, not the ICE, is the quicker car.
-  const half = P.createSimulationStore({ initialControls: { throttle: 0.5 } });
-  const h = half.getMutableState();
-  const got = {};
-  for (let i = 0; i < 6 * 3840; i += 1) {
-    half.step(1 / 3840);
-    for (const car of ['ev', 'ice']) if (got[car] === undefined && h[car].velocityMps >= V50) got[car] = h.timeS;
-  }
-  check('no limit, half throttle, production: ICE minus EV to 50 km/h (s)', 0.208, got.ice - got.ev, 1e-3);
+  const productionLead = (controls) => {
+    const store = P.createSimulationStore({ initialControls: controls });
+    const state = store.getMutableState();
+    const reached = {};
+    for (let i = 0; i < 6 * 3840; i += 1) {
+      store.step(1 / 3840);
+      for (const car of ['ev', 'ice']) if (reached[car] === undefined && Math.abs(state[car].velocityMps) >= V50) reached[car] = state.timeS;
+    }
+    return reached.ice - reached.ev;
+  };
+  check('no limit, half throttle, production: ICE minus EV to 50 km/h (s)', 0.208, productionLead({ throttle: 0.5 }), 1e-3);
+  check('no limit, 70 % throttle, production (s)', -0.056, productionLead({ throttle: 0.7 }), 1e-3);
+  check('no limit, reverse, production (s)', 0, productionLead({ throttle: 1, gearSelector: 'R' }), 1e-3);
 
   console.log('with the illustrative inertias (4.0, 0.015, 0.2, 0.04 kg m2)');
   const [jEv, jIce] = [threshold('ev', J), threshold('ice', J)];
@@ -346,7 +365,14 @@ console.log('\n# 10. when the launch tie breaks (0-50 km/h, full throttle, flat 
   check('tie with inertias broken: the same by the second method (s)', timeTo50('ice', 0.6, { inertia: J }) - timeTo50('ev', 0.6, { inertia: J }), lead(at(0.6, { J })), 5e-5);
   check('tie with inertias broken: no limit, the ICE is ahead (s)', -0.0475, lead({ J }), 2e-4);
   check('equal times are not proof of equal motion: product 0.6609 with inertias, difference in time (s)', 0, lead(at(0.6609, { J })), 2e-4);
-  console.log(`  at that product the speeds differ by up to ${f(speedGap(at(0.6609, { J })), 3)} m/s on the way`);
+  const between = [0.56, 0.58, 0.6, 0.62, 0.63, 0.64, 0.645, 0.65, 0.66].map((product) => [lead(at(product, { J })), product]);
+  const [most, where] = between.reduce((a, b) => (b[0] > a[0] ? b : a));
+  check('tie with inertias broken: largest EV lead between the two thresholds (s)', 0.044, most, 1e-3);
+  console.log(`  found at product ${where}`);
+  const withJ = { mu: 0.9, share: 0.5, J };
+  const [e, i, z] = [run({ car: 'ev', ...withJ }), run({ car: 'ice', ...withJ }), run({ car: 'ice', ...withJ, shiftS: 0 })];
+  console.log(`  mu 0.9 share 0.50 with inertias, 0-100: lead ${f(i.t100 - e.t100)} s = shifts ${f(i.t100 - z.t100)} + wheel power ${f(z.t100 - e.t100)}`);
+  console.log(`  at product 0.6609 the speeds differ by up to ${f(speedGap(at(0.6609, { J })), 3)} m/s on the way`);
 }
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) FAILED.`);

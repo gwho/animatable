@@ -190,7 +190,7 @@ A slice that needs more support than its row states the reason in its slice plan
 - **R16.2** The author and the reviewer each re-read every cited range at the pinned SHA. Line drift is a review finding.
 - **R16.3** A formula hand-ported into a lesson names its source as `file:lines@sha`, and the lab asks the learner to compare it with the real function.
 - **R16.4** A production feature the slice depends on is cited by its merge SHA.
-- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA. A slice that relies on a number from a research experiment (`docs/research/experiments/`) re-runs that script on the slice's base commit and records the command, exit code and summary line in Tier 2, because CI does not run the experiments yet. The experiments retype production formulas rather than import `src/`, so the slice also checks each value it uses against the production function at that commit. (Wave 0 retro F-6)
+- **R16.5** Research is cited as its `docs/research/` report at the report's merge SHA. A slice that relies on a number from a research experiment (`docs/research/experiments/`) re-runs that script on the slice's base commit and records the command, exit code and summary line in Tier 2, because CI does not run the experiments yet (R5's is the exception). The experiments retype production formulas rather than import `src/`, so the slice also checks each value it uses against the production function at that commit. (Wave 0 retro F-6)
 - **R16.6** Literature gives author, title, edition and section, and is tagged **verified** (the author read that section) or **to verify**. No invented citations. (Q9)
 
 ## 17. Browser, offline and maths rendering

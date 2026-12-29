@@ -14,9 +14,9 @@ Claim tags and citation rules are those of [TEMPLATE.md](TEMPLATE.md). Sources a
 - **What limits the force.** The driven tyres can pass at most about $\mu N$ to the road, friction coefficient times the load on the driven axle [APPROX]. At launch both model cars ask for more than a typical road gives: 10,688 N (EV) and 11,460 N (ICE), against 7,284 N of grip for $\mu$ = 0.9 and half the weight on the driven axle [DERIVED].
 - **Slice 15's question, answered in the model.** Two cars with the same mass (undriven-wheel inertia included), resistance, available traction and starting speed follow the same motion **while both are limited by traction**. Once either is limited by its powertrain instead, they can separate. Nothing about equal grip alone makes a tie [DERIVED].
 - **Where that ends for these two cars.** What counts is the product $\mu\lambda$, friction times driven-axle share. Driving forward at full throttle on the flat, with static load and no rotating inertia, they reach 50 km/h together if $\mu\lambda \le$ **0.660**, the EV's wheel force divided by its weight. That is $\mu$ = 1.32 at share 0.50 and 1.10 at share 0.60. Above it the EV runs out of torque first and the ICE is ahead: by 0.163 s at $\mu$ = 1.2 and share 0.60 (§8, experiment §10) [DERIVED].
-- **Below the threshold, grip sets the launch, not the 400 N·m.** At $\mu$ = 0.9 and share 0.50 the EV can use only 272.6 N·m at launch, and an 800 N·m motor of the same peak power gains nothing. Above the threshold, more motor torque does help.
-- **The EV's lead comes later, from two causes.** At share 0.50 and $\mu$ = 0.9 it gains 0.91 s between 50 and 100 km/h: 0.64 s because the ICE stops driving during its upshift, and 0.27 s because the EV has more power at the wheels once grip no longer decides. At that share, the shift is nearly the whole lead up to $\mu$ of about 0.7; with more grip, power matters more (§8) [DERIVED].
-- **Without a limit, the model's ICE is the quicker car to 50 km/h at full throttle,** by 0.23 s (0.05 s with R4's illustrative inertias). At half throttle the EV is, by 0.21 s (experiment §10). So "instant torque wins the launch" is false in today's model too [DERIVED].
+- **Below the threshold, grip sets the launch, not the 400 N·m.** At $\mu$ = 0.9 and share 0.50 the EV can use only 272.6 N·m at launch, and an 800 N·m motor of the same peak power gains nothing. Above the threshold, more motor torque does help [DERIVED].
+- **The EV's lead comes later, from two causes.** At full throttle with static load, no inertia, share 0.50 and $\mu$ = 0.9 it gains 0.91 s between 50 and 100 km/h: 0.64 s because the ICE stops driving during its upshift, and 0.27 s because the EV has more power at the wheels once grip no longer decides. At that share, the shift is nearly the whole lead up to $\mu$ of about 0.7; with more grip, power matters more (§8). With R4's illustrative inertias the lead is 1.08 s: 0.64 s and 0.44 s [DERIVED].
+- **Without a limit, the model's ICE is the quicker car to 50 km/h at full throttle,** by 0.23 s (0.05 s with R4's illustrative inertias). At half throttle the EV is, by 0.21 s (experiment §10). So "instant torque wins the launch" is false at full throttle in today's model too [DERIVED].
 - **Recommended model:** cap the driving force at $\mu N$ by reducing engine or motor torque, with no wheel spin (ideal traction control). A wheel-slip state is not needed for this question: if the controller holds peak friction, slip of 5 to 10 % changes the EV's 0–100 km/h time by only 3 to 20 ms, tried at $\mu$ = 0.8 and 1.0 with share 0.52 (experiment §6). A controller that holds less than the peak acts like a lower $\mu$. Uncontrolled wheel spin changes it by seconds, and the capped model must not be used for that [RECOMMENDATION].
 - **Main weakness: load transfer.** Ignoring it understates a rear-drive car's grip by 16 % and overstates a front-drive car's by 20 % at $\mu$ = 1.0 and the estimated centre-of-gravity heights of §9 (experiment §7) [DERIVED]. It can **reverse the ranking** of a front-drive and a rear-drive car. Until load transfer is modelled (P4), compare only cars with the same driven axle.
 - **Uncertainty.** $\mu$ is the largest: published dry values run from 0.83 to 1.2 depending on the tyre, road and method. All of them come from braking tests; no driving-side data for car tyres was found.
@@ -181,7 +181,7 @@ EV share 0.52, rear-drive ICE share 0.50, static load; experiment §4.
 
 The zeros in the first column hold because every $\mu\lambda$ in those rows is at most 0.60. They are not a property of equal grip. The owner found a counterexample at $\mu$ = 1.2 and share 0.60, where the ICE is 0.163 s ahead. The first version of this report stated the tie in its summary without the threshold.
 
-Equal grip on both cars, 0–50 km/h, no rotating inertia (experiment §10). The first two columns come from stepping through time; the last from a second method, integrating over speed.
+Equal grip on both cars, 0–50 km/h, no rotating inertia (experiment §10). The first two columns come from stepping through time; the last from a second method, integrating over speed [DERIVED].
 
 | $\mu\lambda$ | Example | EV | ICE | ICE minus EV | Second method |
 | --- | --- | --- | --- | --- | --- |
@@ -193,22 +193,22 @@ Equal grip on both cars, 0–50 km/h, no rotating inertia (experiment §10). The
 | 0.7200 | $\mu$ 1.2, share 0.60 | 2.189 s | 2.026 s | −0.163 s | −0.163 s |
 | 0.8135 or more | neither car limited | 2.189 s | 1.964 s | −0.226 s | −0.226 s |
 
-**The cause is the EV's own torque.** At $\mu\lambda$ = 0.67 the EV has left the grip limit and the ICE has not. Raising the motor torque from 400 to 410 N·m restores the tie exactly. Letting the ICE shift in 0 s changes nothing, because its first shift comes at 56.2 km/h, and neither does a step four times smaller.
+**The cause is the EV's own torque** [DERIVED]**.** At $\mu\lambda$ = 0.67 the EV has left the grip limit and the ICE has not. Raising the motor torque from 400 to 410 N·m restores the tie exactly. Letting the ICE shift in 0 s changes nothing, because its first shift comes at 56.2 km/h, and neither does a step four times smaller.
 
 | Driven-axle share, both cars | 0.50 | 0.52 | 0.55 | 0.60 | 0.65 | 0.70 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Friction at which the tie breaks | 1.321 | 1.270 | 1.200 | 1.100 | 1.016 | 0.943 |
 
-**Demonstrated range.** The tie was checked step by step for speed, not only at 50 km/h, at four values of $\mu\lambda$ and a fifth with inertias, and by time on a grid of 96 cases ($\mu$ 0.3 to 1.4, share 0.40 to 0.75): 75 ties and 21 broken, each as the threshold predicts. All on the flat, at full throttle, with these two cars. **General principle.** The equation in §4 is not limited to that range, but its conditions are strict. It also covers grades, reverse and part throttle, but the threshold has another value there, and the experiment does not run them. By hand: at half throttle it is 0.256, set by the ICE; in reverse at full throttle it is 0.633, again set by the ICE, which offers only 10,253 N at launch. The second reviewer's own simulator confirmed the principle at 15 % uphill, rolling back and in reverse.
+**Demonstrated range** [DERIVED]**.** The tie was checked step by step for speed, not only at 50 km/h, at four values of $\mu\lambda$ and a fifth with inertias, and by time on a grid of 96 cases ($\mu$ 0.3 to 1.4, share 0.40 to 0.75): 75 ties and 21 broken, each as the threshold predicts. All on the flat, at full throttle, with these two cars. **General principle** [DERIVED]**.** The equation in §4 is not limited to that range, but its conditions are strict. It also covers grades, reverse and part throttle, but the threshold has another value there, and the experiment does not run them. By hand: at half throttle it is 0.256, set by the ICE; in reverse at full throttle it is 0.633, again set by the ICE, which offers only 10,253 N at launch. The second reviewer's own simulator confirmed the principle at 15 % uphill, rolling back and in reverse.
 
-**What else ends the tie:**
+**What else ends the tie** [DERIVED]**:**
 
 - **The first upshift,** at 56.2 km/h, however low the grip. A shifting car asks for no force, so it is not traction-limited.
 - **Rotating inertia, but only by lowering the threshold.** With R4's illustrative values the tie holds exactly up to $\mu\lambda$ = 0.554. The first version said the tie needs no inertia; it needs equal undriven-wheel inertia. The first car to leave the limit is now the **ICE**, whose locked engine takes force to spin up, so the EV is 0.012 s ahead at 0.60. With more grip the ICE leads again, by 0.048 s without a limit.
 - **Load transfer.** The limit then also depends on $h/L$. With the §9 values the ICE is 0.08 s ahead at $\mu$ = 0.9, because its centre of gravity is higher (first reviewer's run).
 - **Unequal shares.** An EV at 0.52 against a front-drive ICE at 0.60 is 0.29 to 1.43 s behind at 50 km/h for $\mu$ from 1.2 down to 0.3.
 
-**A tie in time is not proof of a tie in motion.** With the inertias, both cars also need the same time at $\mu\lambda$ = 0.661. Their speeds differ by up to 0.22 m/s on the way. A test should compare speeds, not only times.
+**A tie in time is not proof of a tie in motion** [DERIVED]**.** With the inertias, both cars also need the same time at $\mu\lambda$ = 0.661. Their speeds differ by up to 0.22 m/s on the way. A test should compare speeds, not only times.
 
 **Where the lead comes from** (equal shares, 0.50 unless stated; experiment §4). Running the ICE with a 0 s shift removes the interrupts. What is left is the difference in power at the wheels after the grip limit ends.
 
@@ -330,14 +330,14 @@ At peak friction, slip barely changes the time, but it does change the energy ac
 
 ### Conditions of each general claim
 
-Every sentence in this report that says or implies "always", "never", "nothing" or "the same" was checked for hidden conditions.
+Every sentence in this report that says or implies "always", "never", "nothing" or "the same" was checked for hidden conditions [DERIVED, from §4 and the experiment].
 
 | Claim | Holds when | Fails when |
 | --- | --- | --- |
 | The two cars tie | Same $m$, $M_u$, resistance and limit; same start; both traction-limited throughout | Either becomes powertrain-limited. Forward at full throttle: $\mu\lambda$ above 0.660 to 50 km/h, or any grip after 56.2 km/h. Reverse: above 0.633. Half throttle: above 0.256 |
 | Grip decides, not torque | $\mu\lambda$ below the car's own threshold | Above it, torque decides at some or all speeds |
 | An 800 N·m motor of the same peak power gains nothing | $\mu\lambda \le$ 0.660, no inertia. Then it holds at every speed, because both motors have the same power curve above the limit | Above 0.660, or with more peak power |
-| Without a limit the ICE is quicker to 50 km/h | Default parameters, forward, full throttle, flat road. Smaller with inertias | Half throttle: the EV is 0.21 s quicker. Reverse: level to 1 ms (second reviewer's run). Not tried with other masses |
+| Without a limit the ICE is quicker to 50 km/h | Default parameters, forward, full throttle, flat road. Smaller with inertias | Half throttle: the EV is 0.21 s quicker. 70 % throttle: the ICE by 0.06 s. Reverse: level to 1 ms (experiment §10). Not tried with other masses |
 | The EV leads at 100 km/h because of shifting and wheel power | Equal shares, no inertia, $\mu\lambda$ from 0.15 to 0.72 and no limit. The split removes the shift first; another order could divide it differently | Unequal shares: a front-drive ICE at 0.60 leads an EV at 0.52 up to $\mu$ = 0.7 |
 | $a < \mu g\lambda$ | §4's conditions: static load, flat or uphill, moving in the selected direction, no inertia | Gravity or resistance pushes in the driving direction; load transfer |
 | Slip hardly changes the time | The controller holds peak friction; $\mu$ 0.8 and 1.0, share 0.52 | Friction falls with slip, or the controller holds less than the peak |
@@ -368,7 +368,7 @@ Every sentence in this report that says or implies "always", "never", "nothing" 
 
 - Slice 15's headline must carry its condition: the two cars are **level** to 50 km/h while both are traction-limited, which is $\mu\lambda \le$ 0.660 (static load, no inertias, full throttle, forward on a flat road). "Equal grip means a tie" is false.
 - The slice should let the learner break the tie: raise friction or axle share until the EV runs out of torque. The answer to "Is 400 Nm at 0 rpm really what wins the launch?" then has two halves. Below the threshold, extra torque cannot be used. Above it, the ICE's wheel force is the larger one, so the EV's 400 N·m still does not win the first 50 km/h (full throttle, forward, no inertias; with inertias the EV leads by up to 0.044 s in between).
-- Up to 100 km/h the EV's lead has two causes, not shifting and more power at the wheels, and the learner can separate them with a 0 s shift. The slice plan's "about 0.7 s at $\mu$ = 0.4" agrees with these results (0.71 s at 0.3 and 0.66 s at 0.5).
+- Up to 100 km/h, under the same conditions, the EV's lead has two causes, not shifting and more power at the wheels, and the learner can separate them with a 0 s shift. The slice plan's "about 0.7 s at $\mu$ = 0.4" agrees with these results (0.71 s at 0.3 and 0.66 s at 0.5).
 - $\min(F, \mu N)$ is the slice's mathematics: inequalities and saturation.
 - The energy difference between "torque never made" and "torque burnt in a brake or tyre" deserves its own exercise.
 - Slice 16 (load transfer) follows with a ready question: why does the front-drive car lose its advantage?
@@ -383,9 +383,9 @@ Every sentence in this report that says or implies "always", "never", "nothing" 
 ## Reproduction
 
 - **Command:** `node docs/research/experiments/R5-traction-limit.mjs`
-- **Expected result:** 63 checks, exit code 0. 35 of them cover the launch tie (experiment §10).
+- **Expected result:** 68 checks, exit code 0. 40 of them cover the launch tie (experiment §10).
 - **In CI:** `scripts/__tests__/r5-traction-tie.test.mjs` runs the experiment and proves with two planted errors that its checks can fail.
-- **Tolerances:** 0 for constants. Rounding of the printed value for hand examples. 2 ms against production, because both schemes are first order and their step errors together stay below that. 10 ms against R2, which used 60 Hz and printed two decimals. 1 ms for halving the step. For the tie: 1e-9 m/s and 1e-9 s, because below the threshold both cars run the same arithmetic; 0.05 ms between the two methods.
+- **Tolerances:** 0 for constants. Rounding of the printed value for hand examples. 2 ms against production, because both schemes are first order and their step errors together stay below that. 10 ms against R2, which used 60 Hz and printed two decimals. 1 ms for halving the step. For the tie: 1e-9 m/s and 1e-9 s, because below the threshold both cars run the same arithmetic; 0.05 ms between the two methods; 5e-6 on thresholds, half of the last printed digit; 1 ms on production leads, which are read to the end of a 0.26 ms step; 0.2 ms with inertias, where clutch lock-up falls inside a step.
 - **Software:** Node 22.24.0, TypeScript 7.0.2, Linux.
 - **Production comparison:** `npx tsc src/physics/index.ts --ignoreConfig --outDir <tmp> --module commonjs --target es2022`
 
@@ -432,6 +432,8 @@ Confirmed with its own code: the counterexample to 0.02 ms, all four thresholds,
 #### Responses
 
 All accepted and fixed. Findings 2, 3 and 5 also added runs to the experiment (§4 and §10).
+
+A separate check against the repository's standards and the owner's request then added the glossary terms, claim tags, the runs behind every row of the threshold table, and two conditions in the summary.
 
 ### Unresolved disagreements
 
