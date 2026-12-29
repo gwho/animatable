@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2). The test pins a hash of M1–M40.
+// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -109,6 +109,8 @@ export const MUTANTS = [
  ['M66 onset at the step start compares recomputed rpm (the TD-25 bug)', 'drivetrain.ts', 'hasReachedIceUpshift(state.gear, v)) {', 'coupled(state.gear) >= ICE_UPSHIFT_RPM) {'],
  ['M67 upshift reached v>=v* -> v>v*', 'drivetrain.ts', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear)', 'finiteOr(velocityMps, 0) > iceUpshiftSpeedMps(gear)'],
  ['M68 upshift reached within a tolerance of 1e-12', 'drivetrain.ts', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear)', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear) * (1 - 1e-12)'],
+ // M69 (#133): the slip-target search drops a crossing that rounding left a hair in the past.
+ ['M69 clutch crossing in the past ignored', 'simulationStore.ts', 'const s = Math.max(0, (targetMps - v) / closing);', 'const s = (targetMps - v) / closing < 0 ? Infinity : (targetMps - v) / closing;'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */
