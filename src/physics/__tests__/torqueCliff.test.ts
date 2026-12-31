@@ -275,6 +275,17 @@ describe('B3: integrateLongitudinalWithBoundary (pure)', () => {
     expect(st.velocityMps).toBeCloseTo(-16.6604, 4); // design §4a, prototype value
   });
 
+  it('correctness: at −v_b the wheels drive the motor, so the side is judged with the torque ÷ 0.95 (#137)', () => {
+    // D, 15 %: 0.185 · 3,600 / 0.32 = 2,081.25 N before the gears. The road pulls back with
+    // 2,401.1127 − 192.0890 − 110.7363 = 2,098.2874 N. × 0.95 would lose to it, ÷ 0.95 = 2,190.79 N wins.
+    const boundary = { speedMps: V_BASE_MPS, insideWheelTorqueNm: wheel(0.185 * 400, 1), outsideWheelTorqueNm: 0 };
+    const state = { velocityMps: -V_BASE_MPS, distanceM: 0 };
+    const gears = { efficiency: 0.95, gearedMassKg: 0 };
+    const res = integrateLongitudinalWithBoundary(state, boundary.insideWheelTorqueNm, 15, DT, boundary, VEHICLE_PARAMS, undefined, undefined, undefined, m, gears);
+    expect(res.side).toBe('inside');
+    expect((state.velocityMps + V_BASE_MPS) / DT).toBeCloseTo((2_190.7895 - 2_098.2874) / m, 5);
+  });
+
   it('correctness: the equilibrium never brakes and never exceeds the envelope', () => {
     for (const direction of [1, -1] as const) {
       for (const grade of [0, 2, 4, 8, 15]) {
