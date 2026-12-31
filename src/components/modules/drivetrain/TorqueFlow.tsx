@@ -12,11 +12,12 @@ import {
 } from '../../../physics';
 import { formatInt, setAttr, setText } from '../../shared/format';
 import { useFrameRenderer } from './frameContext';
+import { gearLossLabel } from './gearLossLabel';
 import { EV_STAGE_TEETH, gearPath, meshedAngle, moduleForCentreDistance, pitchRadius, toDeg } from './gearGeometry';
 
 type FlowKey =
-  | 'iceEngine' | 'iceClutch' | 'iceGearbox' | 'iceFinal' | 'iceWheel' | 'iceClutchNote'
-  | 'evMotor' | 'evReduction' | 'evWheel';
+  | 'iceEngine' | 'iceClutch' | 'iceGearbox' | 'iceFinal' | 'iceLoss' | 'iceWheel' | 'iceClutchNote'
+  | 'evMotor' | 'evReduction' | 'evLoss' | 'evWheel';
 
 /** Torque path, stage by stage, so learners see where multiplication happens. */
 export function TorqueFlow({ ui }: { ui: UiSnapshot }) {
@@ -42,9 +43,11 @@ export function TorqueFlow({ ui }: { ui: UiSnapshot }) {
     setText(f.iceClutchNote, ice.isStalled ? 'stalled' : ice.isShifting ? 'open · shift' : on ? ice.clutchState : 'neutral');
     setText(f.iceGearbox, formatInt(clutchNm * g));
     setText(f.iceFinal, formatInt(clutchNm * g * ICE_FINAL_DRIVE));
+    setText(f.iceLoss, gearLossLabel(clutchNm * g * ICE_FINAL_DRIVE, Math.abs(ice.wheelTorqueNm), ICE_DRIVETRAIN_EFFICIENCY));
     setText(f.iceWheel, formatInt(Math.abs(ice.wheelTorqueNm)));
     setText(f.evMotor, formatInt(ev.motorTorqueNm));
     setText(f.evReduction, formatInt(ev.motorTorqueNm * EV_REDUCTION_RATIO));
+    setText(f.evLoss, gearLossLabel(Math.abs(ev.motorTorqueNm) * EV_REDUCTION_RATIO, Math.abs(ev.wheelTorqueNm), EV_DRIVETRAIN_EFFICIENCY));
     setText(f.evWheel, formatInt(Math.abs(ev.wheelTorqueNm)));
   });
 
@@ -60,14 +63,14 @@ export function TorqueFlow({ ui }: { ui: UiSnapshot }) {
         <Stage title="Gearbox out" unit="Nm" bind={bind('iceGearbox')} />
         <Arrow op={`× ${ICE_FINAL_DRIVE}`} sub="final drive" />
         <Stage title="Diff" unit="Nm" bind={bind('iceFinal')} />
-        <Arrow op={`× ${ICE_DRIVETRAIN_EFFICIENCY}`} sub="η losses" />
+        <Arrow op={`× ${ICE_DRIVETRAIN_EFFICIENCY}`} opRef={bind('iceLoss')} sub="η losses" />
         <Stage title="Wheels" unit="Nm" bind={bind('iceWheel')} strong />
       </FlowRow>
       <FlowRow accent="ev" label="EV">
         <Stage title="Motor" unit="Nm" bind={bind('evMotor')} note="no clutch" />
         <Arrow op={`× ${EV_REDUCTION_RATIO.toFixed(1)}`} sub="2-stage helical" />
         <Stage title="Reduction out" unit="Nm" bind={bind('evReduction')} />
-        <Arrow op={`× ${EV_DRIVETRAIN_EFFICIENCY}`} sub="η losses" />
+        <Arrow op={`× ${EV_DRIVETRAIN_EFFICIENCY}`} opRef={bind('evLoss')} sub="η losses" />
         <Stage title="Wheels" unit="Nm" bind={bind('evWheel')} strong />
       </FlowRow>
     </div>
@@ -97,10 +100,11 @@ function Stage({ title, unit, bind, note, strong = false }: { title: string; uni
   );
 }
 
-function Arrow({ op, sub }: { op?: string; sub?: string }) {
+/** `opRef` lets the frame loop replace the text of `op`. */
+function Arrow({ op, opRef, sub }: { op?: string; opRef?: (el: HTMLElement | null) => void; sub?: string }) {
   return (
     <div className="flex flex-col items-center px-0.5 text-center leading-tight">
-      {op && <span className="text-xs font-semibold text-amber-300">{op}</span>}
+      {op && <span ref={opRef} className="text-xs font-semibold text-amber-300">{op}</span>}
       <span className="text-slate-400">→</span>
       {sub && <span className="text-[9px] text-slate-400">{sub}</span>}
     </div>
