@@ -2,6 +2,8 @@
 
 > **Pinned commit:** [`7e49b46`](https://github.com/gwho/animatable/tree/7e49b46258e7556e82ea1e9c394ce243667a0a57). Line numbers below refer to it. The data script `scripts/lib/slice-14b-coupling-work-data.mjs` is added by this slice, so it is not at the pinned commit.
 >
+> **Corrected by B11** ([#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../../docs/adr/0015-gear-loss-follows-the-power-flow.md)): the car speeds up slightly faster, because the force that spins up the engine no longer pays a gear loss (Slice 14a, Equation 2). The rules for coupling work, and every entry booked at its own instant, are unchanged. The launch's running totals and the late-booking examples are new, measured at [`8687e69`](https://github.com/gwho/animatable/tree/8687e69038ad544c877e32c3bf70ba9b4c8d6b96).
+>
 > **Every inertia in this lab is illustrative**, not sourced ([R4 §9](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/docs/research/R4-rotating-inertia.md#9-supporting-evidence-and-primary-references)).
 >
 > **Purpose:** build and verify. **Runner:** Vitest for one group of production tests (stage 2), `node --test` for your scratch test (stage 3).
@@ -101,7 +103,7 @@ Run the symptom script. Then see which lock-up tests notice: `npx vitest run src
 | --- | --- | --- | --- | --- |
 | Untouched | 8,597.5 J | 8,597.5 J | 8,597.5 J | balance |
 | Fault A | 17,195.0 J | 17,195.0 J | 17,195.0 J | **do not balance** |
-| Fault B | 9,009.5 J | 8,738.7 J | 8,604.8 J | balance |
+| Fault B | 9,042.3 J | 8,770.4 J | 8,636.0 J | balance |
 
 **Fault A** changes only one side. The kinetic energy is still computed correctly, so the sum of works no longer matches it.
 
@@ -208,7 +210,7 @@ Each of the first three faults is caught by exactly one test. Delete that test, 
 2. **Hand-calculate** (objective 1). Reverse has $G$ = 11.9. The throttle is held still, and the clutch locks at 1,400 rpm while the car reverses. What is the coupling work, and what is its sign?
 3. **Read the code** (objective 3). In "two changes at one instant", why must the second call pass 1,020 kg as `beforeKg` and not 1,000?
 4. **Predict a change** (objective 1). The engine's inertia doubles. What happens to the entry at lock-up, and to the lock-up speed?
-5. **Spot a wrong implementation** (objective 4). At 30, 60 and 120 Hz a build books −45,823.9, −45,328.1 and −45,544.6 J at the start of the 1→2 shift, and its books balance. What is your first suspect?
+5. **Spot a wrong implementation** (objective 4). At 30, 60 and 120 Hz a build books −45,871.0, −45,364.3 and −45,348.5 J at the start of the 1→2 shift, and its books balance. What is your first suspect?
 6. **Where the model fails** (objective 4). All 5 tests pass. Name one thing about a real gear change that they do not check.
 
 <details>
