@@ -393,7 +393,7 @@
         // crossingTime = the t_c line of splitAtCrossing (L362); crossingStep = detection L289–292 plus L362, L365 and L373 (a slide).
         // Vehicle values = DEFAULT_PARAMS (params.ts); FULL_WHEEL_TORQUE_NM = EV_STALL_TORQUE_NM (powertrains.ts L59) ×
         // EV_REDUCTION_RATIO × EV_DRIVETRAIN_EFFICIENCY (drivetrain.ts L346–347). The slice's number tests run this block and
-        // compare it with the real functions.
+        // compare it with the real functions. driveN is the exception: driveForceN in driveline.ts at 8687e69 (B11, #137), no geared inertia.
         var PORT = (function () {
           var MASS_KG = 1650;
           var WHEEL_RADIUS_M = 0.32;
@@ -407,11 +407,17 @@
             var rollingN = -Math.sign(v) * (CRR * MASS_KG * G * Math.cos(theta));
             return 0 + aeroN + gradeN + rollingN;
           }
+          // The torques are motor torque x 9 x 0.95. While the wheels turn against the torque they drive the motor, and the gear loss
+          // adds to the resistance instead: divide by 0.95 twice, once to undo the factor and once for the loss.
+          function driveN(wheelTorqueNm, v) {
+            var n = wheelTorqueNm / WHEEL_RADIUS_M;
+            return n * Math.sign(v) >= 0 ? n : n / (0.95 * 0.95);
+          }
           function classify(vb, insideWheelTorqueNm, outsideWheelTorqueNm, gradePercent) {
             var roadN = roadLoadN(vb, gradePercent);
             var s = Math.sign(vb);
-            var fIn = (insideWheelTorqueNm / WHEEL_RADIUS_M + roadN) / MASS_KG;
-            var fOut = (outsideWheelTorqueNm / WHEEL_RADIUS_M + roadN) / MASS_KG;
+            var fIn = (driveN(insideWheelTorqueNm, vb) + roadN) / MASS_KG;
+            var fOut = (driveN(outsideWheelTorqueNm, vb) + roadN) / MASS_KG;
             if (s * fIn >= 0 && s * fOut <= 0) return 'slide';
             if (s * fIn < 0 && s * fOut > 0) return 'inside';
             if (s * fOut > 0) return 'outside';
@@ -428,7 +434,7 @@
           }
           return {
             MASS_KG: MASS_KG, WHEEL_RADIUS_M: WHEEL_RADIUS_M, FULL_WHEEL_TORQUE_NM: FULL_WHEEL_TORQUE_NM,
-            roadLoadN: roadLoadN, classify: classify, crossingTime: crossingTime, crossingStep: crossingStep,
+            roadLoadN: roadLoadN, driveN: driveN, classify: classify, crossingTime: crossingTime, crossingStep: crossingStep,
           };
         })();
         // PORT-END
@@ -455,7 +461,7 @@
           var PRESETS = {
             attract: { side: 1, throttle: 100, grade: 0, store: 'In the store at 60 Hz: the launch reaches v_b in step 159 and slides from then on (outcome "sliding").' },
             inward: { side: 1, throttle: 2, grade: 0, store: 'In the store at 60 Hz: coasting down from 20 m/s, the car crosses v_b inwards in step 982 (outcome "transversal", side inside); lifting to 2 % while held, it leaves v_b in the next step (outcome "departure", side inside).' },
-            outward: { side: -1, throttle: 15, grade: 15, store: 'In the store at 60 Hz: in D at 15 % throttle the car rolls back down the hill and crosses −v_b outwards in step 2,926 (outcome "transversal", side outside).' },
+            outward: { side: -1, throttle: 15, grade: 15, store: 'In the store at 60 Hz: in D at 15 % throttle the car rolls back down the hill and crosses −v_b outwards in step 4,223 (outcome "transversal", side outside).' },
             repel: { side: -1, throttle: 100, grade: 15, store: 'None of the lesson\'s store scenarios reaches this. The usual ways in pass through −v_b (transversal), and setting the speed to −v_b while in D is a direction change that B2 refuses (latched neutral). A step that happened to end exactly on −v_b, followed by more throttle, could reach it. The integrator\'s tie-break picks inside.' },
           };
           var NAMES = {
@@ -470,7 +476,7 @@
           var phaseStore = document.getElementById('phase-store');
           var lastPreset = 'attract';
           function side() { return Number(document.querySelector('input[name="side"]:checked').value); }
-          function accel(v, wheelTorqueNm, grade) { return (wheelTorqueNm / PORT.WHEEL_RADIUS_M + PORT.roadLoadN(v, grade)) / PORT.MASS_KG; }
+          function accel(v, wheelTorqueNm, grade) { return (PORT.driveN(wheelTorqueNm, v) + PORT.roadLoadN(v, grade)) / PORT.MASS_KG; }
           function renderPhase() {
             var s = side();
             var grade = Number(gradeEl.value);

@@ -77,7 +77,7 @@ From rest, full throttle, $h = 1/60$ s.
 5. **Work of each force:** $W_t = 10{,}687.5 \times 8.8327\times10^{-4}$ = **9.439961 J**; $W_{roll} = -194.238 \times 8.8327\times10^{-4}$ = **−0.171565 J**.
 6. **Kinetic energy:** $\tfrac12 m v_1^2$ = **9.268396 J**.
 7. **Balance:** $9.439961 - 0.171565 = 9.268396$ J. The residual $r = KE - \sum W$ is **0** to rounding.
-8. **Upstream, outside the vehicle balance:** the driveline loss is $W_t(1/\eta - 1)$ = **0.496840 J** with $\eta = 0.95$. The battery had to supply $W_t + 0.4968$ J.
+8. **Upstream, outside the vehicle balance:** the motor drives the wheels, so the driveline loss is $W_t(1/\eta - 1)$ = **0.496840 J** with $\eta = 0.95$. The battery had to supply $W_t + 0.4968$ J.
 
 Reproduced by: *Slice 10, worked example A* in `scripts/__tests__/slice-10-numbers.test.mjs`.
 
@@ -224,7 +224,7 @@ export function addSubIntervalWork(
 - **L93** the trapezoid with the *constrained* $v_1$: the same $\Delta x$ the integrator moved the car (Equation 1).
 - **L94–98** one accumulator per force. The signs come from the forces themselves; nothing here flips a sign.
 - **L99** constraint work only when the integrator overrode the Euler speed, from Equation 2's closed form.
-- **L100** the driveline loss, on the separate upstream boundary: it is not in the vehicle balance.
+- **L100** the driveline loss, on the separate upstream boundary: it is not in the vehicle balance. This line is right only while the engine or motor drives the wheels. B11 ([#137](https://github.com/gwho/animatable/issues/137)) corrected it: see the two formulas under Model Assumptions.
 - **L101** kinetic energy is *assigned*, not accumulated. If some velocity change elsewhere were not booked, KE would still be right and the sum of works would not, so the residual would expose it.
 
 The residual is [`ledgerResidualJ`, L185–188](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L185-L188): `KE − ledgerWorkSumJ(l)`, where the sum runs over the seven vehicle works listed once in `VEHICLE_WORK_FIELDS` (L116–125).
@@ -250,6 +250,7 @@ This slice's software idea is the **conservation invariant as a test**: a proper
 - **"The ledger closes, so the numbers are right."** Closure proves the bookkeeping matches the scheme. The drag work still moves by 9.4 J between 1/30 s and 1/240 s (Equation 3).
 - **"Positive constraint work means the integrator created energy."** It corrects the force-times-distance product in a step that stops the car; the car still lost exactly $\tfrac12 m v_0^2$ (Example B).
 - **"A smaller step fixes the end-of-step estimate."** Its error goes 856.8, 2,398.5, 436.2, 72.8, 114.9 J at 30, 45, 60, 120, 240 Hz: it does not shrink steadily, because the onset's position inside the step changes with $\Delta t$.
+- **"If the tractive work is negative, so is the driveline loss."** The sign of $W_t$ says which way the power crosses the gears. The gears dissipate energy either way (Model Assumptions).
 - **"Negative work is a loss."** Negative work removes kinetic energy, but grade work is negative while the car climbs and positive when it rolls back down: potential energy is stored, not lost.
 - **"The state fingerprint would catch a ledger bug."** The ledger is not part of the simulation state, so the fingerprint cannot see it. Lab stage 2's bug fails 21 ledger tests and leaves the fingerprint green.
 - **"The tractive work is the energy the battery or tank supplied."** It is what reached the road. Upstream of it are the driveline loss and, for the ICE, the clutch heat.
@@ -257,9 +258,10 @@ This slice's software idea is the **conservation invariant as a test**: a proper
 ## Model Assumptions and Limitations
 
 - **Valid range:** any step from 1/240 s to 1/30 s, aligned or not (0.0173 s is tested); both cars, forward and reverse, on grades; through B9 shift splits, B3 cliff splits, B2's latched neutral, the zero-speed stop, the park pawl and `setVehicleSpeed`. The closure tolerance $10^{-6}$ J + $10^{-12}\sum|W|$ is justified by round-off: about $10^5$ additions of values up to $10^6$ J leave residuals near $10^{-8}$ J (**engineering assumption**; [ADR 0011](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/docs/adr/0011-energy-ledger-per-sub-interval.md) measured the largest as 3.4 × 10⁻⁷ J over 30 s runs of eight scenarios at six step sizes, reproduced by `energyLedger.test.ts`'s tolerance checks rather than by this slice's tests).
-- **Sign conventions:** as in §3. The driveline loss is signed: it goes **negative** when the wheel drives the shaft (a car rolling back against the drive). That is a limit of the constant-efficiency model, not a bug: a real gearbox loses energy in both directions.
+- **Sign conventions:** as in §3. The driveline loss is **never negative**: a gearbox dissipates energy whichever way the power crosses it. While the machine drives the wheels, it is $W_t(1/\eta - 1)$. While the wheels drive the machine (a car rolling back against the drive, so $W_t < 0$), the wheels put $|W_t|$ in, $\eta|W_t|$ arrives, and the loss is $|W_t|(1 - \eta)$. Both hold for a drivetrain with no rotating inertia, as in this slice; Slice 14a adds the inertia.
+- **Corrected by B11 ([#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../../docs/adr/0015-gear-loss-follows-the-power-flow.md)):** this page used to say that a negative loss was "a limit of the constant-efficiency model, not a bug". It was a bug: the code used the first formula in both directions, so a car rolling back gained energy in its gears. The code in §4 is the version at ff3f11f, which has it; [`drivelineLossJ` in `driveline.ts`](https://github.com/gwho/animatable/blob/8687e69038ad544c877e32c3bf70ba9b4c8d6b96/src/physics/driveline.ts) is the corrected one. Example: the EV in D at throttle 0.15 rolls back down a 15 % grade for 5 s at 60 Hz. $W_t$ = −5,821.4 J, so the loss is 5,821.4 × 0.05 = **291.1 J**; the old formula gave −306.4 J for the same work.
 - **Boundary conditions:** every total is zero at reset (`store.reset()`), and each store has its own ledger.
-- **Two boundaries:** the vehicle balance covers the car body as a point mass. Driveline loss ($W_t(1/\eta - 1)$, η = 0.88 ICE, 0.95 EV) and clutch heat are upstream and reported only.
+- **Two boundaries:** the vehicle balance covers the car body as a point mass. Driveline loss (η = 0.88 ICE, 0.95 EV) and clutch heat are upstream and reported only.
 - **Where it stops being reliable:** the *allocation*, not the balance. The scheme freezes each force for a step, so every heading has a first-order error, and the model's physics (constant drag coefficient, no rotating inertia, an instant park-pawl stop that books up to ½ × 1,650 × 0.5² = 206 J as park-pawl work) is not checked against real vehicles here. No measured energy data for this car exists in the repository (contract R14.2). Demonstration: §3's table, where every row closes and the drag work still moves.
 
 Reproduced by: *Slice 10: sign convention* and *closure is not accuracy* in `scripts/__tests__/slice-10-numbers.test.mjs`.

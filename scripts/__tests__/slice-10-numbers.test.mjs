@@ -291,6 +291,15 @@ describe('Slice 10: sign convention (R13.5a)', () => {
     assert.ok(s.getMutableState().ev.velocityMps < 0);
     assert.ok(rev.tractiveWorkJ > 0 && rev.aeroWorkJ < 0 && rev.rollingWorkJ < 0, 'negative force × negative Δx');
   });
+  it('the driveline loss is never negative: 5 s of roll-back in D, W_t = −5,821.4 J, loss 291.1 J (B11; −306.4 J before)', () => {
+    const s = P.createSimulationStore({ initialControls: { throttle: 0.15, gradePercent: 15, gearSelector: 'D' } });
+    for (let i = 0; i < 300; i += 1) s.step(1 / 60);
+    const l = snap(s.getEnergyLedger().ev);
+    quoted(l.tractiveWorkJ, -5821.4, 0.05);
+    quoted(l.drivelineLossJ, 291.1, 0.05);
+    quoted(-l.tractiveWorkJ * 0.05, 291.1, 0.05, 'η|W_t| arrives at the motor');
+    quoted(l.tractiveWorkJ * (1 / 0.95 - 1), -306.4, 0.05, 'the formula before B11');
+  });
   it('the grade is clamped to 0–15 % (MAX_GRADE_PERCENT): the model has no forward downhill', () => {
     assert.equal(P.MAX_GRADE_PERCENT, 15);
     assert.equal(P.clampGradePercent(-8), 0);
