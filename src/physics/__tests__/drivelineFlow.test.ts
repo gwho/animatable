@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
-import { EV_RATIO, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, radPerS } from './inertiaOracle';
+import { C_RR, EV_RATIO, G_GRAVITY, MASS, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, radPerS } from './inertiaOracle';
 
 const ETA_EV = 0.95;
 const ETA_ICE = 0.88;
@@ -125,5 +125,116 @@ describe('which way the power flows, without inertia', () => {
     expect(steps).toBeGreaterThan(4_000); // 2,926 with η on the wrong side
     store.step(1 / 60);
     expect(Math.abs(ev.forces.tractiveN)).toBe(0);
+  });
+});
+
+describe('at rest the gears hold (15 %)', () => {
+  const theta = Math.atan(0.15);
+  const uphill = MASS * G_GRAVITY * Math.sin(theta); // 2,401.2 N
+  const rolling0 = C_RR * MASS * G_GRAVITY * Math.cos(theta); // 192.1 N
+  /** Motor torques (N·m) at the two limits: F₀/η = S − R₀ and η·F₀ = S + R₀. */
+  const lower = ((uphill - rolling0) * ETA_EV * R) / EV_RATIO;
+  const upper = ((uphill + rolling0) * R) / EV_RATIO / ETA_EV;
+  const onHill = (car: Setup): SimulationStore => rolling({ gearSelector: 'D', gradePercent: 15, ...car });
+
+  it('the limits by hand: throttle 0.18654 and 0.24264', () => {
+    expect(lower / EV_TORQUE).toBeCloseTo(0.18654, 5);
+    expect(upper / EV_TORQUE).toBeCloseTo(0.24264, 5);
+  });
+
+  it.each([
+    [lower - 1e-4, -1],
+    [lower + 1e-9, 0],
+    [(lower + upper) / 2, 0],
+    [upper - 1e-9, 0],
+    [upper + 1e-4, 1],
+  ])('EV at %f N·m, ten seconds: direction %i', (torque, direction) => {
+    const store = onHill({ throttle: torque / EV_TORQUE });
+    const { ev } = store.getMutableState();
+    for (let i = 0; i < 600; i += 1) store.step(1 / 60);
+    expect(Math.sign(ev.velocityMps)).toBe(direction);
+    if (direction === 0) expect(ev.distanceM).toBe(0);
+  });
+
+  it('at each limit itself, and one or two adjacent doubles either side, the car does not start and stop repeatedly', () => {
+    for (const [torque, way] of [[lower, -1], [upper, 1]] as const) {
+      for (const doubles of [-2, -1, 0, 1, 2]) {
+        const store = onHill({ throttle: torque / EV_TORQUE + doubles * 2 ** -55 }); // throttle is in [0.125, 0.25): spacing 2^-55
+        const { ev } = store.getMutableState();
+        let starts = 0;
+        let wasMoving = false;
+        for (let i = 0; i < 300; i += 1) {
+          store.step(1 / 60);
+          const moving = ev.velocityMps !== 0;
+          if (moving) expect(Math.sign(ev.velocityMps)).toBe(way);
+          if (moving && !wasMoving) starts += 1;
+          wasMoving = moving;
+        }
+        expect(starts).toBeLessThanOrEqual(1);
+        expect(Math.abs(ev.velocityMps)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it('ICE: the clutch torque holds between throttle 0.24281 and 0.34684', () => {
+    const direction = (throttle: number): number => {
+      const store = onHill({ throttle });
+      store.step(1 / 60);
+      return Math.sign(store.getMutableState().ice.velocityMps);
+    };
+    // Force at the wheels before any loss, from the retyped torque curve at 800 + 2,000·throttle rpm.
+    const applied = (p: number): number => (engineTorqueNm(800 + 2_000 * p, p) * OVERALL[1]!) / R;
+    expect(applied(0.24281) / ETA_ICE).toBeCloseTo(uphill - rolling0, 0);
+    expect(applied(0.34684) * ETA_ICE).toBeCloseTo(uphill + rolling0, 0);
+    expect([0.2427, 0.2429, 0.3, 0.3468, 0.3469].map(direction)).toEqual([-1, 0, 0, 0, 1]);
+  });
+
+  it('a held car shows the force that stops the slide, does not creep and loses no energy', () => {
+    const store = onHill({ throttle: 0.2 });
+    const { ev } = store.getMutableState();
+    for (let i = 0; i < 600; i += 1) {
+      store.step(1 / 60);
+      expect([ev.velocityMps, ev.distanceM]).toEqual([0, 0]);
+      expect(ev.forces.tractiveN).toBeCloseTo(uphill - rolling0, 8);
+    }
+    expect(store.getEnergyLedger().ev.drivelineLossJ).toBe(0);
+  });
+
+  it('with no torque the gears hold nothing: N and closed throttle roll back at once', () => {
+    for (const gearSelector of ['N', 'D'] as const) {
+      const store = onHill({ gearSelector });
+      store.step(1 / 60);
+      for (const car of ['ice', 'ev'] as const) expect(store.getMutableState()[car].velocityMps, `${car} ${gearSelector}`).toBeLessThan(0);
+    }
+  });
+
+  it('gravity towards the selected direction needs no holding: R on the hill starts at once, × η', () => {
+    const store = onHill({ gearSelector: 'R', throttle: 0.05 });
+    store.step(1 / 60);
+    const { ev } = store.getMutableState();
+    expect(ev.velocityMps).toBeLessThan(0);
+    expect(ev.forces.tractiveN).toBeCloseTo((-0.05 * EV_TORQUE * EV_RATIO * ETA_EV) / R, 9);
+  });
+
+  it('a roll-back stopped by the motor passes through exactly 0, then the motor drives', () => {
+    const store = rolling({ gearSelector: 'D', v: -1, throttle: 1 });
+    const { ev } = store.getMutableState();
+    for (let i = 0; i < 200 && ev.velocityMps < 0; i += 1) {
+      store.step(1 / 60);
+      expect(ev.forces.tractiveN).toBeCloseTo((EV_TORQUE * EV_RATIO) / ETA_EV / R, 8);
+    }
+    expect(ev.velocityMps).toBe(0);
+    store.step(1 / 60);
+    expect(ev.forces.tractiveN).toBeCloseTo((EV_TORQUE * EV_RATIO * ETA_EV) / R, 9);
+    expect(ev.velocityMps).toBeGreaterThan(0);
+  });
+
+  it('the first step from rest already uses the driven value: throttle 0.15 reaches the cliff in step 4,223', () => {
+    const vb = (radPerS(4_500) * R) / EV_RATIO;
+    const store = onHill({ throttle: 0.15, fieldWeakening: false });
+    const { ev } = store.getMutableState();
+    let steps = 0;
+    for (; steps < 6_000 && ev.velocityMps >= -vb; steps += 1) store.step(1 / 60);
+    expect(steps).toBe(4_223);
   });
 });
