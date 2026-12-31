@@ -43,11 +43,11 @@ export function TorqueFlow({ ui }: { ui: UiSnapshot }) {
     setText(f.iceClutchNote, ice.isStalled ? 'stalled' : ice.isShifting ? 'open · shift' : on ? ice.clutchState : 'neutral');
     setText(f.iceGearbox, formatInt(clutchNm * g));
     setText(f.iceFinal, formatInt(clutchNm * g * ICE_FINAL_DRIVE));
-    setText(f.iceLoss, gearLossLabel(clutchNm * g * ICE_FINAL_DRIVE, Math.abs(ice.wheelTorqueNm), ICE_DRIVETRAIN_EFFICIENCY));
+    setText(f.iceLoss, gearLossLabel(clutchNm * g * ICE_FINAL_DRIVE, ice.wheelTorqueNm, ice.velocityMps, ICE_DRIVETRAIN_EFFICIENCY));
     setText(f.iceWheel, formatInt(Math.abs(ice.wheelTorqueNm)));
     setText(f.evMotor, formatInt(ev.motorTorqueNm));
     setText(f.evReduction, formatInt(ev.motorTorqueNm * EV_REDUCTION_RATIO));
-    setText(f.evLoss, gearLossLabel(Math.abs(ev.motorTorqueNm) * EV_REDUCTION_RATIO, Math.abs(ev.wheelTorqueNm), EV_DRIVETRAIN_EFFICIENCY));
+    setText(f.evLoss, gearLossLabel(ev.motorTorqueNm * EV_REDUCTION_RATIO, ev.wheelTorqueNm, ev.velocityMps, EV_DRIVETRAIN_EFFICIENCY));
     setText(f.evWheel, formatInt(Math.abs(ev.wheelTorqueNm)));
   });
 
