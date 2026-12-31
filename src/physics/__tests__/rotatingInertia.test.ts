@@ -50,12 +50,13 @@ function expectEvClosed(store: SimulationStore, inertia: Inertias = ILLUSTRATIVE
 }
 
 /**
- * Characterisation: TRACE_SCENARIOS with the illustrative inertias. Pinned after
- * the independent review's own model matched the store in 1,499 of 1,500 random
- * runs (the other differed by its missing 1e-9 s shift-timer tolerance). A PR
+ * Characterisation: TRACE_SCENARIOS with the illustrative inertias. Re-pinned by
+ * B11 (#137) from b31e07f6…: the gear loss now acts on the force the gears carry.
+ * The first step of the first launch already differs (EV 6.09824 → 6.10385 m/s²).
+ * A separately written simulator matched the store in 324 cases before the pin. A PR
  * that moves it follows contract R20.5. The default pin in params.test.ts is separate.
  */
-const FINGERPRINT_WITH_INERTIA = 'b31e07f6f6c204990a13ffb3a421dde1bd99178aae6706ea9baa5830fe22f7b8';
+const FINGERPRINT_WITH_INERTIA = '2d91da63f531c84bc56958bb83eefb78118310153820fe85bc5d710034f76e20';
 
 describe('P2 trace', () => {
   it('characterisation: the illustrative inertias reproduce their pinned fingerprint', () => {
