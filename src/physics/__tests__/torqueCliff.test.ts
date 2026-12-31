@@ -36,6 +36,7 @@ import {
   getEvFullLoadTorque,
   getEvTorque,
   getEvTorqueDiscontinuity,
+  ledgerResidualJ,
   type SimulationControls,
 } from '../index';
 
@@ -762,5 +763,66 @@ describe('B3: first-order convergence restored at 30/60/120/240 Hz (event error 
       const dKE = 0.5 * m * st.velocityMps * st.velocityMps - ke0;
       expect(Math.abs(work - dKE), `grade ${torqueGrade}`).toBeLessThan(1e-6);
     }
+  });
+});
+
+/**
+ * #137, approved as a separate correction: the integrator stops a car whose speed
+ * changes sign, because on the other side of 0 rolling resistance and the gear loss
+ * act the other way. The cliff's split step skipped that stop. A car light enough to
+ * turn round within one step then kept the old force through 0, and gained energy.
+ */
+describe('#137: a car that turns round in the step of a cliff stops at 0', () => {
+  /** Rolls back past the cliff with closed throttle, then coasts on the flat to just outside −v_b. */
+  function justOutside(massKg: number) {
+    const store = createSimulationStore({
+      initialControls: { throttle: 0, fieldWeakening: false, gradePercent: 15 },
+      params: { vehicle: { massKg, dragCoefficient: 0.01 } },
+    });
+    const { ev } = store.getMutableState();
+    for (let i = 0; i < 60_000 && ev.velocityMps > -17; i += 1) store.step(1 / 960);
+    store.setGrade(0);
+    for (let i = 0; i < 60_000 && ev.velocityMps < -V_BASE_MPS - 1e-3; i += 1) store.step(1 / 960);
+    expect(ev.velocityMps).toBeLessThan(-V_BASE_MPS);
+    expect(ev.velocityMps).toBeGreaterThan(-V_BASE_MPS - 2e-3);
+    return store;
+  }
+
+  it.each([10, 40, 60])('%i kg, full throttle from just outside −4,500 rpm, one step of 0.1 s: at most 0, and no energy gained', (massKg) => {
+    const store = justOutside(massKg);
+    const { ev } = store.getMutableState();
+    const ledger = store.getEnergyLedger().ev;
+    const [energy, x0] = [ledger.kineticEnergyJ, ev.distanceM];
+    store.setThrottle(1);
+    store.step(0.1);
+    expect(ev.velocityMps).toBeLessThanOrEqual(0);
+    expect(ev.distanceM).toBeLessThan(x0);
+    expect(ledger.kineticEnergyJ).toBeLessThan(energy);
+    expect(Math.abs(ledgerResidualJ(ledger))).toBeLessThan(1e-6);
+  });
+
+  it.each([
+    ['10 kg, −1 m/s, D', 10, 9.81, -1, 'D' as const, 0],
+    ['1,000 kg under gravity of 1,100 m/s², +0.3 m/s, R, 15 %', 1_000, 1_100, 0.3, 'R' as const, 15],
+  ])('%s: it stops at 0 instead of crossing the cliff on the other side', (_, massKg, gravityMps2, v, gearSelector, gradePercent) => {
+    const store = createSimulationStore({
+      initialControls: { gearSelector: 'N', throttle: 0, fieldWeakening: false, gradePercent },
+      params: { vehicle: { massKg, gravityMps2 } },
+    });
+    store.setVehicleSpeed(v);
+    store.setGearSelector(gearSelector);
+    store.setThrottle(1);
+    store.step(0.1);
+    expect(store.getMutableState().ev.velocityMps).toBe(0);
+    expect(Math.abs(ledgerResidualJ(store.getEnergyLedger().ev))).toBeLessThan(1e-6);
+  });
+
+  it('a heavy car is not affected: 1,650 kg crosses −4,500 rpm in one step and keeps rolling back', () => {
+    const store = justOutside(1_650);
+    const { ev } = store.getMutableState();
+    store.setThrottle(1);
+    store.step(0.1);
+    expect(ev.velocityMps).toBeGreaterThan(-V_BASE_MPS);
+    expect(ev.velocityMps).toBeLessThan(-V_BASE_MPS + 1);
   });
 });
