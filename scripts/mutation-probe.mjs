@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6). The test pins a hash of M1–M40.
+// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6, M70–M92 from B11). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -85,7 +85,7 @@ export const MUTANTS = [
  ['M44 starting-on-boundary check removed', 'vehicleDynamics.ts', 'if (v0 === vbAbs || v0 === -vbAbs) {', 'if (false) {'],
  ['M45 slide remainder distance halved', 'vehicleDynamics.ts', 'const dx2 = vb * rem;', 'const dx2 = 0.5 * vb * rem;'],
  ['M46 ledger rolling work drops dx', 'energyLedger.ts', 'ledger.rollingWorkJ += forces.rollingN * dx;', 'ledger.rollingWorkJ += forces.rollingN;'],
- ['M47 ledger driveline loss sign', 'energyLedger.ts', 'tractiveJ * (1 / drivelineEfficiency - 1)', 'tractiveJ * (1 - 1 / drivelineEfficiency)'],
+ ['M47 ledger driveline loss sign', 'driveline.ts', 'wheelWorkJ * (1 / efficiency - 1)', 'wheelWorkJ * (1 - 1 / efficiency)'],
  ['M48 crossing located at the step end', 'vehicleDynamics.ts', 'const tc = clamp((vb - v0) / a0, 0, step);', 'const tc = step;'],
  // M49–M65 (P2, #117; design §6): equivalent mass, coupling rules, coupling work.
  ['M49 inertial term uses m', 'vehicleDynamics.ts', 'netN / inertialMassKg; // rotating', 'netN / m; // rotating'],
@@ -101,7 +101,7 @@ export const MUTANTS = [
  ['M59 park pawl uses m', 'simulationStore.ts', 'addParkPawlStop(ledger, vehicle.velocityMps, inertialMassKg);', 'addParkPawlStop(ledger, vehicle.velocityMps, vehicleParams.massKg);'],
  ['M60 efficiency applied to the reflected inertia', 'equivalentMass.ts', '(wheelsKgM2 + gearedKgM2) / (r * r)', '(wheelsKgM2 + 0.88 * gearedKgM2) / (r * r)'],
  ['M61 setVehicleSpeed external work uses m', 'energyLedger.ts', 'ledger.externalWorkJ += 0.5 * inertialMassKg *', 'ledger.externalWorkJ += 0.5 * massKg *'],
- ['M62 EV rotor out in N and under a B2 latch', 'simulationStore.ts', 'evLedger, bookEv, evMassKg, evBoundary', "evLedger, bookEv, evSelector === 'N' ? evMassKg - (params.inertia.evRotorKgM2 * EV_REDUCTION_RATIO ** 2) / WHEEL_RADIUS_M ** 2 : evMassKg, evBoundary"],
+ ['M62 EV rotor out in N and under a B2 latch', 'simulationStore.ts', 'evLedger, bookEv, evMassKg, evGears, evBoundary', "evLedger, bookEv, evSelector === 'N' ? evMassKg - (params.inertia.evRotorKgM2 * EV_REDUCTION_RATIO ** 2) / WHEEL_RADIUS_M ** 2 : evMassKg, evGears, evBoundary"],
  ['M63 clutch search trusts a shift that a control cancels', 'simulationStore.ts', 'locatesClutch && !wasShifting', 'locatesClutch && !ice.isShifting'],
  ['M64 onset search ruled out by the gear before a downshift', 'simulationStore.ts', ' || leavesIceTopGear(ice, input)', ''],
  ['M65 onset searched through a change of direction', 'simulationStore.ts', '!(a > 0) || ice.velocityMps < -ZERO_VELOCITY_EPSILON', '!(a > 0)'],
@@ -111,6 +111,30 @@ export const MUTANTS = [
  ['M68 upshift reached within a tolerance of 1e-12', 'drivetrain.ts', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear)', 'finiteOr(velocityMps, 0) >= iceUpshiftSpeedMps(gear) * (1 - 1e-12)'],
  // M69 (#133): the slip-target search drops a crossing that rounding left a hair in the past.
  ['M69 clutch crossing in the past ignored', 'simulationStore.ts', 'const s = Math.max(0, (targetMps - v) / closing);', 'const s = (targetMps - v) / closing < 0 ? Infinity : (targetMps - v) / closing;'],
+ // M70–M92 (B11, #137, ADR 0015): the direction of the gear loss, what the gears carry, rest, the cliff step.
+ ['M70 always times efficiency, no geared inertia (the B11 bug)', 'driveline.ts', 'drivingN * motion >= 0 ? drivingN : drivingN / (efficiency * efficiency)', 'drivingN'],
+ ['M71 direction of travel decides, no geared inertia', 'driveline.ts', 'drivingN * motion >= 0 ?', 'motion >= 0 ?'],
+ ['M72 machine torque decides, not the carried force', 'driveline.ts', 'flow * motion >= 0', 'appliedN * motion >= 0'],
+ ['M73 always times efficiency, with geared inertia', 'driveline.ts', '? efficiency : 1 / efficiency;', '? efficiency : efficiency;'],
+ ['M74 lossless inertia: the whole machine force pays the loss', 'driveline.ts', '((1 - e) * flow) / (outsideKg + e * k)', '(1 - e) * appliedN'],
+ ['M75 road forces left out of the carried force', 'driveline.ts', 'outsideKg * appliedN - k * externalN;', 'outsideKg * appliedN;'],
+ ['M76 carried force divided by m_eq', 'driveline.ts', '/ (outsideKg + e * k)', '/ (outsideKg + k)'],
+ ['M77 stored rotational energy times efficiency', 'energyLedger.ts', '0.5 * (inertialMassKg - massKg) * v * v', '0.5 * 0.88 * (inertialMassKg - massKg) * v * v'],
+ ['M78 gears hold nothing at rest', 'driveline.ts', 'return push * Math.min(', 'return drivingN; return push * Math.min('],
+ ['M79 gears hold without limit', 'driveline.ts', 'Math.min(driven, ', 'Math.min(Infinity, '],
+ ['M80 holding forgets rolling resistance', 'driveline.ts', '-push * gradeN - rollingLimitN;', '-push * gradeN;'],
+ ['M81 at rest always the driven value', 'driveline.ts', 'Math.max(Math.abs(drivingN), slideBackN)', 'Infinity'],
+ ['M82 rounding at a holding limit sets the car off', 'vehicleDynamics.ts', 'if ((movingN + gradeN + rollingN) * motion > 0) tractiveN = movingN;', 'if (motion !== 0) tractiveN = movingN;'],
+ ['M83 first step from rest ignores geared inertia', 'vehicleDynamics.ts', '* motion > 0) tractiveN = movingN;', '* motion > 0) void movingN;'],
+ ['M84 driven flow gives energy back', 'driveline.ts', ': -wheelWorkJ * (1 - efficiency)', ': wheelWorkJ * (1 / efficiency - 1)'],
+ ['M85 loss booked from the drive force, not the delivered force', 'energyLedger.ts', 'deliveredForceN(forces, gearedMassKg) * dx', 'tractiveJ'],
+ ['M86 wheels counted in front of the gears', 'equivalentMass.ts', '(massKg + params.inertia.wheelsKgM2 / (r * r))', 'massKg'],
+ ['M87 geared mass kept from before a coupling change', 'simulationStore.ts', '    iceGears.gearedMassKg = gearedMassKg(params, kg);', ''],
+ ['M88 event search forgets the geared inertia', 'simulationStore.ts', '    probeGears.gearedMassKg = gearedMassKg(params, inertialMassKg);', ''],
+ ['M89 side of the cliff judged without the gear loss', 'vehicleDynamics.ts', 'return gears ? driveForceN(drivingN, s, roadN, inertialMassKg, gears) : drivingN;', 'return drivingN;'],
+ ['M90 a turning car reaches the far cliff through 0', 'vehicleDynamics.ts', ' && signWithDeadband(v0) * vb >= 0', ''],
+ ['M91 a turning car runs through 0 after the near cliff', 'vehicleDynamics.ts', 'v2Unconstrained * vb < 0 ? 0 : v2Unconstrained', 'v2Unconstrained'],
+ ['M92 ICE loses at the EV efficiency', 'simulationStore.ts', 'iceGears: GearLoad = { efficiency: ICE_DRIVETRAIN_EFFICIENCY', 'iceGears: GearLoad = { efficiency: EV_DRIVETRAIN_EFFICIENCY'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */
