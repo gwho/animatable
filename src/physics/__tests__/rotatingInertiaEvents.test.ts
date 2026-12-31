@@ -181,12 +181,12 @@ describe('a control cancels the running shift: the clutch crossing in that step 
 
     // Slipping in 4th at 2,122 rpm, input side in; then the engine joins at the target and the rest of the step is locked.
     const g = OVERALL[4]!;
-    const slipping = MASS + ILLUSTRATIVE.wheelsKgM2 / R ** 2 + (ILLUSTRATIVE.gearboxInputKgM2 * g * g) / R ** 2;
-    const locked = slipping + (ILLUSTRATIVE.engineKgM2 * g * g) / R ** 2;
+    const J = ILLUSTRATIVE;
+    const outside = MASS + J.wheelsKgM2 / R ** 2;
     const vLock = speedAt(800 + 2_000 * throttle, g);
     const torque = engineTorqueNm(2_122, throttle);
-    const s = (vLock - v0) / driveAccelMps2(slipping, v0, torque, g);
-    const v1 = vLock + driveAccelMps2(locked, vLock, torque, g) * (1 / 60 - s);
+    const s = (vLock - v0) / driveAccelMps2(outside, J.gearboxInputKgM2, v0, torque, g);
+    const v1 = vLock + driveAccelMps2(outside, J.gearboxInputKgM2 + J.engineKgM2, vLock, torque, g) * (1 / 60 - s);
     const work = spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, omegaAt(v0, g)) + spinEnergyJ(ILLUSTRATIVE.engineKgM2, omegaAt(vLock, g));
     // The owner's own figures for the same case.
     expect(v0).toBeCloseTo(15.6212766553, 9);
@@ -318,13 +318,12 @@ describe('controls set at any moment: the next step equals its split', () => {
       store.step(0.1);
 
       // Locked in 1st at 3,163 rpm with the torque of the sub-interval's start, up to 6,200 rpm; then the car coasts, alone, mid-shift.
-      const inFirst = 100 + (engineKgM2 * g * g) / R ** 2;
       const vOnset = speedAt(6_200, g);
-      const a = driveAccelMps2(inFirst, v0, engineTorqueNm((omegaAt(v0, g) * 30) / Math.PI, 1), g, 100);
+      const a = driveAccelMps2(100, engineKgM2, v0, engineTorqueNm((omegaAt(v0, g) * 30) / Math.PI, 1), g, 100);
       const s = (vOnset - v0) / a;
       expect(s).toBeGreaterThan(0.05);
       expect(s).toBeLessThan(0.07);
-      const v1 = vOnset + driveAccelMps2(100, vOnset, 0, g, 100) * (0.1 - s);
+      const v1 = vOnset + driveAccelMps2(100, 0, vOnset, 0, g, 100) * (0.1 - s);
       const work = spinEnergyJ(engineKgM2, omegaAt(v0, g)) - spinEnergyJ(engineKgM2, omegaAt(v0, OVERALL[6]!)) - spinEnergyJ(engineKgM2, radPerS(6_200));
 
       expect([ice.gear, ice.targetGear, ice.isShifting, ice.clutchState]).toEqual([1, 2, true, 'open']);

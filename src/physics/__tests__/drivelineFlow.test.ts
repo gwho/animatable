@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, EV_RATIO, G_GRAVITY, MASS, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, radPerS } from './inertiaOracle';
+import { C_RR, EV_RATIO, G_GRAVITY, ILLUSTRATIVE, MASS, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, outsideKg, radPerS, reflectedKg, roadForceN, spinEnergyJ } from './inertiaOracle';
 
 const ETA_EV = 0.95;
 const ETA_ICE = 0.88;
@@ -236,5 +236,196 @@ describe('at rest the gears hold (15 %)', () => {
     let steps = 0;
     for (; steps < 6_000 && ev.velocityMps >= -vb; steps += 1) store.step(1 / 60);
     expect(steps).toBe(4_223);
+  });
+});
+
+describe('the gears lose power on the force they carry, not on what spins the parts in front of them', () => {
+  const inertia = ILLUSTRATIVE;
+  const outside = outsideKg(); // 1,689.0625 kg
+  const engineAndInput = inertia.engineKgM2 + inertia.gearboxInputKgM2;
+
+  it("the owner's second case: ICE locked in 1st at 8 m/s, full throttle: 6.05669 m/s², not 5.92569", () => {
+    const store = rolling({ v: 8, throttle: 1 }, { inertia });
+    store.step(1e-4);
+    const { ice } = store.getMutableState();
+    expect(ice.clutchState).toBe('locked');
+    const rpm = (8 / R) * OVERALL[1]! * (30 / Math.PI); // 3,175.14
+    const torque = 180 + 180 * (3 * ((rpm - 800) / 3_000) ** 2 - 2 * ((rpm - 800) / 3_000) ** 3); // 339.826 N·m
+    expect(torque).toBeCloseTo(339.826, 3);
+    // Three equations by hand: f = 14,123.99 − 371.400·a, F = 0.88·f, 1,689.0625·a = F − 219.43.
+    expect(ice.accelerationMps2).toBeCloseTo(6.05669, 5);
+    expect(ice.accelerationMps2).toBeCloseTo((0.88 * ((torque * 13.3) / R) + roadForceN(8)) / (outside + 0.88 * reflectedKg(engineAndInput, 13.3)), 9);
+    // Force at the driven tyres, half of the wheel inertia undriven: above the grip at μ = 1.05, share 0.60.
+    const tyreN = MASS * ice.accelerationMps2 - roadForceN(8) + (0.5 * inertia.wheelsKgM2 * ice.accelerationMps2) / (R * R);
+    const gripN = 1.05 * 0.6 * MASS * G_GRAVITY;
+    expect(tyreN).toBeCloseTo(10_331.32, 2);
+    expect(gripN).toBeCloseTo(10_197.5, 1);
+    expect(tyreN).toBeGreaterThan(gripN); // with lossless inertia: 10,112.60 N, below it
+  });
+
+  it.each([
+    ['N, coasting on the flat: the slowing rotor drives the wheels', { gearSelector: 'N' as const, v: 20 }, ETA_EV],
+    ['D, closed throttle, coasting: the same', { v: 20 }, ETA_EV],
+    ['N, gaining speed down 15 %: the wheels spin the rotor up', { gearSelector: 'N' as const, v: -2, gradePercent: 15 }, 1 / ETA_EV],
+    ['D, full throttle', { v: 5, throttle: 1 }, ETA_EV],
+    ['D, rolling back', { v: -1, throttle: 0.5 }, 1 / ETA_EV],
+    ['R, moving forward up 15 %, throttle 0.002: opposing torque, yet the rotor still drives', { gearSelector: 'R' as const, v: 0.4, throttle: 0.002, gradePercent: 15 }, ETA_EV],
+  ])('EV in %s', (_, setup: Setup, factor) => {
+    const store = rolling(setup, { inertia });
+    store.step(1e-4);
+    const { ev, controls } = store.getMutableState();
+    const applied = ((setup.throttle ?? 0) * EV_TORQUE * EV_RATIO * (controls.gearSelector === 'R' ? -1 : 1)) / R;
+    const a = (factor * applied + roadForceN(setup.v!, setup.gradePercent)) / (outside + factor * reflectedKg(inertia.evRotorKgM2, EV_RATIO));
+    expect(ev.accelerationMps2).toBeCloseTo(a, 9);
+    expect(store.getEnergyLedger().ev.drivelineLossJ).toBeGreaterThan(0);
+  });
+
+  it('ICE in R down 15 %, throttle 0.03, clutch locked: the engine pushes, but gravity spins it up through the gears', () => {
+    const store = rolling({ gearSelector: 'R', v: -4, throttle: 0.03, gradePercent: 15 }, { inertia });
+    store.step(1e-4);
+    const { ice } = store.getMutableState();
+    expect(ice.clutchState).toBe('locked');
+    const applied = (-ice.engineTorqueNm * OVERALL_REVERSE) / R;
+    expect(applied).toBeLessThan(0); // with the motion
+    expect(ice.accelerationMps2).toBeCloseTo((applied / ETA_ICE + roadForceN(-4, 15)) / (outside + reflectedKg(engineAndInput, OVERALL_REVERSE) / ETA_ICE), 9);
+  });
+
+  it('zero transmitted power: across the throttle where it changes direction, the acceleration is continuous and the flow turns once', () => {
+    // R down 15 % at −4 m/s: f = 0 where M·F₀ = K·E.
+    const at = (throttle: number): { a: number; received: number } => {
+      const store = rolling({ gearSelector: 'R', v: -4, throttle, gradePercent: 15 }, { inertia });
+      store.step(1e-6);
+      const { ev } = store.getMutableState();
+      return { a: ev.accelerationMps2, received: (-throttle * EV_TORQUE * EV_RATIO) / R - reflectedKg(inertia.evRotorKgM2, EV_RATIO) * ev.accelerationMps2 };
+    };
+    const kg = reflectedKg(inertia.evRotorKgM2, EV_RATIO);
+    const zero = ((-kg * roadForceN(-4, 15)) / outside) * (R / (EV_TORQUE * EV_RATIO));
+    expect(zero).toBeGreaterThan(0);
+    const [below, on, above] = [at(zero * (1 - 1e-6)), at(zero), at(zero * (1 + 1e-6))];
+    expect(on.a).toBeCloseTo(roadForceN(-4, 15) / outside, 8); // nothing crosses the gears: the rest of the car falls freely
+    expect(on.received).toBeCloseTo(0, 6);
+    expect(below.received).toBeGreaterThan(0); // the wheels drive the rotor (motion is negative)
+    expect(above.received).toBeLessThan(0); // the motor drives the wheels
+    expect(Math.abs(above.a - below.a)).toBeLessThan(1e-6);
+  });
+
+  it('stored rotational energy is ½Jω², whatever the efficiency', () => {
+    const store = rolling({ v: 8, throttle: 1 }, { inertia });
+    store.step(1e-3);
+    const { ice, ev } = store.getMutableState();
+    const ledger = store.getEnergyLedger();
+    const wheels = (v: number): number => spinEnergyJ(inertia.wheelsKgM2, v / R);
+    expect(ledger.ice.rotationalKineticEnergyJ).toBeCloseTo(wheels(ice.velocityMps) + spinEnergyJ(engineAndInput, (ice.velocityMps / R) * 13.3), 6);
+    expect(ledger.ev.rotationalKineticEnergyJ).toBeCloseTo(wheels(ev.velocityMps) + spinEnergyJ(inertia.evRotorKgM2, (ev.velocityMps / R) * EV_RATIO), 6);
+  });
+
+  it('breaking away from rest: the rotor is spun up through the gears from the first step', () => {
+    for (const [throttle, gradePercent, factor] of [[1, 0, ETA_EV], [0.05, 15, 1 / ETA_EV]] as const) {
+      const store = rolling({ throttle, gradePercent }, { inertia });
+      store.step(1e-4);
+      const { ev } = store.getMutableState();
+      const direction = gradePercent ? -1 : 1;
+      const road = roadForceN(direction * 1e-12, gradePercent);
+      expect(ev.accelerationMps2).toBeCloseTo((factor * throttle * 11_250 + road) / (outside + factor * reflectedKg(inertia.evRotorKgM2, EV_RATIO)), 9);
+    }
+  });
+
+  it('inertia moves neither holding limit, and no throttle between them moves the car (rounding included)', () => {
+    for (const parts of [ILLUSTRATIVE, { evRotorKgM2: 0.855 }, { wheelsKgM2: 1.47, evRotorKgM2: 0.425, gearboxInputKgM2: 0.4 }]) {
+      for (const gradePercent of [15, 12.2, 5.8, 3]) {
+        const theta = Math.atan(gradePercent / 100);
+        const [slope, friction] = [MASS * G_GRAVITY * Math.sin(theta), C_RR * MASS * G_GRAVITY * Math.cos(theta)];
+        const [low, high] = [((slope - friction) * ETA_EV * R) / EV_RATIO / EV_TORQUE, ((slope + friction) * R) / EV_RATIO / ETA_EV / EV_TORQUE];
+        const after = (throttle: number): number => {
+          const store = rolling({ throttle, gradePercent }, { inertia: parts });
+          for (let i = 0; i < 5; i += 1) store.step(1 / 60);
+          return store.getMutableState().ev.distanceM;
+        };
+        expect(after(low - 1e-6)).toBeLessThan(0);
+        expect(after(high + 1e-6)).toBeGreaterThan(0);
+        for (let i = 1; i < 40; i += 1) expect(after(low + ((high - low) * i) / 40), `${gradePercent} %, ${i}/40`).toBe(0);
+      }
+    }
+  });
+
+  it('downshift 4th to 1st while rolling back, after locked 4th: both gears are driven by the wheels', () => {
+    const store = rolling({ iceGearMode: 'locked-4th', throttle: 0.1, gradePercent: 15 }, { inertia });
+    const { ice } = store.getMutableState();
+    for (let i = 0; i < 60; i += 1) store.step(1 / 60);
+    const expected = (ratio: number, v: number): number =>
+      ((ice.engineTorqueNm * ratio) / R / ETA_ICE + roadForceN(v, 15)) / (outside + reflectedKg(inertia.gearboxInputKgM2, ratio) / ETA_ICE);
+    let v = ice.velocityMps;
+    expect(v).toBeLessThan(-1);
+    store.step(1e-4);
+    expect(ice.gear).toBe(4);
+    expect(ice.accelerationMps2).toBeCloseTo(expected(OVERALL[4]!, v), 9);
+    store.setIceGearMode('auto');
+    v = ice.velocityMps;
+    store.step(1e-4);
+    expect(ice.gear).toBe(1);
+    expect(ice.accelerationMps2).toBeCloseTo(expected(OVERALL[1]!, v), 9);
+  });
+
+  it('the lock-up still lands on 2,800 rpm: exactly ½·0.2·ω² joins the car', () => {
+    const store = rolling({ throttle: 1 }, { inertia });
+    const { ice } = store.getMutableState();
+    const before = store.getEnergyLedger().ice.couplingWorkJ;
+    for (let i = 0; i < 200 && ice.clutchState !== 'locked'; i += 1) store.step(1 / 60);
+    expect(ice.clutchState).toBe('locked');
+    expect(store.getEnergyLedger().ice.couplingWorkJ - before).toBeCloseTo(spinEnergyJ(inertia.engineKgM2, radPerS(2_800)), 6);
+  });
+
+  it('beyond the EV cliff in R down 15 %, gravity spins the rotor up through the gears', () => {
+    const vb = (radPerS(4_500) * R) / EV_RATIO;
+    const store = rolling({ gearSelector: 'R', throttle: 0.5, gradePercent: 15, fieldWeakening: false }, { inertia });
+    const { ev } = store.getMutableState();
+    for (let i = 0; i < 1_000 && ev.velocityMps >= -vb; i += 1) store.step(1 / 60);
+    expect(ev.velocityMps).toBeLessThan(-vb);
+    expect(ev.accelerationMps2).toBeCloseTo(roadForceN(-vb, 15) / (outside + reflectedKg(inertia.evRotorKgM2, EV_RATIO) / ETA_EV), 9);
+  });
+
+  it('wheelTorqueNm is what the gears hand to the wheels: the car and its wheels obey Newton with it', () => {
+    const store = rolling({ v: 8, throttle: 1 }, { inertia });
+    store.step(1e-6);
+    for (const car of ['ice', 'ev'] as const) {
+      const { wheelTorqueNm, accelerationMps2 } = store.getMutableState()[car];
+      expect(wheelTorqueNm / R, car).toBeCloseTo(outside * accelerationMps2 - roadForceN(8), 6);
+    }
+  });
+
+  it('random driving: at every moving step the gears pass on exactly η of what they receive, or need 1/η', () => {
+    // Judged from outside the engine: machine torque and acceleration are read, everything else is retyped.
+    let seed = 9;
+    const random = (): number => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
+    const seen = { driving: 0, driven: 0 };
+    for (let run = 0; run < 120; run += 1) {
+      const parts = random() < 0.7 ? inertia : { wheelsKgM2: 0, gearboxInputKgM2: 0, engineKgM2: 0, evRotorKgM2: 0 };
+      const d = random() < 0.5 ? 1 : -1;
+      const v = random() < 0.7 ? d * 8 * random() : -d * 0.4 * random();
+      const gradePercent = 15 * random();
+      const store = rolling({ gearSelector: d > 0 ? 'D' : 'R', v, throttle: random(), gradePercent }, { inertia: parts });
+      const state = store.getMutableState();
+      for (let i = 0; i < 60; i += 1) {
+        if (i % 20 === 19) store.setThrottle(random() < 0.2 ? 0 : random());
+        const before = { ice: state.ice.velocityMps, ev: state.ev.velocityMps, shifting: state.ice.isShifting };
+        store.step(1 / 960);
+        for (const car of ['ice', 'ev'] as const) {
+          const v0 = before[car];
+          if (Math.abs(v0) < 1e-3 || state[car].velocityMps * v0 <= 0) continue;
+          if (car === 'ice' && (before.shifting || state.ice.isShifting)) continue;
+          const ratio = car === 'ev' ? EV_RATIO : d < 0 ? OVERALL_REVERSE : OVERALL[state.ice.gear]!;
+          const geared = car === 'ev' ? parts.evRotorKgM2 : parts.gearboxInputKgM2 + (state.ice.clutchState === 'locked' ? parts.engineKgM2 : 0);
+          const torque = car === 'ev' ? state.ev.motorTorqueNm : state.ice.engineTorqueNm;
+          const received = (torque * ratio * d) / R - reflectedKg(geared, ratio) * state[car].accelerationMps2;
+          if (Math.abs(received) < 1) continue;
+          const driving = received * v0 > 0;
+          seen[driving ? 'driving' : 'driven'] += 1;
+          const eta = car === 'ev' ? ETA_EV : ETA_ICE;
+          expect(state[car].wheelTorqueNm / R / received, `${car} run ${run} step ${i} v ${v0} grade ${gradePercent}`).toBeCloseTo(driving ? eta : 1 / eta, 8);
+        }
+      }
+    }
+    expect(seen.driving).toBeGreaterThan(1_000);
+    expect(seen.driven).toBeGreaterThan(1_000);
   });
 });
