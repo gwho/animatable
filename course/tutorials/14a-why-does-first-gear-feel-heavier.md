@@ -122,6 +122,8 @@ The EV needs one line. Its rotor is always geared 9:1, with $\eta$ = 0.95, so $m
 | $K$ | Reflected inertia: the parts in front of the gears, $\sum J G^2/r^2$ | kg | `gearedMassKg(…)` |
 | $\eta$ | Efficiency of the gears: 0.88 ICE, 0.95 EV | 1 | `ICE_DRIVETRAIN_EFFICIENCY`, `EV_DRIVETRAIN_EFFICIENCY` |
 | $m_{eff}$ | Effective inertia: what resists acceleration, $M + \eta K$ in driving flow | kg | `effectiveInertiaKg` (slice data), denominator in `driveForceN` |
+| $F_0$ | Machine force at the wheel radius before the gear loss, $\tau G/r$ ($\tau$: engine or motor torque, N·m) | N | `appliedN` in `driveForceN` |
+| $F_{road}$ | Slope, air drag and rolling resistance together, positive forwards | N | `externalN` in `driveForceN` |
 | $\sum F$ | Machine force after the gears, $\eta\tau G/r$, plus road load | N | (Slice 08's net force) |
 | $T$ | Kinetic energy, moving and spinning | J | (in the energy ledger) |
 | $t$ | Time from rest to 100 km/h, or its share in one state | s | `t100`, `timeS` |

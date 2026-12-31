@@ -222,8 +222,9 @@ type BoundaryRule = 'slide' | 'inside' | 'outside';
  *   3. s·f_out > 0                 → outside;
  *   4. otherwise                   → inside.
  * `roadN` is the road load at vb (aero + grade + rolling), which does not
- * depend on the tractive force because vb ≠ 0. A positive mass never changes a
- * sign, so the class does not depend on `inertialMassKg`.
+ * depend on the tractive force because vb ≠ 0. Reflected inertia changes the size
+ * of f_in and f_out but never their sign (ADR 0015), so the class does not
+ * depend on `inertialMassKg`.
  */
 function classifyBoundary(vb: number, boundary: Readonly<TractiveBoundary>, roadN: number, params: Readonly<VehicleParams>, inertialMassKg: number, gears: Readonly<GearLoad> | undefined): BoundaryRule {
   const s = Math.sign(vb);

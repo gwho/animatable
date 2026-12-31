@@ -37,6 +37,7 @@ import {
   getEvTorque,
   getEvTorqueDiscontinuity,
   ledgerResidualJ,
+  ledgerWorkMagnitudeJ,
   type SimulationControls,
 } from '../index';
 
@@ -826,6 +827,30 @@ describe('#137: a car that turns round in the step of a cliff stops at 0', () =>
     store.step(0.1);
     expect(store.getMutableState().ev.velocityMps).toBe(0);
     expect(Math.abs(ledgerResidualJ(store.getEnergyLedger().ev))).toBeLessThan(1e-6);
+  });
+
+  // The ends of the range that `resolveSimParams` accepts: 1e-6 kg to 1e6 kg.
+  it.each([1e-6, 1e-3, 1e6])('%d kg: up to the cliff and turned round beside it, the loss never falls and the books close', (massKg) => {
+    for (const [v, gradePercent] of [[V_BASE_MPS - 1e-3, 0], [V_BASE_MPS + 1e-3, 15], [-1, 0], [-1, 15]] as const) {
+      const store = createSimulationStore({
+        initialControls: { gearSelector: 'N', throttle: 0, fieldWeakening: false, gradePercent },
+        params: { vehicle: { massKg } },
+      });
+      store.setVehicleSpeed(v);
+      store.setGearSelector('D');
+      store.setThrottle(1);
+      const { ev } = store.getMutableState();
+      const ledger = store.getEnergyLedger().ev;
+      let loss = ledger.drivelineLossJ;
+      for (let i = 0; i < 100; i += 1) {
+        store.step(0.1);
+        expect(Number.isFinite(ev.velocityMps)).toBe(true);
+        expect(ledger.drivelineLossJ).toBeGreaterThanOrEqual(loss);
+        loss = ledger.drivelineLossJ;
+      }
+      expect(Math.abs(ledgerResidualJ(ledger))).toBeLessThanOrEqual(1e-9 * (1 + ledgerWorkMagnitudeJ(ledger)));
+      if (massKg < 1 && v > 0) expect(ev.velocityMps).toBeCloseTo(V_BASE_MPS, 9); // held at the cliff
+    }
   });
 
   it('a heavy car is not affected: 1,650 kg crosses −4,500 rpm in one step and keeps rolling back', () => {

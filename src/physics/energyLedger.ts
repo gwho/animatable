@@ -55,9 +55,9 @@ export interface VehicleEnergyLedger {
    */
   readonly couplingWorkJ: number;
   /**
-   * Upstream: gearbox / reduction loss, Σ ΔW_tractive·(1/η − 1) (J). Signed:
-   * it decreases when the wheel drives the shaft (W_tractive < 0, e.g. a
-   * roll-back against drive), a fidelity limit of the constant-η model.
+   * Upstream: energy lost in the gears (J), from the work W they do on the
+   * wheels: (1/η − 1)·W while the machine drives, (1 − η)·|W| while the wheels
+   * drive it. Never negative (ADR 0015 §5).
    */
   readonly drivelineLossJ: number;
   /** Upstream: heat dumped into the launch clutch (J); always 0 for the EV. */

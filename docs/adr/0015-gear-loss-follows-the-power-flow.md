@@ -10,11 +10,11 @@
 
 One efficiency η multiplied the engine or motor torque whichever way the power flowed (TD-12, audit F19). A car rolling back against its motor was held back by *less* than the motor's own torque, and its driveline loss came out negative: the gears made energy. ADR 0013 also reflected rotating parts without any gear loss (D5-3), "pending B11".
 
-Both simplifications can change an answer. With a friction limit, an EV in D rolling back at 1 m/s asks the tyres for more than the old rule said. An ICE in first gear passes 85.8 % of its engine's force to the car and wheels under D5-3, where a gearbox of 88 % passes 88 % of what it carries.
+Both simplifications can change an answer. With a friction limit, an EV in D rolling back at 1 m/s asks the tyres for more than the old rule said. Under D5-3 an ICE at full throttle in first gear got only 85.8 % of the force its gears carried through to the wheels (engine locked, 8 m/s, inertias 0.2 / 0.015 / 4 kg·m²), where a gearbox of 88 % passes 88 %.
 
 ## Decision
 
-All forces are at the wheel radius. $F_0 = \tau G/r$ is what the machine makes. $K = \sum J G^2/r^2$ is the reflected mass of the parts **in front of** the gears that turn with the wheels now: the engine through a locked clutch, the gearbox input side, the EV's rotor. $M$ is the car and its wheels, which are behind the gears. $E$ is slope, air drag and rolling resistance.
+All forces are at the wheel radius. $F_0 = \tau G/r$ is what the machine makes. $K = \sum J G^2/r^2$ is the Reflected Inertia of the parts **in front of** the gears that turn with the wheels now: the engine through a locked clutch, the gearbox input side, the EV's rotor. $M$ is the car and its wheels, which are behind the gears. $E$ is slope, air drag and rolling resistance.
 
 1. **The loss applies to the force the gears carry:** $f = F_0 - K a$, the machine's force less what the parts in front absorb to change speed.
 2. **Its direction is the sign of $f v$.** Machine to wheels: the wheels get $F = \eta f$. Wheels to machine: $F = f/\eta$. With $e$ for either factor, $M a = F + E$ gives
@@ -42,7 +42,11 @@ So the acceleration keeps its sign across a lock-up or release, and the event or
 
 ## Evidence
 
-- **Fingerprints.** Default `4dec5206…`, unchanged. With the illustrative inertias, `b31e07f6…` becomes `2d91da63…`. The first difference is in step 1 of the first scenario, in both cars: the EV accelerates at 6.1039 m/s² instead of 6.0982, because the force that spins its rotor up no longer pays a gear loss.
+- **Fingerprints.** Default, unchanged: `4dec5206cac01b8c3c839fb6da8da408e4406941ab0a164a0a310b41c7a36390`. With the illustrative inertias:
+  - before `b31e07f6f6c204990a13ffb3a421dde1bd99178aae6706ea9baa5830fe22f7b8`
+  - after `2d91da63f531c84bc56958bb83eefb78118310153820fe85bc5d710034f76e20`
+
+  The first difference is in step 1 of the first scenario, in both cars: the EV accelerates at 6.1039 m/s² instead of 6.0982, because the force that spins its rotor up no longer pays a gear loss.
 - **Independent simulator** (Python, written from the equations with a different method): 324 cases, 11,487 comparisons, no disagreement, first-order convergence. It rejects the code before this change. It shares its author with the production code, and it does not cover controls that change on the way, apart from selector changes.
 - **Random search** on the production code: 5.7 million car-steps with random valid parameters. Smallest loss 0; no jitter in 134,704 steps from rest; event limits of 2 and 4 give identical results, and so do 3 and 8 on a separate sample.
 - This is verification. No result was compared with a measured car.

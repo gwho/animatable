@@ -88,7 +88,7 @@ The ICE drivetrain's `isStalled` flag. A locked clutch below the 750 RPM Stall B
 
 ## Zero-Speed Clamp
 
-The rules that keep a car at rest exactly at rest. Under torque on a slope, Gear Holding comes first. Rolling resistance at `v = 0` acts as static friction, cancelling the applied force up to its limit instead of pushing back at full strength (`vehicleDynamics.ts` L71–79). The integrator turns a velocity sign reversal into an exact stop (L110–112). Taught in Slice 02.
+The rules that keep a car at rest exactly at rest. Under torque on a slope, Gear Holding comes first. Rolling resistance at `v = 0` acts as static friction, cancelling the applied force up to its limit instead of pushing back at full strength (`computeLongitudinalForces`). The integrator turns a velocity sign reversal into an exact stop (`integrateLongitudinal`). Taught in Slice 02.
 
 ## Manual Scheduler
 
@@ -336,9 +336,13 @@ The mass of a car without rotating parts that would have the same kinetic energy
 
 *Code:* `equivalentMassKg` in `src/physics/equivalentMass.ts`; tested in `src/physics/__tests__/equivalentMass.test.ts`. Taught in [Slice 14a](course/tutorials/14a-why-does-first-gear-feel-heavier.md).
 
+## Reflected Inertia
+
+What the parts in front of the gears are worth at the road (kg): $K = \sum J G^2 / r^2$ over the engine, gearbox input side or rotor that turn with the wheels now. It is part of the Equivalent Mass; the wheels are not in it, because they turn behind the gears. See ADR 0015.
+
 ## Effective Inertia
 
-The mass that resists a car's acceleration (kg): $M + \eta K$ in driving flow and $M + K/\eta$ in driven flow, where $M$ is the car and its wheels, $K$ the reflected mass of the parts in front of the gears and $\eta$ the gears' efficiency. It equals the Equivalent Mass if $K = 0$ or $\eta = 1$. The two differ because the force that spins up a part in front of the gears never crosses them. See ADR 0015.
+The mass that resists a car's acceleration (kg): $M + \eta K$ in driving flow and $M + K/\eta$ in driven flow, where $M$ is the car and its wheels, $K$ the Reflected Inertia and $\eta$ the gears' efficiency. It equals the Equivalent Mass if $K = 0$ or $\eta = 1$. The two differ because the force that spins up a part in front of the gears never crosses them. See ADR 0015.
 
 *Code:* the denominator in `driveForceN`, `src/physics/driveline.ts`. Taught in [Slice 14a](course/tutorials/14a-why-does-first-gear-feel-heavier.md).
 
@@ -352,7 +356,7 @@ The direction in which mechanical power crosses the gears: the sign of the Carri
 
 The torque that crosses the gears: what the engine, clutch or motor makes, less what the parts in front of the gears absorb while they change speed. It can have the opposite sign to the engine torque, for example when a flywheel slows down. *Avoid* "transmitted torque" for the engine torque itself.
 
-*Code:* `flow` (as a force at the wheels, times a positive factor) in `driveForceN`, `src/physics/driveline.ts`.
+*Code:* `driveForceN`, `src/physics/driveline.ts`.
 
 ## Opposing Torque
 

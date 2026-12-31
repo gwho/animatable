@@ -446,6 +446,37 @@ describe('the gears lose power on the force they carry, not on what spins the pa
   });
 });
 
+describe('convergence in driven flow: the EV rolls back on 15 % at 15 % throttle, from −1 m/s for 10 s', () => {
+  it.each([
+    ['without inertia', {}, 0],
+    ['with inertia', { inertia: ILLUSTRATIVE }, ILLUSTRATIVE.evRotorKgM2],
+  ])('%s: the error against a fourth-order reference halves with the step', (_, params, rotorKgM2) => {
+    const outside = rotorKgM2 > 0 ? outsideKg() : MASS;
+    const accel = (v: number): number =>
+      solveGearedPath({ outsideKg: outside, gearedKg: reflectedKg(rotorKgM2, EV_RATIO), appliedN: (0.15 * EV_TORQUE * EV_RATIO) / R, externalN: roadForceN(v, 15), motion: -1, efficiency: ETA_EV }).a;
+    let exact = -1;
+    const h = 0.01;
+    for (let i = 0; i < 1_000; i += 1) {
+      const k1 = accel(exact);
+      const k2 = accel(exact + (h / 2) * k1);
+      const k3 = accel(exact + (h / 2) * k2);
+      const k4 = accel(exact + h * k3);
+      exact += (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+    }
+    const errors = [15, 30, 60, 120].map((hz) => {
+      const store = rolling({ v: -1, gradePercent: 15, throttle: 0.15 }, params);
+      for (let i = 0; i < 10 * hz; i += 1) store.step(1 / hz);
+      return store.getMutableState().ev.velocityMps - exact;
+    });
+    expect(Math.abs(errors[3]!)).toBeGreaterThan(1e-7); // well above rounding
+    for (let i = 1; i < errors.length; i += 1) {
+      const ratio = errors[i - 1]! / errors[i]!;
+      expect(ratio).toBeGreaterThan(1.95);
+      expect(ratio).toBeLessThan(2.05);
+    }
+  });
+});
+
 describe('the force rule itself, against an oracle that tries both directions of flow', () => {
   let seed = 137;
   const random = (): number => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;

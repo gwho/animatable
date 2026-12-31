@@ -20,7 +20,7 @@ import type { ForceBreakdown } from './types';
 export interface GearLoad {
   /** Constant efficiency, 0 < η ≤ 1. */
   readonly efficiency: number;
-  /** K (kg): reflected mass of the parts in front of the gears that turn with the wheels now. */
+  /** K (kg): Reflected Inertia of the parts in front of the gears that turn with the wheels now. */
   gearedMassKg: number;
 }
 

@@ -89,7 +89,7 @@ for (const g of massByGear(P, ILLUSTRATIVE_INERTIA)) console.log(`gear ${g.gear}
 
 **The symptom:** EV 4.19 %, ICE 2.89 %; first gear 1,691.01 kg slipping and 1,716.99 kg locked, instead of 1,714.97 and 2,060.46.
 
-**Reading it.** The EV is right, so the wheels, $r$ and the way the inertia enters $a = \sum F/m_{eff}$ are right: a wrong radius would move the EV too. Only parts behind the ICE's gearbox are too small. The size is the second clue: the extra mass of the geared parts is 27.92 kg instead of 371.40, and the factor between them is 13.3, exactly one missing $G$.
+**Reading it.** The EV is right, so the wheels, $r$ and the way the inertia enters $a = \sum F/m_{eff}$ are right: a wrong radius would move the EV too. Only parts in front of the ICE's gears are too small. The size is the second clue: the extra mass of the geared parts is 27.92 kg instead of 371.40, and the factor between them is 13.3, exactly one missing $G$.
 
 **The tests:** 8 fail. Six are in "ICE coupling table, first gear" and two in "ratios" ("every forward gear reflects the inertias with its own ratio squared" and the reverse test). The EV test passes, because its line has its own ratio.
 
