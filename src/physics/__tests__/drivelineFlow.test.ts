@@ -309,6 +309,22 @@ describe('the gears lose power on the force they carry, not on what spins the pa
     expect(Math.abs(above.a - below.a)).toBeLessThan(1e-6);
   });
 
+  it.each([
+    ['launch: the motor drives', { v: 0.001, throttle: 1 }, (workJ: number) => workJ / ETA_EV - workJ],
+    ['roll-back in D: the wheels drive', { v: -2, throttle: 0.15, gradePercent: 15 }, (workJ: number) => -workJ + workJ * ETA_EV],
+  ])('the booked loss is on the work the car and its wheels exchange with the gears, not on what spins the rotor (%s)', (_name, setup, lossJ) => {
+    const store = rolling(setup, { inertia: ILLUSTRATIVE });
+    for (let i = 0; i < 180; i += 1) store.step(1 / 60);
+    const l = store.getEnergyLedger().ev;
+    const { velocityMps: v } = store.getMutableState().ev;
+    expect(l.constraintWorkJ).toBe(0);
+    // Newton for the car and its wheels alone: what the gears did on them is their energy change less the road's work.
+    const workJ = 0.5 * 1_689.0625 * (v * v - setup.v * setup.v) - l.aeroWorkJ - l.rollingWorkJ - l.gradeWorkJ;
+    expect(Math.abs(workJ)).toBeGreaterThan(1_000);
+    expect(l.drivelineLossJ).toBeGreaterThan(0);
+    expect(l.drivelineLossJ).toBeCloseTo(lossJ(workJ), 5);
+  });
+
   it('stored rotational energy is ½Jω², whatever the efficiency', () => {
     const store = rolling({ v: 8, throttle: 1 }, { inertia });
     store.step(1e-3);
