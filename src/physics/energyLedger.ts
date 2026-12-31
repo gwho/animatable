@@ -24,6 +24,7 @@
  * stops turning with the wheels its energy crosses the boundary as coupling
  * work ½·Δm_eq·v², taken from the state at that instant, never from a residual.
  */
+import { drivelineLossJ } from './driveline';
 import type { ForceBreakdown } from './types';
 
 export interface VehicleEnergyLedger {
@@ -116,7 +117,7 @@ export function addSubIntervalWork(
   ledger.rollingWorkJ += forces.rollingN * dx;
   ledger.gradeWorkJ += forces.gradeN * dx;
   if (v1 !== v1Unconstrained) ledger.constraintWorkJ += 0.5 * inertialMassKg * (v0 + v1) * (v1 - v1Unconstrained);
-  ledger.drivelineLossJ += tractiveJ * (1 / drivelineEfficiency - 1);
+  ledger.drivelineLossJ += drivelineLossJ(tractiveJ, drivelineEfficiency);
   setKineticEnergy(ledger, v1, massKg, inertialMassKg);
 }
 

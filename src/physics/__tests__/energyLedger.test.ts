@@ -433,17 +433,21 @@ describe('energy ledger: upstream boundary', () => {
     expect(l.clutchHeatJ).toBeGreaterThan(1000);
   });
 
-  it('a roll-back against drive makes the driveline-loss increment negative (constant-η limit)', () => {
+  it('a roll-back against drive still loses energy in the gears: every increment is positive (B11, #137)', () => {
     const store = storeWith({ throttle: 0.05, gradePercent: 15 });
     const st = store.getMutableState();
     const l = store.getEnergyLedger().ev;
-    let negativeSteps = 0;
+    let rolling = 0;
     for (let i = 0; i < 5 * 60; i += 1) {
-      const loss0 = l.drivelineLossJ;
+      const [loss0, x0] = [l.drivelineLossJ, st.ev.distanceM];
       store.step(1 / 60);
-      if (st.ev.velocityMps < 0 && l.drivelineLossJ < loss0) negativeSteps += 1;
+      if (st.ev.distanceM === x0) continue;
+      rolling += 1;
+      // The wheels do F·Δx on the gears, and 5 % of it is lost.
+      expect(l.drivelineLossJ - loss0).toBeCloseTo(0.05 * st.ev.forces.tractiveN * (x0 - st.ev.distanceM), 9);
+      expect(l.drivelineLossJ).toBeGreaterThan(loss0);
     }
-    expect(negativeSteps).toBeGreaterThan(0);
+    expect(rolling).toBeGreaterThan(250);
   });
 });
 

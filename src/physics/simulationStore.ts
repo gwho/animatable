@@ -253,6 +253,7 @@ function integrateVehicle(
   ledger: MutableVehicleEnergyLedger,
   book: SubIntervalSink,
   inertialMassKg: number,
+  drivelineEfficiency: number,
   boundary?: Readonly<TractiveBoundary>,
   result?: BoundaryStepResult,
 ): void {
@@ -273,12 +274,12 @@ function integrateVehicle(
     return;
   }
   if (boundary && result) {
-    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, vehicleParams, vehicle.forces, result, book, inertialMassKg);
+    integrateLongitudinalWithBoundary(vehicle, wheelTorqueNm, controls.gradePercent, dt, boundary, vehicleParams, vehicle.forces, result, book, inertialMassKg, drivelineEfficiency);
     // Final sub-interval values (identical to the whole-step values without an event).
     vehicle.wheelTorqueNm = result.wheelTorqueNm;
   } else {
     const v0 = finiteOr(vehicle.velocityMps, 0);
-    computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, vehicleParams, vehicle.forces, inertialMassKg);
+    computeLongitudinalForces(wheelTorqueNm, vehicle.velocityMps, controls.gradePercent, vehicleParams, vehicle.forces, inertialMassKg, drivelineEfficiency);
     integrateLongitudinal(vehicle, vehicle.forces.accelerationMps2, dt);
     const h = Math.max(0, finiteOr(dt, 0));
     book(vehicle.forces, v0, eulerVelocity(v0, vehicle.forces.accelerationMps2, h), vehicle.velocityMps, h);
@@ -402,7 +403,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const evWheelTorque = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
-    integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, evBoundary, evBoundaryResult);
+    integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, EV_DRIVETRAIN_EFFICIENCY, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, ev.distanceM - evBefore.d);
@@ -478,7 +479,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       const shiftEnded = wasShifting && !ice.isShifting;
       bookIceCoupling(selector, ice.isShifting || shiftEnded);
       const before = { d: ice.distanceM, v: ice.velocityMps };
-      integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg);
+      integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg, ICE_DRIVETRAIN_EFFICIENCY);
       iceLedger.clutchHeatJ = ice.clutchEnergyJ; // the drivetrain owns the accumulation
       recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
       ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);
@@ -527,7 +528,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const torque = stepIceDrivetrain(iceProbe, input);
     if (iceProbe.isShifting) return Number.NaN;
     const inertialMassKg = hasIceRotation ? iceCoupledMassKg(iceProbe, input.gearSelector, false) : massKg;
-    return computeLongitudinalForces(torque, ice.velocityMps, state.controls.gradePercent, params.vehicle, probeForces, inertialMassKg).accelerationMps2;
+    return computeLongitudinalForces(torque, ice.velocityMps, state.controls.gradePercent, params.vehicle, probeForces, inertialMassKg, ICE_DRIVETRAIN_EFFICIENCY).accelerationMps2;
   }
 
   /**
