@@ -23,6 +23,8 @@ Integrate the EV with `integrateLongitudinalWithBoundary` (`vehicleDynamics.ts`)
 
 The integrator receives forces and a boundary description; it has no motor constants. The envelope describes its own discontinuity (`getEvTorqueDiscontinuity`).
 
+> **Amended by [ADR 0015](0015-gear-loss-follows-the-power-flow.md) (#137).** The one-sided forces at v_b follow the gears' power flow. A step that turns a car round stops it at 0 instead of testing the far cliff, and so does the second part of a split step. That case needs a light car beside the cliff; before, it could gain energy.
+
 ## Alternatives considered
 
 - **Smooth ramp over w rpm.** Rejected: it changes the taught torque curve and shifts the terminal speed by an amount set by an arbitrary w (+0.26 km/h at w = 20 rpm, +5.2 at 400), and narrow ramps are stiff and still ring at 30 Hz. Kept only as a teaching comparison.

@@ -88,7 +88,7 @@ The ICE drivetrain's `isStalled` flag. A locked clutch below the 750 RPM Stall B
 
 ## Zero-Speed Clamp
 
-The two rules that keep a car at rest exactly at rest. Rolling resistance at `v = 0` acts as static friction, cancelling the applied force up to its limit instead of pushing back at full strength (`vehicleDynamics.ts` L71–79). The integrator turns a velocity sign reversal into an exact stop (L110–112). Taught in Slice 02.
+The rules that keep a car at rest exactly at rest. Under torque on a slope, Gear Holding comes first. Rolling resistance at `v = 0` acts as static friction, cancelling the applied force up to its limit instead of pushing back at full strength (`vehicleDynamics.ts` L71–79). The integrator turns a velocity sign reversal into an exact stop (L110–112). Taught in Slice 02.
 
 ## Manual Scheduler
 
@@ -332,9 +332,43 @@ The largest product of friction coefficient and driven-axle share, $\mu\lambda$ 
 
 ## Equivalent Mass
 
-The mass of a car without rotating parts that would have the same kinetic energy as this one: $m_{eq} = m + \sum J G^2 / r^2$ over the parts turning with the wheels, where $J$ is a part's moment of inertia (kg·m²), $G$ its speed ratio to the wheels and $r$ the wheel radius (m). It replaces $m$ in the inertial term only, $m_{eq}\,a = \sum F$; weight and rolling resistance keep the physical mass. An ICE car's equivalent mass changes with the gear and the clutch; the EV's does not. Reflecting the inertia without driveline loss is an **approximation** (D5-3). All inertias are 0 by default (ADR 0013).
+The mass of a car without rotating parts that would have the same kinetic energy as this one: $m_{eq} = m + \sum J G^2 / r^2$ over the parts turning with the wheels, where $J$ is a part's moment of inertia (kg·m²), $G$ its speed ratio to the wheels and $r$ the wheel radius (m). It measures stored energy; weight and rolling resistance keep the physical mass, and what resists acceleration is the Effective Inertia. An ICE car's equivalent mass changes with the gear and the clutch; the EV's does not. All inertias are 0 by default (ADR 0013).
 
 *Code:* `equivalentMassKg` in `src/physics/equivalentMass.ts`; tested in `src/physics/__tests__/equivalentMass.test.ts`. Taught in [Slice 14a](course/tutorials/14a-why-does-first-gear-feel-heavier.md).
+
+## Effective Inertia
+
+The mass that resists a car's acceleration (kg): $M + \eta K$ in driving flow and $M + K/\eta$ in driven flow, where $M$ is the car and its wheels, $K$ the reflected mass of the parts in front of the gears and $\eta$ the gears' efficiency. It equals the Equivalent Mass if $K = 0$ or $\eta = 1$. The two differ because the force that spins up a part in front of the gears never crosses them. See ADR 0015.
+
+*Code:* the denominator in `driveForceN`, `src/physics/driveline.ts`. Taught in [Slice 14a](course/tutorials/14a-why-does-first-gear-feel-heavier.md).
+
+## Power Flow
+
+The direction in which mechanical power crosses the gears: the sign of the Carried Torque times the angular velocity of the shaft that enters them. **Driving flow:** the engine or motor drives the wheels. **Driven flow:** the wheels drive the machine. It is not the direction of travel: a car reversing in R is in driving flow. *Avoid* "reverse power" (it reads as R).
+
+*Code:* `driveForceN` in `src/physics/driveline.ts`; tested in `src/physics/__tests__/drivelineFlow.test.ts`.
+
+## Carried Torque
+
+The torque that crosses the gears: what the engine, clutch or motor makes, less what the parts in front of the gears absorb while they change speed. It can have the opposite sign to the engine torque, for example when a flywheel slows down. *Avoid* "transmitted torque" for the engine torque itself.
+
+*Code:* `flow` (as a force at the wheels, times a positive factor) in `driveForceN`, `src/physics/driveline.ts`.
+
+## Opposing Torque
+
+A drive torque that acts against the car's motion: in D while rolling back, or in R while moving forward. It usually means driven flow; with rotating inertia, driven flow can also occur without it. *Avoid* "braking" and "regeneration", which the model does not have yet.
+
+## Driveline Loss
+
+The mechanical energy the gears dissipate (J). It is never negative, whichever way the power flows. It is not part of the car's own energy balance; the Energy Ledger reports it separately.
+
+*Code:* `drivelineLossJ` in `src/physics/driveline.ts`. Taught in Slice 10.
+
+## Gear Holding
+
+Friction in the gears keeping a car at rest on a slope while its engine or motor pushes uphill, although the push alone would not hold it. Any wheel force from $\eta F_0$ to $F_0/\eta$ can occur, with $F_0$ the machine's force before the gears. It exists only at rest and under torque. *Avoid* "hill hold", a control system that uses brakes.
+
+*Code:* `restingForceN` in `src/physics/driveline.ts`.
 
 ## Coupling Work
 

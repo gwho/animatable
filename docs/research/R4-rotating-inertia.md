@@ -5,6 +5,8 @@
 - **Investigated SHA:** `506611a1ee55b79db8f7bca11edbbb3001c9da50` (`master` on 2026-12-21)
 - **Status:** Draft
 
+> **Note of 2026-12-31 (B11, [#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md)).** The report and its results are unchanged and describe the model at the investigated SHA. B11 has since happened, so the recommendation to keep lossless reflection (D5-3) has lapsed: the model now uses the η-weighted form of §4.3, with 1/η when the wheels drive the machine. What stands: the equivalent mass as a measure of stored energy, the inertia ranges and their lack of sources. What changes, with the same illustrative values: the EV's 0–100 km/h penalty is +4.19 % (+3.26 % to +6.28 % over the range) instead of +4.29 %, and the first-gear factor for acceleration is 1.21 (1.13 to 1.31) instead of 1.23, without the gearbox input side, as in this report.
+
 ## Claim tags
 
 Every significant claim carries exactly one tag and a traceable reference.
