@@ -4,7 +4,7 @@
   "tests": [
     {
       "file": "rotatingInertiaConvergence.test.ts",
-      "title": "finite steps: the store’s ratio misses m_eq/m by a first-order error, 3.9e-5 at 60 Hz",
+      "title": "finite steps: the store’s ratio misses (M + ηK)/m by a first-order error, 3.9e-5 at 60 Hz",
       "timeoutMs": 30000,
       "budgetMs": 15000
     },
