@@ -1,7 +1,7 @@
 /**
- * Slice 14a lesson data: the equivalent mass in every gear, and the 0–100 km/h
+ * Slice 14a lesson data: the equivalent mass and the effective inertia in every gear, and the 0–100 km/h
  * time of the default EV and ICE with and without rotating inertia, measured
- * on today's store through SimParams (P2, ADR 0013).
+ * on today's store through SimParams (P2, ADR 0013; gear loss as in B11, ADR 0015).
  *
  * Print it:  node scripts/lib/slice-14a-equivalent-mass-data.mjs
  *
@@ -39,15 +39,26 @@ function iceMassKg(P, params, gear, clutchState) {
   return P.equivalentMassKg(params, 'ice', { gear, isShifting: false, clutchState, velocityMps: 1 }, 'D');
 }
 
-/** One row per gear: overall ratio and equivalent mass with the clutch slipping and locked. */
+/**
+ * What resists acceleration while the machine drives the wheels (B11): M + η·K, with K the reflected mass
+ * of the parts in front of the gears. Without any of them it is the equivalent mass itself.
+ * By hand on purpose: m_eq − (1 − η)·K, never a production function.
+ */
+export function effectiveInertiaKg(params, equivalentKg, efficiency) {
+  const { massKg, wheelRadiusM: r } = params.vehicle;
+  const gearedKg = equivalentKg - massKg - params.inertia.wheelsKgM2 / (r * r);
+  return equivalentKg - (1 - efficiency) * gearedKg;
+}
+
+/** One row per gear: overall ratio, equivalent mass and effective inertia with the clutch slipping and locked. */
 export function massByGear(P, inertia) {
   const params = P.resolveSimParams({ inertia });
-  return GEARS.map((gear) => ({
-    gear,
-    ratio: P.iceOverallRatio(gear, 1),
-    slippingKg: iceMassKg(P, params, gear, 'slipping'),
-    lockedKg: iceMassKg(P, params, gear, 'locked'),
-  }));
+  return GEARS.map((gear) => {
+    const slippingKg = iceMassKg(P, params, gear, 'slipping');
+    const lockedKg = iceMassKg(P, params, gear, 'locked');
+    const effective = (kg) => effectiveInertiaKg(params, kg, P.ICE_DRIVETRAIN_EFFICIENCY);
+    return { gear, ratio: P.iceOverallRatio(gear, 1), slippingKg, lockedKg, slippingEffectiveKg: effective(slippingKg), lockedEffectiveKg: effective(lockedKg) };
+  });
 }
 
 /** What the ICE driveline is doing: 'shift', or clutch state and gear, such as 'locked2'. */
@@ -89,7 +100,7 @@ export function launch(P, inertia, hz = 60) {
 
 /**
  * The ICE's 0–100 km/h ratio predicted from the run WITHOUT inertia: the time spent in each
- * driveline state grows by that state's mass factor m_eq/m. A shift lasts 0.3 s whatever the
+ * driveline state grows by that state's factor, effective inertia over m. A shift lasts 0.3 s whatever the
  * mass, so its share does not grow.
  */
 export function predictIceT100Ratio(P, off, inertia) {
@@ -97,7 +108,8 @@ export function predictIceT100Ratio(P, off, inertia) {
   let predictedS = 0;
   for (const [key, timeS] of Object.entries(off.ice.timeS)) {
     const [, clutchState, gear] = key.match(/^(slipping|locked)(\d)$/) ?? [];
-    predictedS += clutchState ? (timeS * iceMassKg(P, params, Number(gear), clutchState)) / params.vehicle.massKg : timeS;
+    const kg = clutchState && effectiveInertiaKg(params, iceMassKg(P, params, Number(gear), clutchState), P.ICE_DRIVETRAIN_EFFICIENCY);
+    predictedS += clutchState ? (timeS * kg) / params.vehicle.massKg : timeS;
   }
   return predictedS / off.ice.t100;
 }

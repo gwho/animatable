@@ -6,7 +6,8 @@
  *   node --test scripts/__tests__/slice-14a-numbers.test.mjs
  *
  * Expected masses are hand calculations: J·G²/r² with the ratios and the wheel
- * radius retyped here, never `equivalentMassKg`. `quoted(actual, expected,
+ * radius retyped here, never `equivalentMassKg`. Effective inertia is the hand calculation M + η·ΣJG²/r²
+ * with η retyped, never `driveForceN`. `quoted(actual, expected,
  * halfUnit)` checks a number to half of its last quoted digit, so a physics
  * change that moves a quoted digit fails.
  */
@@ -29,6 +30,9 @@ const LESSON_DATA = JSON.parse(LESSON.match(/var MASS_DATA = (\{.*?\});\n/)[1]);
 const portSource = LESSON.match(/\/\/ PORT-BEGIN[\s\S]*?\n(\s*var PORT = [\s\S]*?)\n\s*\/\/ PORT-END/)[1];
 const PORT = new Function(`${portSource}\nreturn PORT;`)();
 const percent = (ratio) => 100 * (ratio - 1);
+const [ETA_ICE, ETA_EV] = [0.88, 0.95];
+/** Equation 2: extra mass that resists acceleration, wheels in full and the parts in front of the gears at η. */
+const effectiveExtraKg = (wheels, gearedPerG2, eta) => (wheels + eta * gearedPerG2) / R2;
 
 describe('Slice 14a: equivalent mass by hand', () => {
   it('the inertias are the illustrative set of research report R4', () => {
@@ -54,31 +58,71 @@ describe('Slice 14a: equivalent mass by hand', () => {
   });
 });
 
+describe('Slice 14a: the effective inertia (Equation 2, B11)', () => {
+  it('first gear locked: K = 371.40 kg, m_eq = 2,060.46 kg, m_eff = 2,015.89 kg; the data script agrees with M + ηK in every gear', () => {
+    quoted((0.215 * RATIOS[0] ** 2) / R2, 371.4, 0.005);
+    quoted(M + 4 / R2 + 0.88 * 371.4, 2015.89, 0.005);
+    massByGear(P, ILLUSTRATIVE_INERTIA).forEach((row, i) => {
+      quoted(row.lockedEffectiveKg, M + effectiveExtraKg(4, 0.215 * RATIOS[i] ** 2, ETA_ICE), 1e-9, `gear ${i + 1}`);
+      quoted(row.slippingEffectiveKg, M + effectiveExtraKg(4, 0.015 * RATIOS[i] ** 2, ETA_ICE), 1e-9, `gear ${i + 1}`);
+    });
+  });
+
+  it('the simulator accelerates by ΣF/m_eff, not ΣF/m_eq: ICE in first gear, clutch locked', () => {
+    const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    const { ice } = store.getMutableState();
+    for (let n = 0; n < 600 && ice.clutchState !== 'locked'; n += 1) store.step(1 / 60);
+    const v = ice.velocityMps;
+    store.step(1 / 60);
+    assert.equal(ice.gear, 1);
+    const roadN = P.computeLongitudinalForces(0, v, 0, P.VEHICLE_PARAMS).netN;
+    const sumF = (ETA_ICE * ice.engineTorqueNm * RATIOS[0]) / 0.32 + roadN;
+    quoted((ice.velocityMps - v) * 60, sumF / 2015.8944140625, 1e-9);
+    assert.ok(Math.abs((ice.velocityMps - v) * 60 - sumF / 2060.46240234375) > 0.05);
+  });
+
+  it('where the energy goes: over a launch the gears lose (1/η − 1) of what they deliver, and stored energy uses m_eq', () => {
+    const store = P.createSimulationStore({ params: { inertia: ILLUSTRATIVE_INERTIA }, initialControls: { throttle: 1 } });
+    const { ev } = store.getMutableState();
+    for (let n = 0; n < 60; n += 1) store.step(1 / 60);
+    const l = store.getEnergyLedger().ev;
+    quoted(l.kineticEnergyJ + l.rotationalKineticEnergyJ, 0.5 * 1720.703125 * ev.velocityMps ** 2, 1e-6);
+    // Work reaching the car and wheels: their energy plus what road load took. No production loss formula.
+    const deliveredJ = 0.5 * 1689.0625 * ev.velocityMps ** 2 - l.aeroWorkJ - l.rollingWorkJ;
+    quoted(l.drivelineLossJ, deliveredJ * (1 / ETA_EV - 1), 1e-6);
+  });
+});
+
 describe('Slice 14a: predicting 0–100 km/h', () => {
   const off = launch(P, {});
   const on = launch(P, ILLUSTRATIVE_INERTIA);
 
-  it('EV: 5.0252 s → 5.2408 s, +4.289 %; the mass factor alone predicts +4.285 %', () => {
+  it('EV: 5.0252 s → 5.2359 s, +4.193 %; the factor m_eff/m alone predicts +4.189 %', () => {
     quoted(off.ev.t100, 5.0252, 5e-5);
-    quoted(on.ev.t100, 5.2408, 5e-5);
-    quoted(percent(on.ev.t100 / off.ev.t100), 4.289, 5e-4);
-    quoted(percent((M + (4 + 0.04 * 81) / R2) / M), 4.285, 5e-4);
+    quoted(on.ev.t100, 5.2359, 5e-5);
+    quoted(percent(on.ev.t100 / off.ev.t100), 4.193, 5e-4);
+    quoted(M + effectiveExtraKg(4, 0.04 * 81, ETA_EV), 1719.12, 0.005);
+    quoted((100 * effectiveExtraKg(4, 0.04 * 81, ETA_EV)) / M, 4.189, 5e-4);
   });
 
-  it('ICE: 6.0130 s → 6.6684 s, +10.90 %; time per gear × mass factor predicts +10.83 %', () => {
+  it('ICE: 6.0130 s → 6.6050 s, +9.85 %; time per gear × factor predicts +9.79 % (with m_eq: +10.83 %)', () => {
     quoted(off.ice.t100, 6.013, 5e-5);
-    quoted(on.ice.t100, 6.6684, 5e-5);
-    quoted(percent(on.ice.t100 / off.ice.t100), 10.9, 0.005);
-    const factor = (perG2) => (M + (4 + perG2) / R2) / M;
+    quoted(on.ice.t100, 6.605, 5e-5);
+    quoted(percent(on.ice.t100 / off.ice.t100), 9.85, 0.005);
     const t = off.ice.timeS;
-    const byHand =
-      (t.slipping1 * factor(0.015 * RATIOS[0] ** 2) +
-        t.locked1 * factor(0.215 * RATIOS[0] ** 2) +
-        t.locked2 * factor(0.215 * RATIOS[1] ** 2) +
-        t.locked3 * factor(0.215 * RATIOS[2] ** 2) +
-        t.shift) / off.ice.t100;
-    quoted(percent(byHand), 10.83, 0.005);
-    quoted(predictIceT100Ratio(P, off, ILLUSTRATIVE_INERTIA), byHand, 1e-12);
+    const byHand = (eta) => {
+      const factor = (perG2) => 1 + effectiveExtraKg(4, perG2, eta) / M;
+      return (
+        (t.slipping1 * factor(0.015 * RATIOS[0] ** 2) +
+          t.locked1 * factor(0.215 * RATIOS[0] ** 2) +
+          t.locked2 * factor(0.215 * RATIOS[1] ** 2) +
+          t.locked3 * factor(0.215 * RATIOS[2] ** 2) +
+          t.shift) / off.ice.t100
+      );
+    };
+    quoted(percent(byHand(ETA_ICE)), 9.79, 0.005);
+    quoted(percent(byHand(1)), 10.83, 0.005, 'ΣF/m_eq, the wrong approach');
+    quoted(predictIceT100Ratio(P, off, ILLUSTRATIVE_INERTIA), byHand(ETA_ICE), 1e-12);
   });
 
   it('the time in each state adds up to the 0–100 km/h time', () => {
@@ -90,9 +134,9 @@ describe('Slice 14a: predicting 0–100 km/h', () => {
     const fineOff = launch(P, {}, 960);
     const fineOn = launch(P, ILLUSTRATIVE_INERTIA, 960);
     const measured = percent(fineOn.ice.t100 / fineOff.ice.t100);
-    quoted(measured, 10.89, 0.005);
+    quoted(measured, 9.84, 0.005);
     const predicted = percent(predictIceT100Ratio(P, fineOff, ILLUSTRATIVE_INERTIA));
-    quoted(predicted, 10.9, 0.005);
+    quoted(predicted, 9.85, 0.005);
     quoted(predicted - measured, 0.01, 0.005);
   });
 });
@@ -104,28 +148,28 @@ describe('Slice 14a: the illustrative values and their range (R4)', () => {
     assert.deepEqual(INERTIA_SETS.high, { wheelsKgM2: 6, gearboxInputKgM2: 0.02, engineKgM2: 0.3, evRotorKgM2: 0.06 });
   });
 
-  it('first gear, clutch locked, by hand: mass factor 1.15 to 1.37, 1.25 at the illustrative values', () => {
-    const factor = (s) => (M + (s.wheelsKgM2 + (s.gearboxInputKgM2 + s.engineKgM2) * RATIOS[0] ** 2) / R2) / M;
-    quoted(factor(INERTIA_SETS.low), 1.155, 5e-5);
-    quoted(factor(INERTIA_SETS.illustrative), 1.2488, 5e-5);
-    quoted(factor(INERTIA_SETS.high), 1.3705, 5e-5);
+  it('first gear, clutch locked, by hand: factor m_eff/m 1.139 to 1.330, 1.222 at the illustrative values', () => {
+    const factor = (s) => 1 + effectiveExtraKg(s.wheelsKgM2, (s.gearboxInputKgM2 + s.engineKgM2) * RATIOS[0] ** 2, ETA_ICE) / M;
+    quoted(factor(INERTIA_SETS.low), 1.1387, 5e-5);
+    quoted(factor(INERTIA_SETS.illustrative), 1.2218, 5e-5);
+    quoted(factor(INERTIA_SETS.high), 1.3303, 5e-5);
   });
 
-  it('0–100 km/h over the range: EV +3.34 to +6.43 %, ICE +7.02 to +16.20 %', () => {
+  it('0–100 km/h over the range: EV +3.26 to +6.29 %, ICE +6.38 to +14.64 %', () => {
     const off = launch(P, {});
     const change = (set, car) => percent(launch(P, INERTIA_SETS[set])[car].t100 / off[car].t100);
-    quoted(change('low', 'ev'), 3.34, 0.0051);
-    quoted(change('high', 'ev'), 6.43, 0.0051);
-    quoted(change('low', 'ice'), 7.02, 0.0051);
-    quoted(change('high', 'ice'), 16.2, 0.0051);
+    quoted(change('low', 'ev'), 3.26, 0.0051);
+    quoted(change('high', 'ev'), 6.29, 0.0051);
+    quoted(change('low', 'ice'), 6.38, 0.0051);
+    quoted(change('high', 'ice'), 14.64, 0.0051);
   });
 
-  it('one part at a time, ICE: wheels +2.12 %, gearbox input +0.86 %, engine +7.92 %', () => {
+  it('one part at a time, ICE: wheels +2.12 %, gearbox input +0.76 %, engine +6.97 %', () => {
     const off = launch(P, {});
     const alone = (key) => percent(launch(P, { [key]: ILLUSTRATIVE_INERTIA[key] }).ice.t100 / off.ice.t100);
     quoted(alone('wheelsKgM2'), 2.12, 0.005);
-    quoted(alone('gearboxInputKgM2'), 0.86, 0.005);
-    quoted(alone('engineKgM2'), 7.92, 0.005);
+    quoted(alone('gearboxInputKgM2'), 0.76, 0.005);
+    quoted(alone('engineKgM2'), 6.97, 0.005);
   });
 });
 
@@ -134,7 +178,7 @@ describe('Slice 14a: what the lesson embeds', () => {
     const data = await buildEquivalentMassData(P);
     assert.deepEqual(Object.keys(data.sets), ['low', 'illustrative', 'high']);
     quoted(data.sets.illustrative.evKg, 1720.703125, 1e-6);
-    quoted(percent(data.sets.illustrative.icePredictedRatio), 10.83, 0.005);
+    quoted(percent(data.sets.illustrative.icePredictedRatio), 9.79, 0.005);
     quoted(data.sets.high.gears[0].lockedKg, M + (6 + 0.32 * 176.89) / R2, 1e-3);
   });
 
@@ -159,10 +203,15 @@ describe('Slice 14a, lesson: MASS_DATA and the hand port', () => {
     for (const [name, inertia] of Object.entries(INERTIA_SETS)) {
       const params = P.resolveSimParams({ inertia });
       quoted(M + sum(PORT.evExtraKg(inertia, 9, 0.32)), P.equivalentMassKg(params, 'ev'), 1e-9, name);
+      quoted(PORT.effectiveExtraKg(PORT.evExtraKg(inertia, 9, 0.32), 'ev'), effectiveExtraKg(inertia.wheelsKgM2, inertia.evRotorKgM2 * 81, ETA_EV), 1e-9, name);
       RATIOS.forEach((ratio, i) => {
         for (const state of ['locked', 'slipping', 'shift']) {
           const coupling = { gear: i + 1, isShifting: state === 'shift', clutchState: state === 'shift' ? 'open' : state, velocityMps: 1 };
-          quoted(M + sum(PORT.iceExtraKg(inertia, ratio, state, 0.32)), P.equivalentMassKg(params, 'ice', coupling, 'D'), 1e-9, `${name} gear ${i + 1} ${state}`);
+          const extra = PORT.iceExtraKg(inertia, ratio, state, 0.32);
+          const label = `${name} gear ${i + 1} ${state}`;
+          quoted(M + sum(extra), P.equivalentMassKg(params, 'ice', coupling, 'D'), 1e-9, label);
+          const gearedKgM2 = state === 'shift' ? 0 : inertia.gearboxInputKgM2 + (state === 'locked' ? inertia.engineKgM2 : 0);
+          quoted(PORT.effectiveExtraKg(extra, 'ice'), effectiveExtraKg(inertia.wheelsKgM2, gearedKgM2 * ratio ** 2, ETA_ICE), 1e-9, label);
         }
       });
     }
@@ -172,14 +221,16 @@ describe('Slice 14a, lesson: MASS_DATA and the hand port', () => {
     quoted((13.3 / 2.8) ** 2, 22.6, 0.05);
   });
 
-  it('check 2: 39.6 kg, the wrong answers 4.4 and 12.7 kg, and 6.2 % with twice the rotor', () => {
+  it('check 2: 39.6 kg, the wrong answers 4.4 and 12.7 kg, and 6.0 % with twice the rotor', () => {
     quoted((0.05 * 81) / R2, 39.6, 0.05);
     quoted((0.05 * 9) / R2, 4.4, 0.05);
     quoted((0.05 * 81) / 0.32, 12.7, 0.05);
-    quoted((100 * (4 + 0.08 * 81)) / R2 / M, 6.2, 0.05);
+    quoted(effectiveExtraKg(4, 0.08 * 81, ETA_EV), 99.2, 0.05);
+    quoted((100 * effectiveExtraKg(4, 0.08 * 81, ETA_EV)) / M, 6, 0.05);
+    quoted((0.95 * 0.08 * 81) / R2, 60.1, 0.05);
     quoted((0.08 * 81) / R2, 63.3, 0.05);
     const off = launch(P, {}).ev.t100;
-    quoted(percent(launch(P, { ...ILLUSTRATIVE_INERTIA, evRotorKgM2: 0.08 }).ev.t100 / off), 6.2, 0.05);
+    quoted(percent(launch(P, { ...ILLUSTRATIVE_INERTIA, evRotorKgM2: 0.08 }).ev.t100 / off), 6, 0.05);
   });
 });
 
@@ -206,25 +257,27 @@ describe('Slice 14a, tutorial: worked examples', () => {
 
   it('Example C: every row of the table', () => {
     const t = launch(P, {}).ice.timeS;
-    const rows = [['slipping1', 1.05, 1.03938, 1.0913], ['locked1', 1.1833, 1.24877, 1.4777], ['locked2', 2.1667, 1.11346, 2.4125], ['locked3', 1.013, 1.06872, 1.0826]];
+    const rows = [['slipping1', 1.05, 1711.86, 1.03749, 1.0894], ['locked1', 1.1833, 2015.89, 1.22175, 1.4457], ['locked2', 2.1667, 1819.43, 1.10269, 2.3892], ['locked3', 1.013, 1754.47, 1.06332, 1.0772]];
     const masses = massByGear(P, ILLUSTRATIVE_INERTIA);
     let total = t.shift;
     quoted(t.shift, 0.6, 5e-5);
-    for (const [key, timeS, factor, predictedS] of rows) {
+    for (const [key, timeS, kg, factor, predictedS] of rows) {
       const row = masses[Number(key.at(-1)) - 1];
-      const f = (key.startsWith('locked') ? row.lockedKg : row.slippingKg) / M;
+      const effectiveKg = key.startsWith('locked') ? row.lockedEffectiveKg : row.slippingEffectiveKg;
+      const f = effectiveKg / M;
+      quoted(effectiveKg, kg, 0.0051, key);
       quoted(t[key], timeS, 5e-5, key);
       quoted(f, factor, 5e-6, key);
       quoted(t[key] * f, predictedS, 5e-5, key);
       total += t[key] * f;
     }
-    quoted(total, 6.6642, 5e-5);
-    quoted(1.4777 - 1.1833, 0.294, 5e-4);
-    quoted(6.6642 - 6.013, 0.651, 5e-4);
+    quoted(total, 6.6014, 5e-5);
+    quoted(1.4457 - 1.1833, 0.262, 5e-4);
+    quoted(6.6014 - 6.013, 0.588, 5e-4);
     assert.ok(t.locked1 / 6.013 < 0.2);
   });
 
-  it('Equation 2: the EV\'s first step, 10,493.26 N: 6.0982 m/s² instead of 6.3596', () => {
+  it('Equation 2: the EV\'s first step, 10,493.26 N on 1,719.12 kg: 6.1039 m/s² instead of 6.3596', () => {
     const accel = (inertia) => {
       const store = P.createSimulationStore({ params: { inertia }, initialControls: { throttle: 1 } });
       store.step(1 / 60);
@@ -232,44 +285,51 @@ describe('Slice 14a, tutorial: worked examples', () => {
       return { a: ev.velocityMps * 60, netN: ev.forces.netN };
     };
     quoted(accel({}).a, 6.3596, 5e-5);
-    quoted(accel(ILLUSTRATIVE_INERTIA).a, 6.0982, 5e-5);
-    quoted(accel(ILLUSTRATIVE_INERTIA).netN, 10493.26, 0.005);
+    quoted(accel({}).netN, 10493.26, 0.005);
+    quoted((0.04 * 81) / R2, 31.64, 0.005);
+    quoted(10493.26 / (M + effectiveExtraKg(4, 0.04 * 81, ETA_EV)), 6.1039, 5e-5);
+    quoted(accel(ILLUSTRATIVE_INERTIA).a, 6.1039, 5e-5);
+    // §4: the simulator's netN is m_eq·a, a little more than ΣF.
+    quoted(accel(ILLUSTRATIVE_INERTIA).netN, 1720.703125 * accel(ILLUSTRATIVE_INERTIA).a, 1e-6);
   });
 });
 
 describe('Slice 14a, tutorial: wrong approaches, limits and checks', () => {
   const first = M + (4 + 0.215 * 13.3 ** 2) / R2;
 
-  it('G once gives 1,717 kg; first gear\'s factor for the whole run +24.9 %; factors 1.02 to 1.25', () => {
+  it('G once gives 1,717 kg; first gear\'s factor for the whole run +22.2 %; factors 1.02 to 1.22', () => {
     quoted(M + (4 + 0.215 * 13.3) / R2, 1717, 0.5);
-    quoted(percent(first / M), 24.9, 0.05);
+    quoted((100 * effectiveExtraKg(4, 0.215 * 13.3 ** 2, ETA_ICE)) / M, 22.2, 0.05);
     quoted((M + 4 / R2) / M, 1.02, 0.005);
-    quoted(first / M, 1.25, 0.005);
+    quoted(1 + effectiveExtraKg(4, 0.215 * 13.3 ** 2, ETA_ICE) / M, 1.22, 0.005);
   });
 
-  it('first gear pushes 1.58 times harder than second at 1.12 times the mass: about 1.4 times the acceleration', () => {
-    const second = M + (4 + 0.215 * 8.4 ** 2) / R2;
+  it('first gear pushes 1.58 times harder than second at 1.11 times the effective inertia: about 1.4 times the acceleration', () => {
+    const [one, two] = [13.3, 8.4].map((G) => M + effectiveExtraKg(4, 0.215 * G * G, ETA_ICE));
     quoted(13.3 / 8.4, 1.58, 0.005);
-    quoted(first / second, 1.12, 0.005);
-    quoted((13.3 / 8.4) * (second / first), 1.4, 0.05);
+    quoted(one / two, 1.11, 0.005);
+    quoted((13.3 / 8.4) * (two / one), 1.4, 0.05);
   });
 
-  it('limits: charging the 12 % gearbox loss on the reflected engine side lowers first gear\'s factor by 0.027', () => {
-    quoted((0.12 * 0.215 * 13.3 ** 2) / R2 / M, 0.027, 5e-4);
+  it('limits: before B11 first gear\'s factor was 1.249, now 1.222', () => {
+    quoted(first / M, 1.249, 5e-4);
+    quoted(1 + effectiveExtraKg(4, 0.215 * 13.3 ** 2, ETA_ICE) / M, 1.222, 5e-4);
   });
 
-  it('L3: the best ratio is 28.4', () => {
-    const accel = (G) => G / (M + 4 / R2 + (0.215 * G * G) / R2);
-    const best = 0.32 * Math.sqrt((M + 4 / R2) / 0.215);
-    quoted(best, 28.4, 0.05);
+  it('L3: the best ratio is 30.2', () => {
+    const accel = (G) => G / (M + effectiveExtraKg(4, 0.215 * G * G, ETA_ICE));
+    const best = 0.32 * Math.sqrt((M + 4 / R2) / (0.88 * 0.215));
+    quoted(best, 30.2, 0.05);
     assert.ok(accel(best) > accel(best - 0.1) && accel(best) > accel(best + 0.1));
   });
 
-  it('checks 1 and 4: 16 kg behind the gearbox in sixth, 21 %, high-end EV 106.05 kg and +6.43 %, wheels alone 1,689.06 kg', () => {
+  it('checks 1 and 4: 16 kg behind the gearbox in sixth, 21 %, high-end EV 103.68 kg and +6.28 %, wheels alone 1,689.06 kg', () => {
     quoted((0.215 * 2.8 ** 2) / R2, 16, 0.5);
     quoted((100 * 345.49) / M, 21, 0.5);
     quoted((6 + 0.06 * 81) / R2, 106.05, 0.005);
-    quoted((100 * 106.05) / M, 6.43, 0.005);
+    quoted((100 * 106.05) / M, 6.43, 0.005, 'from stored energy');
+    quoted(effectiveExtraKg(6, 0.06 * 81, ETA_EV), 103.68, 0.005);
+    quoted((100 * 103.68) / M, 6.28, 0.005);
     quoted(M + 4 / R2, 1689.06, 0.005);
   });
 });
