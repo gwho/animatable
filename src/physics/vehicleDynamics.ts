@@ -10,7 +10,7 @@
  * exact stop instead of oscillating through zero.
  */
 import { clamp, finiteOr, signWithDeadband } from './math';
-import { driveForceN } from './driveline';
+import { driveForceN, restingForceN } from './driveline';
 import { WHEEL_RADIUS_M } from './drivetrain';
 import type { ForceBreakdown } from './types';
 
@@ -79,6 +79,7 @@ export function computeLongitudinalForces(
     rollingN = -motionSign * rollingLimitN;
     if (drivelineEfficiency !== undefined) tractiveN = driveForceN(tractiveN, motionSign, drivelineEfficiency);
   } else {
+    if (drivelineEfficiency !== undefined) tractiveN = restingForceN(tractiveN, gradeN, rollingLimitN, drivelineEfficiency);
     // Static: friction opposes the impending motion, never exceeding its limit.
     const appliedN = tractiveN + gradeN;
     rollingN = -Math.sign(appliedN) * Math.min(Math.abs(appliedN), rollingLimitN);
