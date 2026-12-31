@@ -319,7 +319,8 @@ export function integrateLongitudinalWithBoundary(
       const v1 = v0 + a0 * step;
       // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
       const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
-      if (vb !== 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
+      // Turning round stops the car at 0 first, so it cannot reach the far cliff in this step (#137).
+      if (vb !== 0 && signWithDeadband(v0) * vb >= 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
   }
 
@@ -419,16 +420,17 @@ function splitAtCrossing(
   // readouts report this value, per the "final sub-interval" meaning). If the
   // Euler step overshot outward but the rule says inside, the car bounces back
   // from v_b; that is still reported as 'transversal' (an event at t_c).
-  // No sign-reversal clamp here: v_b is far from 0 for any caller with a
-  // realistic boundary, so v2 cannot pass through zero in one step.
+  // A car light enough to turn round inside this sub-interval stops at 0, as in
+  // integrateLongitudinal: beyond 0 this side's force no longer holds (#137).
   const torque = sideTorque(boundary, rule);
   const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces, inertialMassKg, gears);
-  const v2 = vb + f.accelerationMps2 * rem;
+  const v2Unconstrained = eulerVelocity(vb, f.accelerationMps2, rem);
+  const v2 = v2Unconstrained * vb < 0 ? 0 : v2Unconstrained;
   const dx2 = 0.5 * (vb + v2) * rem;
   state.velocityMps = finiteOr(v2, 0);
   state.distanceM = finiteOr(state.distanceM + dx1 + dx2, 0);
-  // No stop or snap on this branch (see above), so v₁ᵘ = v₁; finiteOr keeps a NaN out of the ledger.
-  sink?.(f, vb, state.velocityMps, state.velocityMps, rem);
+  // finiteOr keeps a NaN out of the ledger.
+  sink?.(f, vb, finiteOr(v2Unconstrained, 0), state.velocityMps, rem);
   out.outcome = 'transversal';
   out.side = rule;
   out.wheelTorqueNm = torque;
