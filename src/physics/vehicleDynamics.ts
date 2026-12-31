@@ -2,7 +2,10 @@
  * Longitudinal vehicle dynamics shared by both (equal-mass) vehicles.
  * Pure TypeScript — no React, no DOM.
  *
- *   F_net = τ·G·η / r  −  ½ρC_dAv²  −  m·g·sin θ  −  C_rr·m·g·cos θ
+ *   F_net = F_drive  −  ½ρC_dAv²  −  m·g·sin θ  −  C_rr·m·g·cos θ
+ *
+ * F_drive is τ·G·η / r while the machine drives the wheels and nothing geared has
+ * inertia; `driveline.ts` has the rule for every other case (B11, ADR 0015).
  *
  * Zero-speed handling: at v = 0 rolling resistance behaves like static
  * friction — it cancels any applied force up to its limit — so a car on flat
@@ -10,7 +13,7 @@
  * exact stop instead of oscillating through zero.
  */
 import { clamp, finiteOr, signWithDeadband } from './math';
-import { driveForceN, restingForceN } from './driveline';
+import { driveForceN, restingForceN, type GearLoad } from './driveline';
 import { WHEEL_RADIUS_M } from './drivetrain';
 import type { ForceBreakdown } from './types';
 
@@ -53,7 +56,9 @@ export function createForceBreakdown(): ForceBreakdown {
  * Computes every longitudinal force term for the current state.
  * Writes into `out` when provided (allocation-free hot path).
  * `inertialMassKg` (P2, ADR 0013) divides the net force; weight and rolling
- * resistance always use the physical mass.
+ * resistance always use the physical mass. `wheelTorqueNm` is the drivetrain's
+ * τ·G·η; with `gears`, the gear loss follows the power flow (ADR 0015). Without,
+ * the torque reaches the wheels as given.
  */
 export function computeLongitudinalForces(
   wheelTorqueNm: number,
@@ -62,7 +67,7 @@ export function computeLongitudinalForces(
   params: Readonly<VehicleParams> = VEHICLE_PARAMS,
   out: ForceBreakdown = createForceBreakdown(),
   inertialMassKg: number = params.massKg,
-  drivelineEfficiency?: number,
+  gears?: Readonly<GearLoad>,
 ): ForceBreakdown {
   const v = finiteOr(velocityMps, 0);
   const theta = gradePercentToAngleRad(gradePercent);
@@ -77,12 +82,21 @@ export function computeLongitudinalForces(
   let rollingN: number;
   if (motionSign !== 0) {
     rollingN = -motionSign * rollingLimitN;
-    if (drivelineEfficiency !== undefined) tractiveN = driveForceN(tractiveN, motionSign, drivelineEfficiency);
+    if (gears) tractiveN = driveForceN(tractiveN, motionSign, aeroN + gradeN + rollingN, inertialMassKg, gears);
   } else {
-    if (drivelineEfficiency !== undefined) tractiveN = restingForceN(tractiveN, gradeN, rollingLimitN, drivelineEfficiency);
+    const drivingN = tractiveN;
+    if (gears) tractiveN = restingForceN(drivingN, gradeN, rollingLimitN, gears.efficiency);
     // Static: friction opposes the impending motion, never exceeding its limit.
     const appliedN = tractiveN + gradeN;
     rollingN = -Math.sign(appliedN) * Math.min(Math.abs(appliedN), rollingLimitN);
+    if (gears && gears.gearedMassKg > 0 && Math.abs(appliedN) > rollingLimitN) {
+      // Breaking away: the parts in front of the gears must be spun up too. Held exactly at a
+      // limit, rounding alone can exceed it; the moving force then points back, and the car stays.
+      const motion = Math.sign(appliedN);
+      const movingN = driveForceN(drivingN, motion, gradeN + rollingN, inertialMassKg, gears);
+      if ((movingN + gradeN + rollingN) * motion > 0) tractiveN = movingN;
+      else rollingN = -appliedN;
+    }
   }
 
   const netN = tractiveN + aeroN + gradeN + rollingN;
@@ -211,11 +225,11 @@ type BoundaryRule = 'slide' | 'inside' | 'outside';
  * depend on the tractive force because vb ≠ 0. A positive mass never changes a
  * sign, so the class does not depend on `inertialMassKg`.
  */
-function classifyBoundary(vb: number, boundary: Readonly<TractiveBoundary>, roadN: number, params: Readonly<VehicleParams>, inertialMassKg: number, drivelineEfficiency: number | undefined): BoundaryRule {
+function classifyBoundary(vb: number, boundary: Readonly<TractiveBoundary>, roadN: number, params: Readonly<VehicleParams>, inertialMassKg: number, gears: Readonly<GearLoad> | undefined): BoundaryRule {
   const s = Math.sign(vb);
   const drive = (torqueNm: number): number => {
     const drivingN = torqueNm / params.wheelRadiusM;
-    return drivelineEfficiency === undefined ? drivingN : driveForceN(drivingN, s, drivelineEfficiency);
+    return gears ? driveForceN(drivingN, s, roadN, inertialMassKg, gears) : drivingN;
   };
   const fIn = (drive(boundary.insideWheelTorqueNm) + roadN) / inertialMassKg;
   const fOut = (drive(boundary.outsideWheelTorqueNm) + roadN) / inertialMassKg;
@@ -276,12 +290,12 @@ export function integrateLongitudinalWithBoundary(
   out: BoundaryStepResult = createBoundaryStepResult(),
   sink?: SubIntervalSink,
   inertialMassKg: number = params.massKg,
-  drivelineEfficiency?: number,
+  gears?: Readonly<GearLoad>,
 ): BoundaryStepResult {
   const v0 = finiteOr(state.velocityMps, 0);
   const step = Math.max(0, finiteOr(dt, 0));
   const vbAbs = boundary.speedMps;
-  const f0 = computeLongitudinalForces(wheelTorqueNm, state.velocityMps, gradePercent, params, forces, inertialMassKg, drivelineEfficiency);
+  const f0 = computeLongitudinalForces(wheelTorqueNm, state.velocityMps, gradePercent, params, forces, inertialMassKg, gears);
   out.outcome = 'none';
   out.side = 'start';
   out.wheelTorqueNm = wheelTorqueNm;
@@ -298,14 +312,14 @@ export function integrateLongitudinalWithBoundary(
   if (hasJump) {
     // Both boundaries, +v_b and −v_b, checked without allocating (hot path).
     if (v0 === vbAbs || v0 === -vbAbs) {
-      return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, drivelineEfficiency);
+      return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
     const a0 = f0.accelerationMps2;
     if (a0 !== 0 && Number.isFinite(a0)) {
       const v1 = v0 + a0 * step;
       // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
       const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
-      if (vb !== 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, drivelineEfficiency);
+      if (vb !== 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
   }
 
@@ -332,9 +346,9 @@ function stepFromBoundary(
   out: BoundaryStepResult,
   sink: SubIntervalSink | undefined,
   inertialMassKg: number,
-  drivelineEfficiency: number | undefined,
+  gears: Readonly<GearLoad> | undefined,
 ): BoundaryStepResult {
-  const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params, inertialMassKg, drivelineEfficiency);
+  const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params, inertialMassKg, gears);
   if (rule === 'slide') {
     const eqN = writeHeldForces(vb, gradePercent, params, forces);
     sink?.(forces, vb, vb, vb, step);
@@ -349,7 +363,7 @@ function stepFromBoundary(
     return out;
   }
   const torque = sideTorque(boundary, rule);
-  const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces, inertialMassKg, drivelineEfficiency);
+  const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces, inertialMassKg, gears);
   integrateLongitudinal(state, f.accelerationMps2, step);
   sink?.(f, vb, eulerVelocity(vb, f.accelerationMps2, step), state.velocityMps, step);
   const dx = 0.5 * (vb + state.velocityMps) * step;
@@ -374,7 +388,7 @@ function splitAtCrossing(
   out: BoundaryStepResult,
   sink: SubIntervalSink | undefined,
   inertialMassKg: number,
-  drivelineEfficiency: number | undefined,
+  gears: Readonly<GearLoad> | undefined,
 ): BoundaryStepResult {
   // First sub-interval: the start-of-step force carries the car to v_b.
   const tractive0N = forces.tractiveN;
@@ -386,7 +400,7 @@ function splitAtCrossing(
   const rem = step - tc;
   out.crossingTimeS = tc;
 
-  const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params, inertialMassKg, drivelineEfficiency);
+  const rule = classifyBoundary(vb, boundary, roadLoadN(vb, gradePercent, params, forces), params, inertialMassKg, gears);
   if (rule === 'slide') {
     const eqN = writeHeldForces(vb, gradePercent, params, forces);
     sink?.(forces, vb, vb, vb, rem);
@@ -408,7 +422,7 @@ function splitAtCrossing(
   // No sign-reversal clamp here: v_b is far from 0 for any caller with a
   // realistic boundary, so v2 cannot pass through zero in one step.
   const torque = sideTorque(boundary, rule);
-  const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces, inertialMassKg, drivelineEfficiency);
+  const f = computeLongitudinalForces(torque, vb, gradePercent, params, forces, inertialMassKg, gears);
   const v2 = vb + f.accelerationMps2 * rem;
   const dx2 = 0.5 * (vb + v2) * rem;
   state.velocityMps = finiteOr(v2, 0);

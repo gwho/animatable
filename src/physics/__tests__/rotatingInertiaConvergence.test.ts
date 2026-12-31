@@ -9,7 +9,9 @@ import { createSimulationStore, type SimulationControls, type SimulationStore } 
 import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R, autoCoastS, coastTimeS, evKineticJ, iceKineticJ, speedAt, runUntil, worksJ, describeState } from './inertiaOracle';
 
 const V100 = 100 / 3.6;
-const RATIO = 1_720.703125 / MASS; // EV: wheels and rotor
+/** What resists the EV while its motor drives (kg): car and wheels, and η of the rotor's reflected mass (B11, ADR 0015). */
+const EFFECTIVE_KG = 1_689.0625 + 0.95 * 31.640625;
+const RATIO = EFFECTIVE_KG / MASS;
 
 function make(controls: Partial<SimulationControls>, inertia: Partial<typeof ILLUSTRATIVE> = ILLUSTRATIVE): SimulationStore {
   return createSimulationStore({ initialControls: controls, params: { inertia } });
@@ -31,13 +33,13 @@ function passTime(store: SimulationStore, car: 'ice' | 'ev', target: number, dt:
 
 const ratios = (q: number[]): number[] => q.slice(2).map((_, k) => (q[k]! - q[k + 1]!) / (q[k + 1]! - q[k + 2]!));
 
-describe('T2: EV 0–100 km/h scales with m_eq/m', () => {
-  /** Independent model of m_eq·v̇ = F(v), constants retyped: 400 Nm to 4,500 rpm, then constant power. */
-  function launchS(mEq: number): number {
+describe('T2: EV 0–100 km/h scales with the effective inertia, (M + ηK)/m', () => {
+  /** Independent model of (M + ηK)·v̇ = F(v), constants retyped: 400 Nm to 4,500 rpm, then constant power. */
+  function launchS(kg: number): number {
     const base = speedAt(4_500, 9);
     const accel = (v: number): number => {
       const motor = v <= base ? 400 : (400 * base) / v;
-      return ((motor * 9 * 0.95) / R - HALF_RHO_CDA * v * v - C_RR * MASS * G_GRAVITY) / mEq;
+      return ((motor * 9 * 0.95) / R - HALF_RHO_CDA * v * v - C_RR * MASS * G_GRAVITY) / kg;
     };
     const dv = V100 / 20_000; // Simpson on dt = dv/a(v): the target is then hit exactly
     let t = 0;
@@ -48,18 +50,18 @@ describe('T2: EV 0–100 km/h scales with m_eq/m', () => {
     return t;
   }
 
-  it('continuous time: the ratio is exactly m_eq/m (independent model)', () => {
+  it('continuous time: the ratio is exactly (M + ηK)/m (independent model)', () => {
     expect(launchS(MASS * RATIO) / launchS(MASS)).toBeCloseTo(RATIO, 12);
   });
 
   it('the store tends to the independent model, with and without inertia', () => {
-    for (const [inertia, mEq] of [[ILLUSTRATIVE, MASS * RATIO], [{}, MASS]] as const) {
+    for (const [inertia, kg] of [[ILLUSTRATIVE, MASS * RATIO], [{}, MASS]] as const) {
       const [a, b] = [960, 1_920].map((hz) => passTime(make({ throttle: 1 }, inertia), 'ev', V100, 1 / hz)) as [number, number];
-      expect(Math.abs(2 * b - a - launchS(mEq))).toBeLessThan(2e-6); // s, Richardson estimate
+      expect(Math.abs(2 * b - a - launchS(kg))).toBeLessThan(2e-6); // s, Richardson estimate
     }
   });
 
-  it('finite steps: the store’s ratio misses m_eq/m by a first-order error, 3.9e-5 at 60 Hz', () => {
+  it('finite steps: the store’s ratio misses (M + ηK)/m by a first-order error, 3.9e-5 at 60 Hz', () => {
     const rel = [60, 120, 240, 480, 960, 1_920, 3_840, 7_680].map((hz) => {
       const on = passTime(make({ throttle: 1 }), 'ev', V100, 1 / hz);
       const off = passTime(make({ throttle: 1 }, {}), 'ev', V100, 1 / hz);
@@ -167,7 +169,8 @@ describe('D5-10: the automatic downshift is noticed at a step start, up to one s
   }, 30_000);
 
   it('the analytical reference: owner’s value for 30 → 5 m/s, and the exact solution agrees with a direct quadrature of dt = m_eq·dv/F', () => {
-    expect(autoCoastS(ILLUSTRATIVE, 30, 5)).toBeCloseTo(148.717308453, 8); // derived separately by the owner, 2026-12-22
+    expect(autoCoastS(ILLUSTRATIVE, 30, 5, 1)).toBeCloseTo(148.717308453, 8); // lossless: derived separately by the owner, 2026-12-22
+    expect(autoCoastS(ILLUSTRATIVE, 30, 5)).toBeCloseTo(147.365440068, 8); // B11: the same, worked in a separate Python program
     const [a, b, n] = [5, 16, 2_000];
     const f = (v: number): number => 2_060.462402 / (HALF_RHO_CDA * v * v + C_RR * MASS * G_GRAVITY);
     let sum = f(a) + f(b);
@@ -199,9 +202,9 @@ describe('D5-10: the automatic downshift is noticed at a step start, up to one s
       expect(x - exact, `${HZ[i]} Hz`).toBeLessThan(0);
       expect(Math.abs(x - exact) / h[i]!, `${HZ[i]} Hz`).toBeLessThan(0.35);
     });
-    // A delay δ ≤ h gives the new gear's mass too late: −δ·(m₁/m₂ − 1), at most 0.1215·h. It is all that varies.
+    // A delay δ ≤ h gives the new gear's inertia too late: −δ·(m₁/m₂ − 1), at most 0.108·h with M + ηK. It is all that varies.
     const scaled = q.map((x, i) => (x - exact) / h[i]!);
-    expect(Math.max(...scaled) - Math.min(...scaled)).toBeLessThan(2_060.462402 / 1_837.2109375 - 1 + 0.003);
+    expect(Math.max(...scaled) - Math.min(...scaled)).toBeLessThan(2_015.894414 / 1_819.433125 - 1 + 0.003);
     // Secondary: the limit estimated from the same runs.
     const star = fit(h, q).intercept;
     expect(Math.abs(orderAgainst(star) - 1)).toBeLessThan(0.1);

@@ -5,8 +5,10 @@
  * Two boundaries, never summed together:
  *  - Vehicle (longitudinal): the car body as a point mass on the road.
  *    Balance: KE = Σ vehicle works since reset (KE = 0 at reset).
- *  - Upstream (drivetrain): driveline loss and clutch heat, reported only. The
- *    wheel tractive work is the hand-over, so neither is in the vehicle balance.
+ *  - Upstream (drivetrain): driveline loss and clutch heat, reported only, so
+ *    neither is in the vehicle balance. The driveline loss is taken from what the
+ *    gears hand to the wheels, and is never negative (B11, ADR 0015). That is the
+ *    tractive work itself unless parts in front of the gears have inertia.
  *
  * Sign convention: every `…WorkJ` is work done ON the vehicle (J); positive adds
  * kinetic energy. Upstream fields are energy dissipated (J).
@@ -24,7 +26,7 @@
  * stops turning with the wheels its energy crosses the boundary as coupling
  * work ½·Δm_eq·v², taken from the state at that instant, never from a residual.
  */
-import { drivelineLossJ } from './driveline';
+import { deliveredForceN, drivelineLossJ } from './driveline';
 import type { ForceBreakdown } from './types';
 
 export interface VehicleEnergyLedger {
@@ -97,7 +99,8 @@ export function resetVehicleEnergyLedger(ledger: MutableVehicleEnergyLedger): vo
  * it (not the end-of-step telemetry), `v1Unconstrained` the Euler velocity
  * before any clamp or snap, `v1` the velocity the integrator wrote.
  * `inertialMassKg` is the m_eq the integrator used over the sub-interval; left
- * out, nothing turns with the wheels (Lab 10 calls it this way).
+ * out, nothing turns with the wheels (Lab 10 calls it this way). `gearedMassKg` is
+ * the part of it in front of the gears, which decides the driveline loss.
  */
 export function addSubIntervalWork(
   ledger: MutableVehicleEnergyLedger,
@@ -109,6 +112,7 @@ export function addSubIntervalWork(
   massKg: number,
   drivelineEfficiency: number,
   inertialMassKg: number = massKg,
+  gearedMassKg = 0,
 ): void {
   const dx = 0.5 * (v0 + v1) * h;
   const tractiveJ = forces.tractiveN * dx;
@@ -117,7 +121,7 @@ export function addSubIntervalWork(
   ledger.rollingWorkJ += forces.rollingN * dx;
   ledger.gradeWorkJ += forces.gradeN * dx;
   if (v1 !== v1Unconstrained) ledger.constraintWorkJ += 0.5 * inertialMassKg * (v0 + v1) * (v1 - v1Unconstrained);
-  ledger.drivelineLossJ += drivelineLossJ(tractiveJ, drivelineEfficiency);
+  ledger.drivelineLossJ += drivelineLossJ(deliveredForceN(forces, gearedMassKg) * dx, drivelineEfficiency);
   setKineticEnergy(ledger, v1, massKg, inertialMassKg);
 }
 

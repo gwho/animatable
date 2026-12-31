@@ -147,10 +147,12 @@ export function coastSpeedMps(mEq: number, v0: number, t: number): number {
  * slip target). Upshifts chain while the gear just reached turns the engine at
  * 6,200 rpm or more; each takes 0.3 s with only the wheels turning. Then each gear
  * lasts until 2,000 rpm, and the next one down takes over at that very instant.
+ * The slowing engine drives the wheels, so ADR 0015's M + η·K resists the coast;
+ * `efficiency` 1 gives the lossless reflection of ADR 0013.
  */
-export function autoCoastS(j: Inertias, v0: number, v1: number): number {
+export function autoCoastS(j: Inertias, v0: number, v1: number, efficiency = 0.88): number {
   const wheelsOnly = MASS + j.wheelsKgM2 / (R * R);
-  const inGear = (gear: number): number => wheelsOnly + ((j.gearboxInputKgM2 + j.engineKgM2) * OVERALL[gear]! * OVERALL[gear]!) / (R * R);
+  const inGear = (gear: number): number => wheelsOnly + efficiency * reflectedKg(j.gearboxInputKgM2 + j.engineKgM2, OVERALL[gear]!);
   let [gear, v, t] = [1, v0, 0];
   // bounded: `gear` rises by one each pass, to 6
   while (gear < 6 && v >= speedAt(6_200, OVERALL[gear]!)) {

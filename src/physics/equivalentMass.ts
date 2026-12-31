@@ -46,8 +46,8 @@ export interface IceCoupling {
  *  - engine: also needs a locked clutch and motion in the selected direction,
  *    because the model holds an engine driven backwards at 0 rpm.
  *
- * The reflection is lossless (owner decision D5-3): an approximation until the
- * driveline efficiency depends on the power-flow direction (B11).
+ * This is stored energy, so no efficiency enters it. How the gear loss acts on the
+ * force that spins these parts up is `driveForceN`'s business (B11, ADR 0015).
  */
 export function equivalentMassKg(params: Readonly<SimParams>, car: 'ev'): number;
 export function equivalentMassKg(params: Readonly<SimParams>, car: 'ice', coupling: Readonly<IceCoupling>, selector: GearSelector): number;
@@ -69,4 +69,10 @@ export function equivalentMassKg(
     gearedKgM2 = (gearboxInputKgM2 + (engineTurns ? engineKgM2 : 0)) * ratio * ratio;
   }
   return massKg + (wheelsKgM2 + gearedKgM2) / (r * r);
+}
+
+/** The part of m_eq in front of the gears (kg): m_eq less the car and its wheels. */
+export function gearedMassKg(params: Readonly<SimParams>, inertialMassKg: number): number {
+  const { massKg, wheelRadiusM: r } = params.vehicle;
+  return inertialMassKg - (massKg + params.inertia.wheelsKgM2 / (r * r));
 }

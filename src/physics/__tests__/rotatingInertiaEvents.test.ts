@@ -170,7 +170,7 @@ describe('T15: a step equals its own split at the events', () => {
  * must not trust the shift state that call is about to clear.
  */
 describe('a control cancels the running shift: the clutch crossing in that step is still found', () => {
-  it('locked-4th at the 1→2 onset, throttle 0.661: the engine locks 6.59 ms into the step (hand calculation)', () => {
+  it('locked-4th at the 1→2 onset, throttle 0.661: the engine locks 6.79 ms into the step (hand calculation)', () => {
     const throttle = 0.661;
     const store = make({ throttle: 1 });
     const { ice } = store.getMutableState();
@@ -188,11 +188,12 @@ describe('a control cancels the running shift: the clutch crossing in that step 
     const s = (vLock - v0) / driveAccelMps2(outside, J.gearboxInputKgM2, v0, torque, g);
     const v1 = vLock + driveAccelMps2(outside, J.gearboxInputKgM2 + J.engineKgM2, vLock, torque, g) * (1 / 60 - s);
     const work = spinEnergyJ(ILLUSTRATIVE.gearboxInputKgM2, omegaAt(v0, g)) + spinEnergyJ(ILLUSTRATIVE.engineKgM2, omegaAt(vLock, g));
-    // The owner's own figures for the same case.
-    expect(v0).toBeCloseTo(15.6212766553, 9);
-    expect(s).toBeCloseTo(0.00659140957, 10);
-    expect(v1).toBeCloseTo(15.6388597764, 9);
-    expect(work).toBeCloseTo(5_307.978001, 5);
+    // The owner's case, reworked for B11 (#137) in a separate Python program. With lossless inertia the
+    // same program gives the owner's original figures: 15.6212766553, 0.00659140957, 15.6388597764, 5,307.978001.
+    expect(v0).toBeCloseTo(15.6210597017, 9);
+    expect(s).toBeCloseTo(0.00679267687, 10);
+    expect(v1).toBeCloseTo(15.6386805954, 9);
+    expect(work).toBeCloseTo(5_307.967723, 5);
 
     expect(ice.clutchState).toBe('locked');
     expect(ice.velocityMps).toBeCloseTo(v1, 9);

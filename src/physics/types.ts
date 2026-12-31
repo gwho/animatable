@@ -29,7 +29,11 @@ export interface SimulationControls {
 }
 
 export interface ForceBreakdown {
-  /** Wheel torque / wheel radius (N, signed along the road). */
+  /**
+   * Drive force (N, signed along the road) after the gear loss: `netN` over the
+   * equivalent mass is the acceleration. It is the force at the wheels unless parts
+   * in front of the gears have inertia (ADR 0015); then see `wheelTorqueNm`.
+   */
   tractiveN: number;
   /** Aerodynamic drag, always opposing motion (N). */
   aeroN: number;
@@ -49,6 +53,7 @@ export interface VehicleKinematics {
   distanceM: number;
   /** Road-wheel rotation angle, wrapped to [0, 2π). */
   wheelAngleRad: number;
+  /** Torque the gears hand to the wheels (Nm): what is left after the gear loss and the spin-up of the parts in front of them. */
   wheelTorqueNm: number;
   forces: ForceBreakdown;
   /**
