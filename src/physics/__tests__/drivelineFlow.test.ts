@@ -6,8 +6,8 @@
  * store: its state and its energy ledger.
  */
 import { describe, expect, it } from 'vitest';
-import { createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, EV_RATIO, G_GRAVITY, ILLUSTRATIVE, MASS, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, outsideKg, radPerS, reflectedKg, roadForceN, spinEnergyJ } from './inertiaOracle';
+import { VEHICLE_PARAMS, computeLongitudinalForces, createSimulationStore, type SimParamOverrides, type SimulationControls, type SimulationStore } from '../index';
+import { C_RR, EV_RATIO, G_GRAVITY, ILLUSTRATIVE, MASS, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, outsideKg, radPerS, reflectedKg, roadForceN, solveGearedPath, spinEnergyJ } from './inertiaOracle';
 
 const ETA_EV = 0.95;
 const ETA_ICE = 0.88;
@@ -427,5 +427,62 @@ describe('the gears lose power on the force they carry, not on what spins the pa
     }
     expect(seen.driving).toBeGreaterThan(1_000);
     expect(seen.driven).toBeGreaterThan(1_000);
+  });
+});
+
+describe('the force rule itself, against an oracle that tries both directions of flow', () => {
+  let seed = 137;
+  const random = (): number => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
+  /** A random moving car: forces and masses over several orders of magnitude. */
+  const sample = (efficiency: number) => {
+    const v = (random() < 0.5 ? -1 : 1) * 10 ** (4 * random() - 2);
+    const gradePercent = 15 * random();
+    const massKg = 10 ** (1 + 3 * random());
+    return { v, gradePercent, massKg, gearedKg: random() < 0.2 ? 0 : massKg * 10 ** (3 * random() - 2.5), appliedN: (random() - 0.5) * 40 * massKg, efficiency };
+  };
+  type Sample = ReturnType<typeof sample>;
+  const vehicle = (massKg: number) => ({ ...VEHICLE_PARAMS, massKg });
+  const production = (s: Sample) =>
+    computeLongitudinalForces(s.appliedN * s.efficiency * R, s.v, s.gradePercent, vehicle(s.massKg), undefined, s.massKg + s.gearedKg, { efficiency: s.efficiency, gearedMassKg: s.gearedKg });
+  const oracle = (s: Sample) =>
+    solveGearedPath({ outsideKg: s.massKg, gearedKg: s.gearedKg, appliedN: s.appliedN, externalN: roadForceN(s.v, s.gradePercent, s.massKg), motion: s.v, efficiency: s.efficiency });
+
+  it('20,000 random cars: the same acceleration, so the sign rule picks the direction that agrees with itself', () => {
+    for (let i = 0; i < 20_000; i += 1) {
+      const s = sample(0.5 + 0.49 * random());
+      const { a } = oracle(s);
+      expect(Math.abs(production(s).accelerationMps2 - a), JSON.stringify(s)).toBeLessThanOrEqual(1e-9 * (1 + Math.abs(a)));
+    }
+  });
+
+  it('exactly one direction is self-consistent, except at zero transmitted power, where both give the same answer', () => {
+    for (let i = 0; i < 20_000; i += 1) {
+      const s = sample(0.5 + 0.49 * random());
+      const externalN = roadForceN(s.v, s.gradePercent, s.massKg);
+      const consistent = [s.efficiency, 1 / s.efficiency].filter((e) => {
+        const a = (e * s.appliedN + externalN) / (s.massKg + e * s.gearedKg);
+        const flow = (s.appliedN - s.gearedKg * a) * s.v;
+        return e < 1 ? flow > 0 : flow < 0;
+      });
+      expect(consistent.length, JSON.stringify(s)).toBe(1);
+    }
+  });
+
+  it('efficiency 1 gives ADR 0013 back: a = (F₀ + E)/m_eq, whichever way the power flows', () => {
+    for (let i = 0; i < 2_000; i += 1) {
+      const s = sample(1);
+      const a = (s.appliedN + roadForceN(s.v, s.gradePercent, s.massKg)) / (s.massKg + s.gearedKg);
+      expect(Math.abs(production(s).accelerationMps2 - a)).toBeLessThanOrEqual(1e-9 * (1 + Math.abs(a)));
+    }
+  });
+
+  it('no geared inertia gives a = (η·F₀ + E)/m or (F₀/η + E)/m, and a vanishing one tends to it', () => {
+    for (let i = 0; i < 2_000; i += 1) {
+      const s = { ...sample(0.9), gearedKg: 0 };
+      const factor = s.appliedN * s.v >= 0 ? 0.9 : 1 / 0.9;
+      const a = (factor * s.appliedN + roadForceN(s.v, s.gradePercent, s.massKg)) / s.massKg;
+      expect(Math.abs(production(s).accelerationMps2 - a)).toBeLessThanOrEqual(1e-9 * (1 + Math.abs(a)));
+      expect(Math.abs(production({ ...s, gearedKg: s.massKg * 1e-9 }).accelerationMps2 - a)).toBeLessThanOrEqual(1e-6 * (1 + Math.abs(a)));
+    }
   });
 });
