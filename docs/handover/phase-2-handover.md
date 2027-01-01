@@ -1,12 +1,12 @@
-# Phase 2 handover (end of Wave 5)
+# Phase 2 handover (Wave 6 in progress)
 
-- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) and finally at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c7) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7). **Updated** 2026-12-23 to describe `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46) (P2 merged, Wave 5 in progress): Wave 5 table, Slice 14 unblocked, settled P2 decisions, next task (§6). **Updated** 2026-12-25 at [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5): Slices 14a and 14b, the Wave 5 retro, model limits (§3), next step (§6) and learner progress (§7).
+- **Written:** 2026-12-14, at `master` [`97e79e0`](https://github.com/gwho/animatable/commit/97e79e0) (merge of #59). **Updated** 2026-12-15 at [`a656374`](https://github.com/gwho/animatable/commit/a656374) (end of Wave 2): Wave 2 table, Wave 3 pointer (§6) and learner progress (§7). **Updated** 2026-12-19 at [`9732d36`](https://github.com/gwho/animatable/commit/9732d36) (end of Wave 3): Wave 3 table, slice status, the [debt register](debt-register.md), Wave 4 pointer (§6) and learner progress (§7). **Updated** 2026-12-20 at [`a99ae8f`](https://github.com/gwho/animatable/commit/a99ae8f) and finally at [`3ff58c7`](https://github.com/gwho/animatable/commit/3ff58c7) (end of Wave 4): Wave 4 table, slice status (Track A complete, Track B 13a/13b), deployment and recovery (§4), Wave 5 pointer (§6) and learner progress (§7). **Updated** 2026-12-23 to describe `master` at [`7e49b46`](https://github.com/gwho/animatable/commit/7e49b46) (P2 merged, Wave 5 in progress): Wave 5 table, Slice 14 unblocked, settled P2 decisions, next task (§6). **Updated** 2026-12-25 at [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5): Slices 14a and 14b, the Wave 5 retro, model limits (§3), next step (§6) and learner progress (§7). **Updated** 2027-01-01 at [`0c26b83`](https://github.com/gwho/animatable/commit/0c26b83) (B11 merged): Wave 6 table, next step (§6).
 - **Purpose:** a fresh agent or contributor can continue Phase 2 from this file and the files it links, without the conversation history.
 - **Status words:** *Done* means merged to `master` with its issue closed. *Decided* means the owner chose and the choice is recorded in the linked file. *Open* means nobody has decided yet.
 
 ## 1. Completed work
 
-Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5). Waves 0–4 were merged with merge commits per contract R18.7. Wave 5 had seven: the six in its retro and the closure PR #126. Six were squash-merged (#114, #118, #120, #122, #124, #126) and #116 used a merge commit (`3e8bcbf`). From Wave 6 the rule is R18.7 again: merge commits, with the reviewed SHA as precondition, unless the owner approves a squash for that PR (owner decision D6-1, 2026-12-27).
+Phase 1 (Slices 01–07, PRs #10 and #18–#24) is merged. Phase 2 so far is six complete waves (0–5), and Wave 6 is in progress. Waves 0–4 were merged with merge commits per contract R18.7. Wave 5 had seven: the six in its retro and the closure PR #126. Six were squash-merged (#114, #118, #120, #122, #124, #126) and #116 used a merge commit (`3e8bcbf`). From Wave 6 the rule is R18.7 again: merge commits, with the reviewed SHA as precondition, unless the owner approves a squash for that PR (owner decision D6-1, 2026-12-27).
 
 ### Wave 0: foundations (closed 2026-12-14; retro in [`docs/retros/wave-0.md`](../retros/wave-0.md))
 
@@ -140,6 +140,24 @@ Slice 14 was split into 14a and 14b by the owner (R3.4). Later slice numbers are
 
 **State of `master` at the end of Wave 1:** `npm run verify` passes (179 Vitest tests). Lint, docs lint, HTML/MathML lint and the 46 script tests pass. CI and the Pages deploy are green, and the live site was smoke-tested in Chromium. Firefox, WebKit and screen readers have never been checked (#60).
 
+### Wave 6 so far: traction groundwork (in progress; no retro yet)
+
+| Issue | PR | Merge | What it did |
+| --- | --- | --- | --- |
+| #127 | #128 | `9c32f4f` | Bounded every test that waits for a simulated event (pays TD-26) |
+| #129 | #130 | `d153df7` | Corrected the Wave 5 merge record; merge commits are the rule again (D6-1) |
+| #131 | #132 | `55ddf6c` | A step that starts exactly at the upshift speed starts the shift (pays TD-25) |
+| #133 | #134 | `4de7c65` | Tests for the clamp in the clutch search (pays TD-27) |
+| R5 #135 | #136 | `0bd1dcc` | Traction research report |
+| B11 #137 | #138 | `0c26b83` | The gear loss follows the power flow ([ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md), pays TD-12); Slices 10, 11, 14a and 14b corrected |
+
+**State of `master` at [`0c26b83`](https://github.com/gwho/animatable/commit/0c26b83)** (verified 2027-01-01):
+
+- 619 Vitest tests pass, `verify:historical` reproduces 4/4 fixtures, `test:a11y` reports 0 violations and `test:smoke` 0 problems (Chromium).
+- Fingerprints: `4dec5206…` by default, `2d91da63…` with the illustrative inertias.
+- B11's official benchmark result is INCONCLUSIVE. The owner accepted that for B11 only (ADR 0015, TD-29).
+- Firefox, WebKit and screen readers have not been checked (#60).
+
 ## 2. Remaining work against the Phase 2 roadmap
 
 The roadmap is 19 course slices (08–26) plus a maths primer M1, in three tracks. Track A (08–12) is done. Track B has 13a, 13b, 14a and 14b; Slice 15 is next in the roadmap. The audits are summarised in §4. Each slice is one course PR and follows the [contract](../specs/phase-2-course-contract.md). Production changes come first, in their own `fix/` or `feat/` PRs (ADR 0006).
@@ -224,7 +242,7 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 **Recommended order:**
 
-1. Plan Wave 6 with the owner in a new thread (§6).
+1. Finish Wave 6 (§6).
 2. Pay the high-severity items in the [debt register](debt-register.md) before the slices that depend on them.
 3. Ask the owner for the Motor v2 and tolerance decisions while Track A runs, so Slices 17 and 21–22 are not stalled.
 4. Track B (13–18), then Track C (19–20, M1, 21–26). M1 can be written any time before 21.
@@ -264,13 +282,13 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 ## 6. Next step
 
-Wave 5 is complete once its closure PR is merged. **Wave 6 is not planned.** The owner plans it in a new thread, and nothing starts before he approves it.
+Wave 6 is in progress (§1). In this order:
 
-Open items that Wave 6 planning can draw on, in no order of priority:
+1. Agree a reliable performance benchmark (TD-29).
+2. feat P3, the traction limit (ADR 0014 is reserved for it). The design is with the owner; **no production code before it is approved**.
+3. A separate pull request so that course pages can run the real engine, then Slice 15.
 
-- TD-26, the two slow tests;
-- feat P3 (traction limit) and Slice 15, the next slice in Track B;
-- the Motor v2 and validation-tolerance decisions (§3).
+Still undecided: Motor v2 and the validation tolerances (§3).
 
 Tracked separately: #60 (Firefox, WebKit and screen readers). Owner actions: TD-20 (live manual redeploy) and TD-24 (dry run).
 

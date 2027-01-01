@@ -1,6 +1,6 @@
 # Outstanding technical and educational debt
 
-- **Updated:** 2026-12-25, at `master` [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5). Previous updates: 2026-12-23 at `7e49b46` (P2 merged), 2026-12-20 at `3ff58c7` (end of Wave 4), 2026-12-19 at `9732d36` (end of Wave 3).
+- **Updated:** 2027-01-01, at `master` [`0c26b83`](https://github.com/gwho/animatable/commit/0c26b83) (B11 merged): TD-29 added. Previous updates: 2026-12-25, at `master` [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5); 2026-12-23 at `7e49b46` (P2 merged), 2026-12-20 at `3ff58c7` (end of Wave 4), 2026-12-19 at `9732d36` (end of Wave 3).
 - **Purpose:** one list of everything known to be unfinished, wrong or unverified, with where it came from and when it should be paid. The [handover](phase-2-handover.md) links here. Retros add to it; a PR that pays an item deletes its row and says so.
 - **Severity:**
   - **High:** a learner or user can be misled, or CI can pass a real regression.
@@ -16,6 +16,7 @@
 | TD-9 | Firefox, WebKit and screen readers never verified; all accessibility and smoke evidence is Chromium only | F-11, #60 | Medium | Owner or a one-off CI step |
 | TD-20 | Live manual redeploy (`workflow_dispatch`, `dry_run: false`) has never been run; the recovery path is regression-tested only. **Stays open until a successful live manual redeploy is evidenced** (gate log + deployment SHA = CI-passed SHA). A dry run does not close it | Retro W4-2a | Medium | Owner: one live manual redeploy of the `master` tip |
 | TD-24 | Dry run (`dry_run: true`) has never been run; the gate and build path without publication is regression-tested only | Retro W4-2b | Low | Owner: one dry run (separate from TD-20) |
+| TD-29 | The approved performance benchmark is unreliable on the cloud machine: `master` against an identical `master` left 1 ± 0.05 in all 15 attempts for B11, so its official result is INCONCLUSIVE ([ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md)). The owner accepted that risk **for B11 only**; budgets and criteria are unchanged. **Closes when** the owner has approved a method that passes its own baseline check and is shown by tests to catch deliberate slowdowns | B11, #137 | Medium | Before P3's final performance evaluation; never tuned on P3's results |
 | TD-23 | Course gates have no mutation measure beyond the smoke self-test fixtures | Retro §C | Low | Add a fixture with each new gate rule |
 
 ## 2. Technical debt: physics model

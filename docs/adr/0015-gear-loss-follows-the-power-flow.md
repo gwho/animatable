@@ -1,6 +1,6 @@
 # 0015. The gears lose power in the direction it crosses them, on the force they carry
 
-- **Status:** Proposed (accepted on the merge of B11, #137)
+- **Status:** Accepted 2027-01-01, on the merge of B11 (#137, PR #138, merge commit `0c26b83`)
 - **Date:** 2026-12-31
 - **Number:** 0014 is reserved for the traction limit (P3).
 - **Owner decisions:** direction-dependent loss first (2026-12-30); the same loss rule for the engine, motor and gearbox-input inertia (2026-12-31); the EV cliff correction in the same pull request (2026-12-31)
@@ -50,6 +50,24 @@ So the acceleration keeps its sign across a lock-up or release, and the event or
 - **Independent simulator** (Python, written from the equations with a different method): 324 cases, 11,487 comparisons, no disagreement, first-order convergence. It rejects the code before this change. It shares its author with the production code, and it does not cover controls that change on the way, apart from selector changes.
 - **Random search** on the production code: 5.7 million car-steps with random valid parameters. Smallest loss 0; no jitter in 134,704 steps from rest; event limits of 2 and 4 give identical results, and so do 3 and 8 on a separate sample.
 - This is verification. No result was compared with a measured car.
+
+### Running cost: inconclusive, accepted for B11 only
+
+The approved benchmark asks whether B11 makes a step more than 15 % slower. **Its official result is INCONCLUSIVE in all five scenarios.** In each one, `master` timed against an identical `master` left the allowed 1 ± 0.05 in all three attempts, so no run was valid and B11 was never judged. This is not a pass and not a fail.
+
+- All 15 attempts, their raw samples and the reason each was invalid are kept with the project's planning papers (`wave-6/b11-implementation/benchmark/result.json`, outside this repository). Machine: a shared cloud container, 4 cores, Xeon at 2.30 GHz, Node 22.24.0. Part of the first launch attempt overlapped with other work on the machine.
+- **Supporting evidence only, from another method:** both builds in one process, in alternating blocks, 16 processes per scenario. The value is the median of 16 ratios, with one-sided 95 % bounds.
+
+  | Scenario | B11 against `master` |
+  | --- | --- |
+  | Launch | −5.9 % [−17.2, +8.7] |
+  | Launch, inertias | −4.5 % [−11.9, +7.6] |
+  | Cruise | +0.7 % [−1.3, +2.5] |
+  | Cruise, inertias | +0.6 % [−1.0, +1.7] |
+  | Events, inertias | −1.3 % [−3.3, +1.0] |
+
+  This method was chosen after the official run had failed its checks, so it cannot replace that run.
+- **Owner's decision (2027-01-01):** a one-time performance exception that applies to B11 and to nothing else. The acceptance criteria were not changed afterwards. The budgets for the traction limit (P3) stay +15 % switched off and +40 % switched on. The unreliable benchmark is debt item TD-29 in the [debt register](../handover/debt-register.md).
 
 ## Consequences
 
