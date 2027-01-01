@@ -20,7 +20,7 @@ Owner decision (S2, 2026-12-16): add the ledger to the store in a separate `feat
 ## Consequences
 
 - Closure is a test of the bookkeeping (discrete conservation), not of accuracy or fidelity. Over 30 s runs of eight scenarios at six step sizes (including 1/45 s and the non-aligned 0.0173 s) the largest residual was 3.4e-7 J (relative ≤ 6e-13); the tests use 1e-6 J + 1e-12·Σ|W|.
-- The driveline-loss increment goes negative when the wheel drives the shaft: a fidelity limit of the constant-efficiency model, reported (and tested), not hidden.
+- The driveline-loss increment goes negative when the wheel drives the shaft: a fidelity limit of the constant-efficiency model, reported (and tested), not hidden. **Superseded by [ADR 0015](0015-gear-loss-follows-the-power-flow.md) (#137):** it was a defect. The loss is (1/η − 1)·W for work W ≥ 0 that the gears do on the wheels and (1 − η)·|W| otherwise, so it is never negative. With geared inertia, W is taken from the force the gears deliver, not from `tractiveN`.
 - Cost, measured against the pre-feature commit (shared container CPU, so noisy): the step-time overhead varied between about 3 % and 32 % across 12 benchmark runs (typically 10–20 %, about 50–200 ns on a 0.7–1 µs store step for both cars), well under 0.01 % of a 16.7 ms frame. Memory: about 540 bytes more per store. The views first used one getter closure per field (about 4.1 kB per store); moving the getters onto a shared class prototype removed about 87 % of that with the same guarantees.
 
 ## Alternatives considered

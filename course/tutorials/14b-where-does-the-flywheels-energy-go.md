@@ -4,6 +4,8 @@
 >
 > **The inertia values are illustrative.** Research report [R4 §9](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/docs/research/R4-rotating-inertia.md#9-supporting-evidence-and-primary-references) found no measured values it could verify. The joules below are exact for the model, not facts about a real car. In the workbench every inertia is 0, and every coupling work with it.
 >
+> **Corrected by B11** ([#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../../docs/adr/0015-gear-loss-follows-the-power-flow.md)): the car speeds up slightly faster, because the force that spins up the engine no longer pays a gear loss (Slice 14a, Equation 2). The rules for coupling work, and every entry booked at its own instant, are unchanged. The launch's running totals and the late-booking examples are new, measured at [`8687e69`](https://github.com/gwho/animatable/tree/8687e69038ad544c877e32c3bf70ba9b4c8d6b96).
+>
 > **Course map:** [HTML](../index.html#slice-14b) · Previous: [Slice 14a](../index.html#slice-14a) · Next: [Slice 15](../index.html#slice-15)
 
 This tutorial is for **reading and deriving**: you follow the engine's energy as it joins and leaves the car, and learn why the books need an entry for it. The lesson lets you explore the ledger event by event; the lab has you diagnose wrong entries and write the booking function test-first. The central engineering question is: **where does the flywheel's energy go when a gear lets go?**
@@ -88,18 +90,20 @@ After 7 s at full throttle the ICE's ledger shows, in joules:
 
 | Heading | J |
 | --- | --- |
-| Tractive work | +812,392 |
-| Air drag | −22,385 |
-| Rolling resistance | −23,310 |
+| Tractive work | +821,861 |
+| Air drag | −22,836 |
+| Rolling resistance | −23,470 |
 | Coupling work | ____ |
-| **Kinetic energy of the car** | 678,581 |
-| **Rotational kinetic energy** | 46,635 |
+| **Kinetic energy of the car** | 686,869 |
+| **Rotational kinetic energy** | 47,204 |
+
+(Tractive work here is the work that ends up in the car *and* in the parts turning with it. The gear loss is not in it: the ledger reports that separately.)
 
 There were five coupling changes: the lock-up, and the start and end of two shifts. The second shift books −45,315.7 J and +22,594.8 J. Find the coupling work from the five changes, then check the balance. How far out would the books be without it?
 
 <details><summary>Answer</summary>
 
-$8{,}597.5 - 45{,}315.7 + 17{,}957.0 - 45{,}315.7 + 22{,}594.8$ = **−41,482 J**. Sum of works: $812{,}392 - 22{,}385 - 23{,}310 - 41{,}482$ = 725,215 J. Kinetic energies: $678{,}581 + 46{,}635$ = 725,216 J. They agree to the rounding of the table. Without the coupling work the books would be 41 kJ out.
+$8{,}597.5 - 45{,}315.7 + 17{,}957.0 - 45{,}315.7 + 22{,}594.8$ = **−41,482 J**. Sum of works: $821{,}861 - 22{,}836 - 23{,}470 - 41{,}482$ = 734,073 J. Kinetic energies: $686{,}869 + 47{,}204$ = 734,073 J. They agree to the rounding of the table. Without the coupling work the books would be 41 kJ out.
 
 </details>
 
@@ -219,15 +223,15 @@ It has no idea *why* the mass changed. One function decides that ([`simulationSt
 - It compares the mass **now** with the mass it last booked. No list of event types: a lock-up, a shift and a selector change all look the same from here.
 - It runs after every drivetrain call, and again after a shift starts or ends. A change made in between, such as a new gear selection, is booked at the next call.
 
-**When is it called?** The speed at the instant matters, because $v^2$ is in the entry. A 1/60 s step can contain the lock-up somewhere in its middle. So the store **finds** the crossing and splits the step there, as Slice 11 did for the torque cliff ([L460–L472](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/simulationStore.ts#L460-L472)). Without that, the change would be booked at the next step, at a speed that is too high: 8,738.7 J at 60 Hz instead of 8,597.5.
+**When is it called?** The speed at the instant matters, because $v^2$ is in the entry. A 1/60 s step can contain the lock-up somewhere in its middle. So the store **finds** the crossing and splits the step there, as Slice 11 did for the torque cliff ([L460–L472](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/simulationStore.ts#L460-L472)). Without that, the change would be booked at the next step, at a speed that is too high: 8,770.4 J at 60 Hz instead of 8,597.5.
 
 <details><summary>L3 (optional): how far out can a late booking be?</summary>
 
-Noticed up to one step $h$ late, the speed is too high by at most $a h$, where $a$ is the acceleration just before the lock-up, 6.56 m/s² here. So the entry is too large by at most
+Noticed up to one step $h$ late, the speed is too high by at most $a h$, where $a$ is the acceleration just before the lock-up, 6.57 m/s² here. So the entry is too large by at most
 
 $$\tfrac12\,\Delta m_{eq}\,\big[(v + a h)^2 - v^2\big] \approx \Delta m_{eq}\,v\,a\,h$$
 
-At 60 Hz, $a h$ = 0.1093 m/s and the bound is **269 J** (the short form gives 266). Use the acceleration *before* the lock-up: once the engine is coupled the car gains speed more slowly, at about 5.5 m/s², and that value would give a bound that is too small. The bound shrinks in proportion to $h$: **first order**. The error itself does not shrink smoothly. It depends on where in the step the crossing falls, which is why it is 141 J at 60 Hz and only 7 J at 120 Hz. **Phase 3 bridge:** a hybrid model (continuous motion with discrete changes) needs events located, not just small steps.
+At 60 Hz, $a h$ = 0.1095 m/s and the bound is **269 J** (the short form gives 267). Use the acceleration *before* the lock-up: once the engine is coupled the car gains speed more slowly, at about 5.7 m/s², and that value would give a bound that is too small. The bound shrinks in proportion to $h$: **first order**. The error itself does not shrink smoothly. It depends on where in the step the crossing falls, which is why it is 173 J at 60 Hz and only 39 J at 120 Hz. **Phase 3 bridge:** a hybrid model (continuous motion with discrete changes) needs events located, not just small steps.
 
 </details>
 
@@ -238,7 +242,7 @@ At 60 Hz, $a h$ = 0.1093 m/s and the bound is **269 J** (the short form gives 26
 | Leave coupling work out; it is not a force | The books are 41 kJ out after 7 s |
 | Add a heading that is "whatever is missing" | It always balances, so it can never find a bug. The entry must come from the event itself |
 | Conserve $m_{eq}v$ at lock-up | Assumes an engine at standstill, and jolts the car by 1.18 m/s |
-| Book the change at the end of the step | Balances, but 141 J too much at 60 Hz, and different at every step rate |
+| Book the change at the end of the step | Balances, but 173 J too much at 60 Hz, and different at every step rate |
 | Call the energy that leaves at a shift "heat" | The model does not say where it goes (see the limits) |
 
 ## Common Misconceptions
@@ -254,7 +258,7 @@ At 60 Hz, $a h$ = 0.1093 m/s and the bound is **269 J** (the short form gives 26
 - **Sign conventions:** energy into the car's account is positive. $v^2$ has no sign, so the rule is the same in reverse.
 - **The inertias are illustrative, not sourced.** Coupling work grows in proportion to $J$: with R4's engine range, 0.12 to 0.30 kg·m², the lock-up brings 5.2 to 12.9 kJ.
 - **Where the energy goes after a part leaves is not modelled** (**engineering assumption**, ADR 0013 §3). During a shift the model *prescribes* the engine's speed, from 6,200 to 3,903 rpm. The engine alone loses 25,450 J there. In a real car that becomes friction and pumping losses in the engine, heat in the clutch and synchroniser, or a push on the car if the clutch bites early. The model gives no split.
-- **Speed matching is often imposed.** At the end of a shift the engine arrives at exactly the right speed. If you lift the throttle while the clutch slips, the model lowers its slip speed, and the clutch can lock at once: the engine is then *set* to the gearbox's speed. Lift from full to 0.2 at 5.035 m/s and the engine drops from 2,800 to 1,998 rpm. It held 8,597.5 J, but only 4,379.1 J is booked. The difference, 4,218.4 J, is a change in the engine's rotational energy that the model *prescribes*, outside the car's account. In a real drivetrain, some of it could accelerate the vehicle and some could dissipate as heat. The model cannot determine that allocation (ADR 0013 §3, S3).
+- **Speed matching is often imposed.** At the end of a shift the engine arrives at exactly the right speed. If you lift the throttle while the clutch slips, the model lowers its slip speed, and the clutch can lock at once: the engine is then *set* to the gearbox's speed. Lift from full to 0.2 at 5.044 m/s and the engine drops from 2,800 to 2,002 rpm. It held 8,597.5 J, but only 4,395.0 J is booked. The difference, 4,202.5 J, is a change in the engine's rotational energy that the model *prescribes*, outside the car's account. In a real drivetrain, some of it could accelerate the vehicle and some could dissipate as heat. The model cannot determine that allocation (ADR 0013 §3, S3).
 - **Numerical stability:** the ledger entry feeds nothing back into the motion, so it cannot make a run unstable. The mass updated beside it does: the next forces act on the new $m_{eq}$. That is why a lock-up noticed late makes the motion slightly wrong too, not only the books.
 - **Where it stops being reliable, shown:** when the speeds do not match. With an engine at standstill, Equation 1 would still say +8,597.5 J; Equation 2 says that the speed falls to 5.87 m/s and 7,156 J of mechanical energy is dissipated.
 
@@ -272,7 +276,7 @@ At 60 Hz, $a h$ = 0.1093 m/s and the bound is **269 J** (the short form gives 26
 1. The trolley slows a little: your friend must be sped up, and the trolley does it. At lock-up the engine is already at the matching speed, so nothing has to be sped up.
 2. $42{,}154.2 - 8{,}597.5$ = **33,556.7 J**. It is not coupling work. While the engine is coupled, the tractive work feeds it, and it shows as rotational kinetic energy. Coupling work is only booked when a part joins or leaves.
 3. Zero: $\Delta m_{eq}$ = 0. The line saves work; it does not change the books.
-4. Not reliably. The *bound* halves. The error depends on where the crossing falls: here it goes from 141 J to 7 J.
+4. Not reliably. The *bound* halves. The error depends on where the crossing falls: here it goes from 173 J to 39 J.
 5. One that books the lock-up at the step end. Both sides of the balance use the same late speed.
 6. No. It says how much energy left the car's account, not where it went. That needs a model of the clutch and synchroniser with speeds that do not match.
 

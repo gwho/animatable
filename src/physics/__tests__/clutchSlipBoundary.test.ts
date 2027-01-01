@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore, type SimulationControls, type SimulationStore } from '../index';
-import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, omegaAt, speedAt, spinEnergyJ } from './inertiaOracle';
+import { ILLUSTRATIVE, OVERALL, OVERALL_REVERSE, R, engineTorqueNm, omegaAt, speedAt, roadForceN, solveGearedPath, outsideKg, reflectedKg, spinEnergyJ } from './inertiaOracle';
 
 /**
  * #133: a step that starts on, or a few doubles either side of, the clutch's slip target.
@@ -41,17 +41,16 @@ function nudge(x: number, n: number): number {
 
 const targetRpm = (throttle: number): number => 800 + 2_000 * throttle;
 
-/** Everything that turns with the wheels, as an equivalent mass (kg). */
-function massKg(ratio: number, engine: boolean): number {
-  const geared = (ILLUSTRATIVE.gearboxInputKgM2 + (engine ? ILLUSTRATIVE.engineKgM2 : 0)) * ratio * ratio;
-  return MASS + (ILLUSTRATIVE.wheelsKgM2 + geared) / (R * R);
-}
-
-/** Net force (N) in the selected direction at the slip target. Uphill opposes D only, so R is tested on the flat. */
-function netForceN(drive: Drive, throttle: number, speed: number, gradePercent: number): number {
-  const theta = Math.atan(gradePercent / 100);
-  const driveN = (engineTorqueNm(targetRpm(throttle), throttle) * drive.ratio * 0.88) / R;
-  return driveN - HALF_RHO_CDA * speed * speed - MASS * G_GRAVITY * (Math.sin(theta) + C_RR * Math.cos(theta));
+/** Acceleration (m/s²) in the selected direction at the slip target. Uphill opposes D only, so R is tested on the flat. */
+function accelMps2(drive: Drive, throttle: number, speed: number, gradePercent: number, engine: boolean): number {
+  return solveGearedPath({
+    outsideKg: outsideKg(),
+    gearedKg: reflectedKg(ILLUSTRATIVE.gearboxInputKgM2 + (engine ? ILLUSTRATIVE.engineKgM2 : 0), drive.ratio),
+    appliedN: (engineTorqueNm(targetRpm(throttle), throttle) * drive.ratio) / R,
+    externalN: roadForceN(speed, gradePercent),
+    motion: 1,
+    efficiency: 0.88,
+  }).a;
 }
 
 function carAt(drive: Drive, throttle: number, gradePercent: number, speed: number): SimulationStore {
@@ -65,13 +64,14 @@ const percents = (from: number, to: number): number[] => Array.from({ length: to
 
 it('the worked example: 0.56 throttle in 1st, engine inertia 0.2 kg·m² only', () => {
   // Target 800 + 2,000 · 0.56 = 1,920 rpm, so v = 201.062 · 0.32 / 13.3 = 4.837580266580 m/s.
-  // The engine joins with ½ · 0.2 · 201.062² = 4,042.59 J, and the car reaches 5.070164 m/s.
+  // The engine joins with ½ · 0.2 · 201.062² = 4,042.59 J, and the car reaches 5.075098 m/s (B11, #137;
+  // 5.070164 with lossless inertia): a = (0.88·F₀ − road)/(1,650 + 0.88·345.49) = 2.375180.
   const store = createSimulationStore({ initialControls: { throttle: 0.56 }, params: { inertia: { engineKgM2: 0.2 } } });
   store.setVehicleSpeed(4.837580266580374); // one double above the target
   store.step(DT);
   const { ice } = store.getMutableState();
   expect(ice.clutchState).toBe('locked');
-  expect(ice.velocityMps).toBeCloseTo(5.070164, 6);
+  expect(ice.velocityMps).toBeCloseTo(5.075098, 6);
   expect(store.getEnergyLedger().ice.couplingWorkJ).toBeCloseTo(4_042.59, 2);
 });
 
@@ -79,15 +79,15 @@ describe.each(DRIVES)('slip target, $name', (drive) => {
   it('a car gaining speed has the engine locked on from the step start', () => {
     for (const throttle of percents(10, 100)) {
       const target = speedAt(targetRpm(throttle), drive.ratio);
-      const net = netForceN(drive, throttle, target, 0);
-      expect(net).toBeGreaterThan(0); // the case under test
+      const a = accelMps2(drive, throttle, target, 0, true);
+      expect(a).toBeGreaterThan(0); // the case under test
       for (const n of OFFSETS) {
         const store = carAt(drive, throttle, 0, nudge(target, n));
         store.step(DT);
         const { ice } = store.getMutableState();
         const label = `throttle ${throttle}, ${n} doubles`;
         expect(ice.clutchState, label).toBe('locked');
-        expect(drive.direction * ice.velocityMps, label).toBeCloseTo(target + (net / massKg(drive.ratio, true)) * DT, 10);
+        expect(drive.direction * ice.velocityMps, label).toBeCloseTo(target + a * DT, 10);
         expect(store.getEnergyLedger().ice.couplingWorkJ, label).toBeCloseTo(spinEnergyJ(ILLUSTRATIVE.engineKgM2, omegaAt(target, drive.ratio)), 6);
       }
     }
@@ -98,8 +98,8 @@ describe.each(DRIVES)('slip target, $name', (drive) => {
     // The largest pedal that still loses speed: a 15 % hill in D, rolling resistance alone in R.
     for (const throttle of drive.direction > 0 ? percents(1, 25) : Array.from({ length: 30 }, (_, i) => (i + 1) / 2_000)) {
       const target = speedAt(targetRpm(throttle), drive.ratio);
-      const net = netForceN(drive, throttle, target, grade);
-      expect(net).toBeLessThan(0); // the case under test
+      const a = accelMps2(drive, throttle, target, grade, false);
+      expect(a).toBeLessThan(0); // the case under test
       for (const n of OFFSETS) {
         const store = carAt(drive, throttle, grade, target * 1.01);
         store.step(1e-9); // well above the target: locks, and couples the engine
@@ -110,7 +110,7 @@ describe.each(DRIVES)('slip target, $name', (drive) => {
         const { ice } = store.getMutableState();
         const label = `throttle ${throttle}, ${n} doubles`;
         expect(ice.clutchState, label).toBe('slipping');
-        expect(drive.direction * ice.velocityMps, label).toBeCloseTo(target + (net / massKg(drive.ratio, false)) * DT, 10);
+        expect(drive.direction * ice.velocityMps, label).toBeCloseTo(target + a * DT, 10);
         expect(store.getEnergyLedger().ice.couplingWorkJ - before, label).toBeCloseTo(-spinEnergyJ(ILLUSTRATIVE.engineKgM2, omegaAt(target, drive.ratio)), 6);
       }
     }

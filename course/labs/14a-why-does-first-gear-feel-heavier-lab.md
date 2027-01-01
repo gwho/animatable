@@ -2,6 +2,8 @@
 
 > **Pinned commit:** [`7e49b46`](https://github.com/gwho/animatable/tree/7e49b46258e7556e82ea1e9c394ce243667a0a57). Line numbers below refer to it. The data script `scripts/lib/slice-14a-equivalent-mass-data.mjs` is added by this slice, so it is not at the pinned commit.
 >
+> **Corrected by B11** ([#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../../docs/adr/0015-gear-loss-follows-the-power-flow.md)): the 0–100 km/h percentages below were measured at [`8687e69`](https://github.com/gwho/animatable/tree/8687e69038ad544c877e32c3bf70ba9b4c8d6b96). The masses, the planted faults and the test counts are the same as before.
+>
 > **Every inertia in this lab is illustrative**, not sourced ([R4 §9](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/docs/research/R4-rotating-inertia.md#9-supporting-evidence-and-primary-references)).
 >
 > **Purpose:** build and verify. **Runner:** Vitest for one production test file (stage 2), `node --test` for your scratch test (stage 3).
@@ -23,11 +25,17 @@ The variables are the same as in the tutorial and lesson:
 | $G$ | Speed of the part ÷ speed of the wheels | 1 | `iceOverallRatio(…)`, `EV_REDUCTION_RATIO` |
 | $\omega$ | Speed of the part | rad/s | (from $G v/r$) |
 | $m_{eq}$ | Equivalent mass | kg | `equivalentMassKg(…)` |
-| $\sum F$ | Net force on the car | N | `forces.netN` |
+| $M$ | The car and its wheels: every part behind the gears, $m + J_{wheels}/r^2$ | kg | (left side of `driveForceN`'s balance) |
+| $K$ | Reflected inertia: the parts in front of the gears, $\sum J G^2/r^2$ | kg | `gearedMassKg(…)` |
+| $\eta$ | Efficiency of the gears: 0.88 ICE, 0.95 EV | 1 | `ICE_DRIVETRAIN_EFFICIENCY`, `EV_DRIVETRAIN_EFFICIENCY` |
+| $m_{eff}$ | Effective inertia: what resists acceleration, $M + \eta K$ in driving flow | kg | `effectiveInertiaKg` (slice data), denominator in `driveForceN` |
+| $\sum F$ | Machine force after the gears, $\eta\tau G/r$, plus road load | N | (Slice 08's net force) |
 | $T$ | Kinetic energy, moving and spinning | J | (in the energy ledger) |
 | $t$ | Time from rest to 100 km/h, or its share in one state | s | `t100`, `timeS` |
 
 The values: $m$ = 1,650 kg, $r$ = 0.32 m ($r^2$ = 0.1024 m²). Illustrative $J$ in kg·m²: wheels 4.0, gearbox input side 0.015, engine 0.20, EV rotor 0.04.
+
+**Which mass?** This lab builds $m_{eq}$, the mass that *stores* the energy. The time to 100 km/h follows $m_{eff} = M + \eta K$ (tutorial, Equation 2). Both contain the same $\sum J G^2/r^2$, so a fault in one shows in the other.
 
 **Sign convention:** $m_{eq} \ge m$ always. A change in time is (with − without)/without: positive means slower.
 
@@ -50,7 +58,7 @@ Below: 11.9 is smaller than 13.3. The clutch is locked and the car moves in the 
 
 ## Stage 2: Diagnose (an inertia that is too cheap)
 
-A colleague's build reports that the ICE loses only 3.0 % to 100 km/h, where yours loses 10.9 %. The EV's 4.3 % is the same in both. **Predict before you change anything:** which part of $m_{eq}$ is wrong, and could the wheel radius be the cause?
+A colleague's build reports that the ICE loses only 2.9 % to 100 km/h, where yours loses 9.8 %. The EV's 4.2 % is the same in both. **Predict before you change anything:** which part of $m_{eq}$ is wrong, and could the wheel radius be the cause?
 
 **1. Plant the fault.** In `src/physics/equivalentMass.ts` [L69](https://github.com/gwho/animatable/blob/7e49b46258e7556e82ea1e9c394ce243667a0a57/src/physics/equivalentMass.ts#L69), use the ratio once:
 
@@ -79,9 +87,9 @@ for (const g of massByGear(P, ILLUSTRATIVE_INERTIA)) console.log(`gear ${g.gear}
 <details>
 <summary>Answer</summary>
 
-**The symptom:** EV 4.29 %, ICE 2.99 %; first gear 1,691.01 kg slipping and 1,716.99 kg locked, instead of 1,714.97 and 2,060.46.
+**The symptom:** EV 4.19 %, ICE 2.89 %; first gear 1,691.01 kg slipping and 1,716.99 kg locked, instead of 1,714.97 and 2,060.46.
 
-**Reading it.** The EV is right, so the wheels, $r$ and the way $m_{eq}$ enters $a = \sum F/m_{eq}$ are right: a wrong radius would move the EV too. Only parts behind the ICE's gearbox are too small. The size is the second clue: the extra mass of the geared parts is 27.92 kg instead of 371.40, and the factor between them is 13.3, exactly one missing $G$.
+**Reading it.** The EV is right, so the wheels, $r$ and the way the inertia enters $a = \sum F/m_{eff}$ are right: a wrong radius would move the EV too. Only parts in front of the ICE's gears are too small. The size is the second clue: the extra mass of the geared parts is 27.92 kg instead of 371.40, and the factor between them is 13.3, exactly one missing $G$.
 
 **The tests:** 8 fail. Six are in "ICE coupling table, first gear" and two in "ratios" ("every forward gear reflects the inertias with its own ratio squared" and the reverse test). The EV test passes, because its line has its own ratio.
 
@@ -94,7 +102,7 @@ for (const g of massByGear(P, ILLUSTRATIVE_INERTIA)) console.log(`gear ${g.gear}
 <details>
 <summary>Answer</summary>
 
-Now the engine counts while the clutch slips, so the ICE is too slow: +14.44 % instead of +10.90 %. The slipping and locked columns are equal in every gear (first gear: 2,060.46 kg twice). In `equivalentMass.test.ts` 2 tests fail: "slipping: wheels and input side" and "open: wheels and input side". The formula is perfect here; the *list of parts* is wrong.
+Now the engine counts while the clutch slips, so the ICE is too slow: +12.96 % instead of +9.85 %. The slipping and locked columns are equal in every gear (first gear: 2,060.46 kg twice). In `equivalentMass.test.ts` 2 tests fail: "slipping: wheels and input side" and "open: wheels and input side". The formula is perfect here; the *list of parts* is wrong.
 
 </details>
 

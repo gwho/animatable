@@ -34,6 +34,8 @@ const rollingN = V.rollingResistanceCoefficient * m * V.gravityMps2;
 const WHEEL_TORQUE_FULL = 400 * 9 * 0.95; // N·m at the wheel, D, throttle 1
 const vb = P.evBoundarySpeedMps(4500);
 const kmh = (v) => v * 3.6;
+// The EV's gear loss (B11, ADR 0015), as the store passes it with its default parameters.
+const GEARS = { efficiency: 0.95, gearedMassKg: 0 };
 
 /**
  * Runs the store and, before each step, repeats the EV's boundary-aware step
@@ -52,7 +54,7 @@ function outcomes(store, steps, h) {
     const boundary = P.getEvWheelBoundary(input);
     const copy = { velocityMps: st.ev.velocityMps, distanceM: st.ev.distanceM };
     const v0 = st.ev.velocityMps;
-    const res = P.integrateLongitudinalWithBoundary(copy, torque, c.gradePercent, h, boundary, store.getParams().vehicle);
+    const res = P.integrateLongitudinalWithBoundary(copy, torque, c.gradePercent, h, boundary, store.getParams().vehicle, undefined, undefined, undefined, m, GEARS);
     store.step(h);
     assert.ok(Object.is(copy.velocityMps, st.ev.velocityMps), `step ${i}: the copy must match the store`);
     if (res.outcome !== 'none') seen.push({ step: i + 1, outcome: res.outcome, side: res.side, tc: res.crossingTimeS, v0, v1: st.ev.velocityMps });
@@ -185,25 +187,28 @@ describe('Slice 11: every lesson scenario produces its intended classification (
     assert.deepEqual([seen[0].step, seen[0].outcome, seen[0].side], [1, 'departure', 'inside']);
     assert.equal(seen.length, 1);
   });
-  it('transversal outward: in D at throttle 0.15 on a 15 % grade the car rolls back through −v_b at step 2,926', () => {
+  it('transversal outward: in D at throttle 0.15 on a 15 % grade the car rolls back through −v_b at step 4,223 (B11; 2,926 before)', () => {
     const s = P.createSimulationStore({ initialControls: { throttle: 0.15, fieldWeakening: false, gradePercent: 15, gearSelector: 'D' } });
-    const seen = outcomes(s, 3000, h);
+    const seen = outcomes(s, 4300, h);
     assert.equal(seen.length, 1);
-    assert.deepEqual([seen[0].step, seen[0].outcome, seen[0].side], [2926, 'transversal', 'outside']);
+    assert.deepEqual([seen[0].step, seen[0].outcome, seen[0].side], [4223, 'transversal', 'outside']);
     assert.ok(seen[0].v1 < -vb);
   });
   it('repelling: at −v_b in D, throttle 1, 15 % grade, both sides push away; the integrator picks inside (tie-break)', () => {
     const b = P.getEvWheelBoundary({ velocityMps: -vb, throttle: 1, fieldWeakening: false, gearSelector: 'D' });
     const road = P.computeLongitudinalForces(0, -vb, 15, V).netN;
-    const fIn = (b.insideWheelTorqueNm / 0.32 + road) / m;
+    // The wheels drive the motor here, so the motor's 400 × 9 N·m resist as 3,600 / 0.95 (B11).
+    const fIn = (3600 / 0.95 / 0.32 + road) / m;
     const fOut = (b.outsideWheelTorqueNm / 0.32 + road) / m;
     // s = −1: s·f_in < 0 (inside pushes inward) and s·f_out > 0 (outside pushes outward).
     assert.ok(-fIn < 0 && -fOut > 0);
-    quoted(fIn, 5.206, 5e-4);
+    quoted(fIn, 5.905, 5e-4);
+    quoted((b.insideWheelTorqueNm / 0.32 + road) / m, 5.206, 5e-4, 'before B11');
     quoted(fOut, -1.272, 5e-4);
     const copy = { velocityMps: -vb, distanceM: 0 };
-    const res = P.integrateLongitudinalWithBoundary(copy, b.insideWheelTorqueNm, 15, h, b);
+    const res = P.integrateLongitudinalWithBoundary(copy, b.insideWheelTorqueNm, 15, h, b, V, undefined, undefined, undefined, V.massKg, GEARS);
     assert.deepEqual([res.outcome, res.side], ['departure', 'inside']);
+    quoted((copy.velocityMps + vb) / h, 5.905, 5e-4, 'the integrator leaves v_b at f_in');
   });
   it('repelling: the lesson cannot teleport onto −v_b in D, because B2 latches neutral (no lesson scenario reaches it)', () => {
     const s = P.createSimulationStore({ initialControls: { throttle: 1, fieldWeakening: false, gradePercent: 15, gearSelector: 'D' } });
@@ -348,7 +353,9 @@ describe('Slice 11, check answers and the maths section', () => {
   it('lesson §2 and check 2.4: one-sided accelerations for the four presets (m/s²)', () => {
     const f = (v, grade, throttle) => {
       const roadN = P.computeLongitudinalForces(0, v, grade, V).netN;
-      return [(throttle * WHEEL_TORQUE_FULL / 0.32 + roadN) / m, roadN / m];
+      // The wheels drive the motor while it pushes against the motion (B11): divide by η² = 0.95².
+      const driveN = (throttle * WHEEL_TORQUE_FULL) / 0.32 / (v < 0 ? 0.95 ** 2 : 1);
+      return [(driveN + roadN) / m, roadN / m];
     };
     // Full throttle up a 15 % grade, forwards: still attracting.
     const [a, b] = f(vb, 15, 1);
@@ -356,7 +363,7 @@ describe('Slice 11, check answers and the maths section', () => {
     quoted(b, -1.639, 5e-4);
     // D at throttle 0.15 rolling back down 15 % at −v_b: s = −1, s·f_in ≥ 0 and s·f_out > 0, transversal outward.
     const [c, d] = f(-vb, 15, 0.15);
-    quoted(c, -0.3, 5e-4);
+    quoted(c, -0.195, 5e-4);
     quoted(d, -1.272, 5e-4);
     assert.ok(-c >= 0 && -d > 0);
   });
@@ -616,7 +623,7 @@ describe('Slice 11: lesson 0011 embedded data and hand port', async () => {
       const vb = sgn * 16.755161;
       const boundary = { speedMps: Math.abs(vb), insideWheelTorqueNm: tIn, outsideWheelTorqueNm: tOut };
       const state = { velocityMps: vb, distanceM: 0 };
-      const res = P.integrateLongitudinalWithBoundary(state, tIn, g, h, boundary);
+      const res = P.integrateLongitudinalWithBoundary(state, tIn, g, h, boundary, V, undefined, undefined, undefined, V.massKg, GEARS);
       const expected = res.outcome === 'sliding' ? 'slide' : res.side;
       assert.equal(port.classify(vb, tIn, tOut, g), expected, `vb ${vb} in ${tIn} out ${tOut} grade ${g}`);
       cases += 1;

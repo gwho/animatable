@@ -157,7 +157,7 @@ The roadmap is 19 course slices (08–26) plus a maths primer M1, in three track
 | | 15 | Traction limit `min(F, μN)` | P1, **feat P3** |
 | | 16 | Load transfer (RWD vs FWD launch) | P1, P3, **feat P4** |
 | | 17 | Is the simulator right about real cars? (validation in class) | R2 (done) + owner decision on R2 tolerances |
-| | 18 | Brakes and regen | P1, **B11** η in reverse power flow (F19), **feat P5**, B2 (done) |
+| | 18 | Brakes and regen | P1, B11 η in reverse power flow (done, #137, [ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md)), **feat P5**, B2 (done) |
 | C Electrical | 19 | Battery R_int and the sagging bus | P1, **feat P6** |
 | | 20 | State of charge and drift | **feat P7** |
 | | M1 | Maths primer: vectors, rotation matrices, phasors | none |
@@ -201,6 +201,7 @@ Settled decisions, which should not be reopened:
 - **Slice 11 (2026-12-18):** EV torque cliff as the centre, Filippov rule at L2, no production change.
 - **Wave 4 (2026-12-19/20):** deploy gating through `workflow_run` (ADR 0012), including its concurrency design; Slice 13 split into 13a and 13b (R3.4); 13b's 75–80 min accepted; time estimates are not learner measurements.
 - **Wave 5 (2026-12-21 to 23), in ADR 0013:** lossless reflection until B11 (D5-3), a separate gearbox-input inertia (D5-9), downshifts at the step start (D5-10), clutch lock-up and release located in the step when the engine has inertia (D5-11).
+- **B11 (2026-12-30/31), in [ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md):** the gear loss follows the power flow and applies to the force the gears carry, which replaces D5-3. The inertia-enabled fingerprint is now `2d91da63…`; the default one is still `4dec5206…`. Slices 10, 11, 14a and 14b were corrected in the same pull request, an owner-approved exception to ADR 0006.
 
 The reasoning for each is in the contract, ADR 0006 and the research reports.
 

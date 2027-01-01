@@ -230,6 +230,7 @@ and compare each with the outward direction $s = \operatorname{sign}(v_b)$:
 - **Label:** an **engineering assumption**, the standard answer for a discontinuous right-hand side (Filippov, 1988). It chooses one solution where the plain equation has none.
 - **Dimensional check:** both sides of each comparison are m/s².
 - **Outcomes, not points:** *attracting, transversal, repelling* describe the cliff point for given inputs; *sliding, transversal, departure* describe what one step did. A **departure** is a step that **starts exactly on** $v_b$ and leaves it, for example when the throttle is lifted while the car is held.
+- **At $-v_b$ in D the wheels drive the motor**, so the gear loss works against the wheels: $F_t^{in} = \tau G / (\eta r)$, not $\tau G \eta / r$ (B11, [#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../../docs/adr/0015-gear-loss-follows-the-power-flow.md)). At full throttle on a 15 % grade that gives $f_{in}$ = +5.905 m/s² and $f_{out}$ = −1.272 m/s²: repelling, as before the correction, when $f_{in}$ was +5.206 m/s².
 - **Hand calculation:** Example A ($f_{in}$ = +6.292, $f_{out}$ = −0.185 at $+v_b$: attracting).
 
 Reproduced by: *Slice 11, worked example A* and *Slice 11: every lesson scenario produces its intended classification* in `scripts/__tests__/slice-11-numbers.test.mjs`.
@@ -379,6 +380,7 @@ Slice 10's three questions apply to events too.
 - **Valid range:** the EV at either cliff (4,500 rpm with field weakening off, 18,000 rpm with it on), forwards and in reverse, at any step from 1/240 s to 1/30 s, on grades from 0 to 15 %. Every scenario in the lesson is checked to produce its intended classification.
 - **Sign conventions:** as in §3; at $-v_b$ every comparison is mirrored through $s = -1$.
 - **Boundary conditions:** the step starts with whatever the state holds; a step that starts exactly on $\pm v_b$ is classified before it moves.
+- **Corrected by B11 after this slice was pinned:** the code at a5e4bad multiplied the motor torque by η even while the wheels drove the motor. The lesson's roll-back preset therefore crossed $-v_b$ in step 2,926 at 60 Hz; it now crosses in step **4,223**, because the gear loss slows the roll-back. The same change made a car that turns round inside one step stop at 0 first. No other number in this slice depends on it: everywhere else the motor drives the wheels.
 - **Assumptions:** the cliff itself (**engineering assumption**: the R = L = 0 limit, back-EMF compared directly with the 800 V bus); the Filippov rule as the choice of solution (**engineering assumption**); $t_c$ as the scheme's crossing (**exact identity**); the scheme's crossing as the continuous one (**numerical approximation**, first order).
 - **Where it stops being reliable:**
   - *The cliff's physics.* A real motor fades gradually, so a real car would settle at a slightly different speed and would never switch from 400 N·m to 0. Demonstration: the Equilibrium Torque of 11.414 N·m is a property of this model only; ADR 0008 notes that Motor v2 will replace the field-weakening-off cliff.

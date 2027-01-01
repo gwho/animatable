@@ -26,7 +26,7 @@ Correctness bugs are listed with their planned fix. Model *limitations* that the
 | --- | --- | --- | --- | --- |
 | TD-10 | Motor constants inconsistent: 400 N·m at 600 A with 4 pole pairs implies a back-EMF of about 209 V phase peak at 4,500 rpm (about 363 V line-line peak), against the 800 V bus the readout compares it with (F10); i_q scaled by 1/flux ratio (F11); no current circle (F12) | Audit F10–F12, R1 | High (telemetry) | Owner decision on Motor v2, then feat P8 before Slice 22 |
 | TD-11 | EV phase order reversed twice in R | Audit F15 | Medium (latent) | B7, before Slice 21 |
-| TD-12 | Drivetrain efficiency multiplies when power flows from wheel to motor | Audit F19 | Medium (latent until regen) | B11, before Slice 18 |
+| TD-12 | Drivetrain efficiency multiplied when power flowed from wheel to motor. **Closed by B11 (#137, ADR 0015):** the gears lose power in the direction it crosses them, on the force they carry; the loss is never negative | Audit F19 | Closed | B11 |
 | TD-13 | No traction limit: launches exceed μN | Audit F21 | Taught as a limitation | feat P3, Slice 15 |
 | TD-14 | No rotational inertia by default. Opt-in since P2 (#118, ADR 0013) and taught in Slices 14a and 14b. Engine speed is still prescribed during slip and shifts, so the model cannot say how the energy of an imposed speed match divides between acceleration and heat | Audit F22; Wave 5 retro §C | Taught as a limitation | No slice planned |
 | TD-15 | No brakes, regen or engine braking | Audit F23 | Taught as a limitation | feat P5, Slice 18 |

@@ -48,7 +48,7 @@ function expectShiftFromStepStart(store: SimulationStore, gear: number, v0: numb
   expect(ice.targetGear).toBe(gear + 1);
   expect(ice.shiftTimerS).toBeCloseTo(ICE_SHIFT_DURATION_S - dt, 12);
   // No torque reached the wheels at any time in the step: drag and rolling resistance only.
-  expect(ice.velocityMps).toBeCloseTo(v0 + driveAccelMps2(inertialMassKg, v0, 0, 1) * dt, 10);
+  expect(ice.velocityMps).toBeCloseTo(v0 + driveAccelMps2(inertialMassKg, 0, v0, 0, 1) * dt, 10);
 }
 
 describe('TD-25: the speeds under test', () => {

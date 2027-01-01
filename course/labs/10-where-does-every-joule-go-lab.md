@@ -133,6 +133,13 @@ describe('lab 10: bookSubInterval', () => {
     expect(l.rollingWorkJ).toBeLessThan(0);
   });
 
+  it('a roll-back against the drive: negative tractive work, and the gears still lose energy', () => {
+    const l = createVehicleEnergyLedger();
+    bookSubInterval(l, { tractiveN: 1000, aeroN: 0, rollingN: ROLLING, gradeN: 0 }, -1, -1, -1, 0.1, M, 0.95);
+    expect(l.tractiveWorkJ).toBeCloseTo(-100, 9);
+    expect(l.drivelineLossJ).toBeCloseTo(5, 9); // 100 J in at the wheels, 95 J out at the motor
+  });
+
   it('Example B: the zero-speed stop books positive constraint work from its own formula', () => {
     const h = 1 / 30;
     const v0 = 0.001203;
@@ -174,10 +181,11 @@ describe('lab 10: bookSubInterval', () => {
   | --- | --- | --- |
   | Example A, $h$ = 1/60 s | $W_t$ = 9.439961 J, $W_{roll}$ = −0.171565 J, $KE$ = 9.268396 J, driveline loss 0.496840 J | Tutorial Example A |
   | Reverse: $F_t$ = −5,000 N, $v$ from −1 to −1.1 m/s | $W_t > 0$, $W_{roll} < 0$ | Negative force over negative distance |
+  | Roll-back: $F_t$ = +1,000 N, $v$ = −1 m/s for 0.1 s, $\eta$ = 0.95 | $W_t$ = −100 J, driveline loss +5 J | The wheels put 100 J into the gears, 95 J comes out |
   | Example B, the stop at $v_0$ = 0.0012030 m/s, $h$ = 1/30 s | $W_c = \tfrac12 m v_0(-v_1^u) > 0$, $KE = 0$, $\sum W = -\tfrac12 m v_0^2$ | Tutorial Example B |
   | 1,000 random sub-intervals, a third of them stops | Same ledger as `addSubIntervalWork` | Differential test against production |
 
-- **First failing test:** run `npx vitest run src/physics/__tests__/lab10-ledger.test.ts`. All 4 tests fail (reproduced): the stub books nothing, so the first reads 0 where 9.439961 is expected.
+- **First failing test:** run `npx vitest run src/physics/__tests__/lab10-ledger.test.ts`. All 5 tests fail (reproduced): the stub books nothing, so the first reads 0 where 9.439961 is expected.
 
 <details>
 <summary>Hint 1: which distance?</summary>
@@ -196,7 +204,7 @@ Book it only when the integrator overrode the Euler speed ($v_1 \ne v_1^u$). Its
 <details>
 <summary>Hint 3: the two boundaries</summary>
 
-The driveline loss is $W_t(1/\eta - 1)$: the energy lost upstream to deliver $W_t$. It goes into its own accumulator and never into the vehicle balance. Kinetic energy is not accumulated at all: assign it from $v_1$.
+While the machine drives the wheels ($W_t \ge 0$), the driveline loss is $W_t(1/\eta - 1)$: the energy lost upstream to deliver $W_t$. While the wheels drive the machine ($W_t < 0$), the wheels put $|W_t|$ into the gears and $\eta|W_t|$ comes out, so the loss is $|W_t|(1 - \eta)$. It is never negative. It goes into its own accumulator and never into the vehicle balance. Kinetic energy is not accumulated at all: assign it from $v_1$.
 
 </details>
 
@@ -221,12 +229,13 @@ function bookSubInterval(
   ledger.rollingWorkJ += forces.rollingN * dx;
   ledger.gradeWorkJ += forces.gradeN * dx;
   if (v1 !== v1Unconstrained) ledger.constraintWorkJ += 0.5 * massKg * (v0 + v1) * (v1 - v1Unconstrained);
-  ledger.drivelineLossJ += tractiveJ * (1 / drivelineEfficiency - 1); // upstream: not in the vehicle balance
+  // Upstream, not in the vehicle balance. The gears lose energy whichever way the power crosses them.
+  ledger.drivelineLossJ += tractiveJ >= 0 ? tractiveJ * (1 / drivelineEfficiency - 1) : -tractiveJ * (1 - drivelineEfficiency);
   ledger.kineticEnergyJ = 0.5 * massKg * v1 * v1; // assigned from the speed, never accumulated
 }
 ```
 
-With it, all 4 tests pass, and `npm run typecheck` and `npm run lint` stay clean (reproduced at ff3f11f).
+With it, all 5 tests pass, and `npm run typecheck` and `npm run lint` stay clean (reproduced at [`8687e69`](https://github.com/gwho/animatable/tree/8687e69038ad544c877e32c3bf70ba9b4c8d6b96)). At ff3f11f, before B11 ([#137](https://github.com/gwho/animatable/issues/137)), production used the first formula in both directions and booked a negative loss while the wheels drove the machine.
 
 </details>
 
@@ -234,7 +243,7 @@ With it, all 4 tests pass, and `npm run typecheck` and `npm run lint` stay clean
 
 The lesson also sums the works itself: its `sumWorks` is a port of [`ledgerWorkSumJ`, L128–132](https://github.com/gwho/animatable/blob/ff3f11ff47960d6ba714f13bc4cc74544f32fbb8/src/physics/energyLedger.ts#L128-L132) that leaves out the park-pawl and external work. Read both: why is that safe for the lesson's three scenarios, and what would the lesson show if a scenario used the park pawl?
 
-**One more test, for a case the four do not cover.** Book two sub-intervals in a row into the same ledger (Example C's two halves, using the tutorial's numbers) and check the sum of works against the store's $\Delta KE$ = 1,222.591 J. Your inputs are rounded, so choose and justify a tolerance.
+**One more test, for a case the five do not cover.** Book two sub-intervals in a row into the same ledger (Example C's two halves, using the tutorial's numbers) and check the sum of works against the store's $\Delta KE$ = 1,222.591 J. Your inputs are rounded, so choose and justify a tolerance.
 
 Keep the scratch file until the Clean up section.
 

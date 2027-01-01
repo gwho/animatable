@@ -8,6 +8,20 @@
 Claim tags and citation rules are those of [TEMPLATE.md](TEMPLATE.md). Sources are listed as S1 to S15 in §9; all were accessed on 2026-12-28. "Experiment" means `experiments/R5-traction-limit.mjs`, with its section number.
 
 > **Corrected on 2026-12-29.** The first version said that equal grip gives a tie to 50 km/h, for the friction values tried, without naming the limit of that claim in the summary. The owner found the counterexample in §8. The reviewer of the first version had also seen the tie break between $\mu$ = 1.3 and 1.35, and that remark had stayed in §8 only.
+>
+> **Note of 2026-12-31 (B11, [#137](https://github.com/gwho/animatable/issues/137), [ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md)).** The report and its experiment are unchanged and describe the model at the investigated SHA. Every result **without rotating inertia** stands: in those launches the machine drives the wheels throughout. The results **with** R4's illustrative inertias used lossless reflection. Rerun with the gear loss on the force the gears carry ($\eta K$ in place of $K$), they become:
+>
+> | With illustrative inertias | In this report | Since B11 |
+> | --- | --- | --- |
+> | Tie to 50 km/h holds up to $\mu\lambda$ (set by the ICE) | 0.554 | 0.566 |
+> | The EV's own threshold | 0.641 | 0.642 |
+> | EV ahead at 50 km/h, $\mu\lambda$ = 0.60 | 0.012 s | 0.006 s |
+> | Largest EV lead between the two thresholds | 0.044 s | 0.030 s |
+> | No limit: ICE ahead at 50 km/h | 0.048 s | 0.073 s |
+> | EV's lead at 100 km/h, $\mu$ = 0.9, share 0.50 | 1.08 s = 0.64 + 0.44 | 1.06 s = 0.64 + 0.42 |
+> | Example 2: effective inertia, acceleration, force at the road | 2,060.5 kg, 5.458 m/s², 9,326 N | 2,015.9 kg, 5.579 m/s², 9,528 N |
+>
+> The conclusions keep their direction. $\mu\lambda$ = 0.661 is no longer the point where both cars need equal time (they differ by 0.018 s there); that a tie in time does not prove a tie in motion does not depend on it.
 
 ## 1. Executive summary
 

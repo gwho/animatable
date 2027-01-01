@@ -23,6 +23,7 @@ An interactive engineering learning application comparing the torque curves, dri
   - `energyLedger.ts` — per-car energy ledger booked per integration sub-interval (`store.getEnergyLedger()`, read-only; ADR 0011)
   - `params.ts` — `SimParams`, frozen `DEFAULT_PARAMS`, `resolveSimParams` (validated, fail-fast); injected via `createSimulationStore({ params })`, vehicle group (ADR 0007) and inertia group, all 0 by default (ADR 0013)
   - `equivalentMass.ts` — `equivalentMassKg`: m + ΣJG²/r² over the parts turning with the wheels; the only definition of which parts are coupled (ADR 0013)
+  - `driveline.ts` — the gear loss: η in the direction the power crosses the gears, on the force they carry; gear friction at rest; the ledger's driveline loss (ADR 0015)
   - `types.ts` — shared interfaces; `index.ts` — public barrel
 - `src/app/simulation.ts` — the store instance, bound to `requestAnimationFrame` via an injected `FrameScheduler`
 - `src/app/App.tsx` — integrated workbench: guided-scenario toolbar, view tabs (Modules 1–4 + "All-in-One Overview"), Key Engineering Takeaways drawer, module panel

@@ -80,9 +80,51 @@ export function engineTorqueNm(rpm: number, throttle: number): number {
   return throttle * (180 + 180 * (3 * x * x - 2 * x * x * x));
 }
 
-/** Acceleration (m/s²) on the flat with `torque` at the engine side of overall ratio `ratio` (driveline efficiency 0.88). */
-export function driveAccelMps2(mEq: number, v: number, torque: number, ratio: number, mass = MASS): number {
-  return ((torque * ratio * 0.88) / R - HALF_RHO_CDA * v * v - C_RR * mass * G_GRAVITY) / mEq;
+/** One geared path, all forces at the wheel radius (N, positive forward), masses in kg. */
+export interface GearedPath {
+  /** The car and its wheels: everything the gears do not turn. */
+  outsideKg: number;
+  /** ΣJG²/r² of the parts in front of the gears that turn now. */
+  gearedKg: number;
+  /** Machine force at the wheels before any loss: τ·G/r. */
+  appliedN: number;
+  /** Slope, air and rolling resistance. */
+  externalN: number;
+  /** Sign of the speed. */
+  motion: number;
+  efficiency: number;
+}
+
+/**
+ * The moving car of ADR 0015, solved without production's sign rule: assume each
+ * direction of flow in turn, solve the three equations, and keep the assumption
+ * that agrees with its own answer. Throws unless one does.
+ */
+export function solveGearedPath({ outsideKg, gearedKg, appliedN, externalN, motion, efficiency }: GearedPath): { a: number; receivedN: number; passedN: number } {
+  for (const factor of [efficiency, 1 / efficiency]) {
+    // receives f = F₀ − K·a; passes on F = e·f; car: M·a = F + E
+    const a = (factor * appliedN + externalN) / (outsideKg + factor * gearedKg);
+    const receivedN = appliedN - gearedKg * a;
+    const flow = receivedN * motion;
+    if (factor === efficiency ? flow >= 0 : flow <= 0) return { a, receivedN, passedN: factor * receivedN };
+  }
+  throw new Error(`no direction of flow is self-consistent for F₀ = ${appliedN} N, E = ${externalN} N`);
+}
+
+/** Air and rolling resistance and slope (N) for a car moving at v. The weight is the car's own mass. */
+export function roadForceN(v: number, gradePercent = 0, mass = MASS): number {
+  const theta = Math.atan(gradePercent / 100);
+  return -HALF_RHO_CDA * v * Math.abs(v) - Math.sign(v) * C_RR * mass * G_GRAVITY * Math.cos(theta) - mass * G_GRAVITY * Math.sin(theta);
+}
+
+/** The car and its wheels (kg). */
+export const outsideKg = (wheelsKgM2 = ILLUSTRATIVE.wheelsKgM2, mass = MASS): number => mass + wheelsKgM2 / (R * R);
+/** J·G²/r² (kg). */
+export const reflectedKg = (j: number, ratio: number): number => (j * ratio * ratio) / (R * R);
+
+/** The ICE driving forward on the flat: `torque` at the engine side of `ratio`, `gearedKgM2` in front of the gears. */
+export function driveAccelMps2(outside: number, gearedKgM2: number, v: number, torque: number, ratio: number, mass = MASS): number {
+  return solveGearedPath({ outsideKg: outside, gearedKg: reflectedKg(gearedKgM2, ratio), appliedN: (torque * ratio) / R, externalN: roadForceN(v, 0, mass), motion: 1, efficiency: 0.88 }).a;
 }
 
 /** Time (s) to coast from v0 down to v1 on the flat with mass mEq, from m_eq·v̇ = −(k·v² + R) solved exactly. */
@@ -105,10 +147,12 @@ export function coastSpeedMps(mEq: number, v0: number, t: number): number {
  * slip target). Upshifts chain while the gear just reached turns the engine at
  * 6,200 rpm or more; each takes 0.3 s with only the wheels turning. Then each gear
  * lasts until 2,000 rpm, and the next one down takes over at that very instant.
+ * The slowing engine drives the wheels, so ADR 0015's M + η·K resists the coast;
+ * `efficiency` 1 gives the lossless reflection of ADR 0013.
  */
-export function autoCoastS(j: Inertias, v0: number, v1: number): number {
+export function autoCoastS(j: Inertias, v0: number, v1: number, efficiency = 0.88): number {
   const wheelsOnly = MASS + j.wheelsKgM2 / (R * R);
-  const inGear = (gear: number): number => wheelsOnly + ((j.gearboxInputKgM2 + j.engineKgM2) * OVERALL[gear]! * OVERALL[gear]!) / (R * R);
+  const inGear = (gear: number): number => wheelsOnly + efficiency * reflectedKg(j.gearboxInputKgM2 + j.engineKgM2, OVERALL[gear]!);
   let [gear, v, t] = [1, v0, 0];
   // bounded: `gear` rises by one each pass, to 6
   while (gear < 6 && v >= speedAt(6_200, OVERALL[gear]!)) {

@@ -90,7 +90,7 @@
               <button type="button" data-choice="c">Neither: spinning parts give their energy back</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>The ICE loses 10.90 %, the EV 4.29 %. A flywheel of 0.20 kg·m² through a ratio of 13.3 is worth 345 kg; a rotor of 0.04 kg·m² through 9 is worth 32 kg.</p>
+            <p class="explain" hidden>The ICE loses 9.85 %, the EV 4.19 %. A flywheel of 0.20 kg·m² through a ratio of 13.3 is worth 345 kg; a rotor of 0.04 kg·m² through 9 is worth 32 kg.</p>
           </div>
           <p class="score" data-score aria-live="polite"></p>
           <button type="button" data-quiz-reset>Try again</button>
@@ -158,7 +158,11 @@
                 <tr><td>G</td><td>Speed of the part ÷ speed of the wheels</td><td>1</td><td><code>iceOverallRatio(…)</code>, <code>EV_REDUCTION_RATIO</code></td></tr>
                 <tr><td>ω</td><td>Speed of the part</td><td>rad/s</td><td>(from G v/r)</td></tr>
                 <tr><td>m<sub>eq</sub></td><td>Equivalent mass</td><td>kg</td><td><code>equivalentMassKg(…)</code></td></tr>
-                <tr><td>ΣF</td><td>Net force on the car</td><td>N</td><td><code>forces.netN</code></td></tr>
+                <tr><td>M</td><td>The car and its wheels: every part behind the gears, m + J<sub>wheels</sub>/r²</td><td>kg</td><td>(left side of <code>driveForceN</code>'s balance)</td></tr>
+                <tr><td>K</td><td>Reflected inertia: the parts in front of the gears, ΣJG²/r²</td><td>kg</td><td><code>gearedMassKg(…)</code></td></tr>
+                <tr><td>η</td><td>Efficiency of the gears: 0.88 ICE, 0.95 EV</td><td>1</td><td><code>ICE_DRIVETRAIN_EFFICIENCY</code>, <code>EV_DRIVETRAIN_EFFICIENCY</code></td></tr>
+                <tr><td>m<sub>eff</sub></td><td>Effective inertia: what resists acceleration, M + ηK in driving flow</td><td>kg</td><td><code>effectiveInertiaKg</code> (slice data), denominator in <code>driveForceN</code></td></tr>
+                <tr><td>ΣF</td><td>Machine force after the gears, ητG/r, plus road load</td><td>N</td><td>(Slice 08's net force)</td></tr>
                 <tr><td>T</td><td>Kinetic energy, moving and spinning</td><td>J</td><td>(in the energy ledger)</td></tr>
                 <tr><td>t</td><td>Time from rest to 100 km/h, or its share in one state</td><td>s</td><td><code>t100</code>, <code>timeS</code></td></tr>
               </tbody>
@@ -177,10 +181,24 @@
               <msub><mi>m</mi><mtext>eq</mtext></msub><mo>=</mo><mi>m</mi><mo>+</mo>
               <mo>∑</mo>
               <mfrac><mrow><mi>J</mi><mspace width="0.1em"/><msup><mi>G</mi><mn>2</mn></msup></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac>
-              <mspace width="1em"/><mo>⇒</mo><mspace width="1em"/>
-              <mi>a</mi><mo>=</mo><mfrac><mrow><mo>∑</mo><mi>F</mi></mrow><msub><mi>m</mi><mtext>eq</mtext></msub></mfrac>
+              <mo>=</mo><mi>M</mi><mo>+</mo><mi>K</mi>
             </math>
           </div>
+          <p>
+            This is the mass that <strong>stores</strong> the energy. What <strong>resists</strong> the acceleration is a little less.
+            The engine and the rotor sit in front of the gears, so the force that spins them up never crosses the gears and meets no gear loss:
+          </p>
+          <div class="eq" tabindex="0" role="group" aria-label="Equation: effective inertia and acceleration, scrolls sideways">
+            <math display="block">
+              <msub><mi>m</mi><mtext>eff</mtext></msub><mo>=</mo><mi>M</mi><mo>+</mo><mi>η</mi><mi>K</mi>
+              <mspace width="1em"/><mo>⇒</mo><mspace width="1em"/>
+              <mi>a</mi><mo>=</mo><mfrac><mrow><mo>∑</mo><mi>F</mi></mrow><msub><mi>m</mi><mtext>eff</mtext></msub></mfrac>
+            </math>
+          </div>
+          <p>
+            This holds while the engine or motor drives the wheels, as in every run on this page. The tutorial derives it in three lines.
+            <strong>Predict first:</strong> with the clutch slipping, will the two masses be closer together or further apart than with it locked?
+          </p>
           <div class="controls-row">
             <div>
               <label for="gear-clutch">Clutch</label>
@@ -204,11 +222,11 @@
             <title id="gear-svg-title">Extra equivalent mass in each gear</title>
             <desc id="gear-svg-desc">Stacked bars, one per gear and one for the EV. The table below lists the values.</desc>
           </svg>
-          <div class="table-scroll" tabindex="0" role="group" aria-label="Equivalent mass table, scrolls sideways">
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Equivalent mass and effective inertia table, scrolls sideways">
             <table>
-              <caption>Equivalent mass for the chosen clutch state and inertias</caption>
+              <caption>Stored energy and acceleration: two masses for the chosen clutch state and inertias</caption>
               <thead>
-                <tr><th scope="col">Gear</th><th scope="col">G</th><th scope="col">Equivalent mass, kg</th><th scope="col">Factor on 1,650 kg</th></tr>
+                <tr><th scope="col">Gear</th><th scope="col">G</th><th scope="col">Equivalent mass m<sub>eq</sub>, kg (energy)</th><th scope="col">Effective inertia m<sub>eff</sub>, kg (acceleration)</th><th scope="col">m<sub>eff</sub> ÷ 1,650 kg</th></tr>
               </thead>
               <tbody id="gear-body"></tbody>
             </table>
@@ -219,9 +237,9 @@
         <section aria-labelledby="time-title">
           <h2 id="time-title">4. Predict 0–100 km/h</h2>
           <p>
-            Every speed step takes m<sub>eq</sub>/m times longer. The EV has one factor. The ICE has one per driveline
+            Every speed step takes m<sub>eff</sub>/m times longer. The EV has one factor. The ICE has one per driveline
             state, so scale the time it spends in each. The "without" and "with" times are simulator runs at full throttle on a flat road; the
-            prediction uses only the "without" run and the masses of §3. Changes are (with − without)/without: + means slower.
+            prediction uses only the "without" run and the effective inertias of §3. Changes are (with − without)/without: + means slower.
           </p>
           <div class="controls-row">
             <div>
@@ -252,14 +270,14 @@
             <table>
               <caption>Time to 100 km/h, scaled state by state</caption>
               <thead>
-                <tr><th scope="col">State</th><th scope="col">Without inertia, s</th><th scope="col">Mass factor</th><th scope="col">Predicted, s</th></tr>
+                <tr><th scope="col">State</th><th scope="col">Without inertia, s</th><th scope="col">Factor m<sub>eff</sub>/m</th><th scope="col">Predicted, s</th></tr>
               </thead>
               <tbody id="time-body"></tbody>
             </table>
           </div>
           <p id="time-summary" aria-live="polite"></p>
           <h3>The two launches</h3>
-          <p>Simulated speed with no inertia (J = 0) and with the illustrative values (J > 0, dashed). The ICE lines separate slowly while the clutch slips (factor 1.04) and faster once it locks (1.25).</p>
+          <p>Simulated speed with no inertia (J = 0) and with the illustrative values (J > 0, dashed). The ICE lines separate slowly while the clutch slips (factor 1.04) and faster once it locks (1.22).</p>
           <svg id="trace-svg" class="mass-chart" width="640" height="340" viewBox="0 0 640 340" role="img" aria-labelledby="trace-svg-title trace-svg-desc">
             <title id="trace-svg-title">Speed against time, with and without rotating inertia</title>
             <desc id="trace-svg-desc">Four lines from rest: EV and ICE, each with and without inertia. The lines with inertia lie below. The times to 100 km/h are in the text below.</desc>
@@ -270,14 +288,14 @@
         <section data-quiz aria-labelledby="check2-title">
           <h2 id="check2-title">5. Check 2</h2>
           <div class="question" data-answer="b">
-            <p>Physical meaning: in first gear with the clutch locked, m<sub>eq</sub> is 2,060 kg. This means…</p>
+            <p>Physical meaning: in first gear with the clutch locked, m<sub>eq</sub> is 2,060 kg and m<sub>eff</sub> is 2,016 kg. This means…</p>
             <div class="choices">
               <button type="button" data-choice="a">the car presses on the road like a 2,060 kg car</button>
-              <button type="button" data-choice="b">a given net force speeds the car up as if it were a 2,060 kg car without spinning parts</button>
+              <button type="button" data-choice="b">the car stores energy like a 2,060 kg car without spinning parts, and speeds up like one of 2,016 kg</button>
               <button type="button" data-choice="c">the engine and flywheel weigh 410 kg</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>Only the inertia term changes. Weight, and so rolling resistance, keep the physical 1,650 kg.</p>
+            <p class="explain" hidden>Stored energy counts every spinning part in full. Speeding up counts the engine side at η = 0.88, because the force that spins it never crosses the gears. Weight, and so rolling resistance, keep the physical 1,650 kg.</p>
           </div>
           <div class="question" data-answer="a">
             <p>Hand-calculate: an EV rotor of 0.05 kg·m² at G = 9, with r² = 0.1024 m², is worth about…</p>
@@ -300,17 +318,17 @@
             <p class="explain" hidden>In D the direction is +1 and the speed is negative. The model holds an engine that would be driven backwards at 0 rpm, so it stores no energy.</p>
           </div>
           <div class="question" data-answer="b">
-            <p>Predict: you double only the EV rotor's inertia, from 0.04 to 0.08 kg·m². The EV's penalty to 100 km/h goes from 4.29 % to about…</p>
+            <p>Predict: you double only the EV rotor's inertia, from 0.04 to 0.08 kg·m². The EV's penalty to 100 km/h goes from 4.19 % to about…</p>
             <div class="choices">
-              <button type="button" data-choice="a">8.6 %</button>
-              <button type="button" data-choice="b">6.2 %</button>
+              <button type="button" data-choice="a">8.4 %</button>
+              <button type="button" data-choice="b">6.0 %</button>
               <button type="button" data-choice="c">17 %</button>
             </div>
             <p class="feedback" aria-live="polite"></p>
-            <p class="explain" hidden>The rotor's 31.6 kg becomes 63.3 kg; the wheels' 39.1 kg stay. The total is 102.3 kg, and 102.3/1,650 = 6.2 %.</p>
+            <p class="explain" hidden>The rotor's 31.6 kg becomes 63.3 kg, which counts as 0.95 × 63.3 = 60.1 kg; the wheels' 39.1 kg stay. The total is 99.2 kg, and 99.2/1,650 = 6.0 %.</p>
           </div>
           <div class="question" data-answer="a">
-            <p>Spot the wrong implementation: a build shows the ICE's penalty as +3.0 % instead of +10.9 %, while the EV's is still right. The likely cause is…</p>
+            <p>Spot the wrong implementation: a build shows the ICE's penalty as +2.9 % instead of +9.8 %, while the EV's is still right. The likely cause is…</p>
             <div class="choices">
               <button type="button" data-choice="a">the gear ratio is used once instead of twice in the ICE branch</button>
               <button type="button" data-choice="b">the wheel radius is wrong</button>
@@ -348,7 +366,7 @@
       (function () {
         'use strict';
 
-        var MASS_DATA = {"massKg":1650,"wheelRadiusM":0.32,"evRatio":9,"off":{"ev":{"t100":5.025222},"ice":{"t100":6.013012,"timeS":{"slipping1":1.05,"locked1":1.183333,"shift":0.6,"locked2":2.166667,"locked3":1.013012}}},"sets":{"low":{"inertia":{"wheelsKgM2":3.2,"gearboxInputKgM2":0.01,"engineKgM2":0.12,"evRotorKgM2":0.03},"evKg":1704.980469,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1698.524414,"lockedKg":1905.817383},{"gear":2,"ratio":8.4,"slippingKg":1688.140625,"lockedKg":1770.828125},{"gear":3,"ratio":5.95,"slippingKg":1684.707275,"lockedKg":1726.19458},{"gear":4,"ratio":4.55,"slippingKg":1683.271729,"lockedKg":1707.532471},{"gear":5,"ratio":3.5,"slippingKg":1682.446289,"lockedKg":1696.801758},{"gear":6,"ratio":2.8,"slippingKg":1682.015625,"lockedKg":1691.203125}],"on":{"ev":{"t100":5.192818},"ice":{"t100":6.43519,"timeS":{"slipping1":1.05,"locked1":1.4,"shift":0.6,"locked2":2.316667,"locked3":1.068524}}},"icePredictedRatio":1.06981306},"illustrative":{"inertia":{"wheelsKgM2":4,"gearboxInputKgM2":0.015,"engineKgM2":0.2,"evRotorKgM2":0.04},"evKg":1720.703125,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1714.974121,"lockedKg":2060.462402},{"gear":2,"ratio":8.4,"slippingKg":1699.398438,"lockedKg":1837.210938},{"gear":3,"ratio":5.95,"slippingKg":1694.248413,"lockedKg":1763.393921},{"gear":4,"ratio":4.55,"slippingKg":1692.095093,"lockedKg":1732.529663},{"gear":5,"ratio":3.5,"slippingKg":1690.856934,"lockedKg":1714.782715},{"gear":6,"ratio":2.8,"slippingKg":1690.210938,"lockedKg":1705.523438}],"on":{"ev":{"t100":5.240757},"ice":{"t100":6.66838,"timeS":{"slipping1":1.066667,"locked1":1.5,"shift":0.6,"locked2":2.416667,"locked3":1.085047}}},"icePredictedRatio":1.10829341},"high":{"inertia":{"wheelsKgM2":6,"gearboxInputKgM2":0.02,"engineKgM2":0.3,"evRotorKgM2":0.06},"evKg":1756.054688,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1743.142578,"lockedKg":2261.375},{"gear":2,"ratio":8.4,"slippingKg":1722.375,"lockedKg":1929.09375},{"gear":3,"ratio":5.95,"slippingKg":1715.508301,"lockedKg":1819.226563},{"gear":4,"ratio":4.55,"slippingKg":1712.637207,"lockedKg":1773.289063},{"gear":5,"ratio":3.5,"slippingKg":1710.986328,"lockedKg":1746.875},{"gear":6,"ratio":2.8,"slippingKg":1710.125,"lockedKg":1733.09375}],"on":{"ev":{"t100":5.348516},"ice":{"t100":6.98739,"timeS":{"slipping1":1.083333,"locked1":1.65,"shift":0.6,"locked2":2.533333,"locked3":1.120723}}},"icePredictedRatio":1.16100354}},"trace":{"everyS":0.1,"evOff":[0,2.289,4.579,6.868,9.157,11.446,13.734,16.022,18.31,20.597,22.883,25.169,27.454,29.738,32.021,34.303,36.584,38.864,41.143,43.421,45.697,47.972,50.246,52.518,54.788,57.057,59.324,61.58,63.762,65.868,67.904,69.877,71.792,73.653,75.464,77.229,78.95,80.632,82.275,83.883,85.457,86.999,88.51,89.993,91.449,92.878,94.283,95.663,97.021,98.357,99.672,100.966,102.241,103.497,104.735,105.956,107.159,108.347,109.518,110.674,111.815,112.941,114.054,115.153,116.238,117.311,118.371,119.419,120.454,121.478,122.491],"evOn":[0,2.195,4.391,6.586,8.781,10.976,13.17,15.364,17.558,19.751,21.944,24.136,26.327,28.518,30.708,32.897,35.085,37.272,39.458,41.643,43.827,46.009,48.191,50.371,52.549,54.726,56.902,59.076,61.244,63.35,65.384,67.352,69.261,71.115,72.918,74.675,76.387,78.058,79.691,81.287,82.85,84.381,85.88,87.352,88.795,90.212,91.605,92.973,94.319,95.643,96.945,98.228,99.491,100.735,101.961,103.17,104.362,105.538,106.698,107.842,108.972,110.088,111.189,112.277,113.352,114.414,115.464,116.501,117.527,118.541,119.545],"iceOff":[0,2.458,4.916,7.374,9.831,12.289,14.745,17.202,19.658,22.113,24.567,27.049,29.675,32.425,35.241,38.048,40.801,43.469,46.035,48.497,50.859,53.134,55.338,56.2,56.136,56.073,57.069,58.811,60.54,62.253,63.947,65.62,67.268,68.892,70.489,72.06,73.603,75.12,76.61,78.075,79.515,80.932,82.327,83.701,85.058,86.397,87.722,89.034,88.947,88.852,88.758,89.901,91.045,92.18,93.305,94.422,95.53,96.627,97.715,98.794,99.862,100.92,101.968,103.006,104.035,105.053,106.061,107.06,108.049,109.029,109.999],"iceOn":[0,2.365,4.73,7.094,9.459,11.823,14.187,16.55,18.913,21.276,23.637,25.899,27.936,30.069,32.277,34.529,36.785,39.017,41.206,43.337,45.404,47.403,49.336,51.207,53.024,54.795,56.226,56.164,56.103,56.32,57.888,59.448,60.996,62.531,64.05,65.552,67.035,68.497,69.939,71.359,72.757,74.133,75.488,76.822,78.135,79.428,80.703,81.959,83.199,84.424,85.634,86.832,88.018,89.03,88.937,88.844,88.904,89.981,91.051,92.113,93.167,94.213,95.251,96.281,97.302,98.315,99.319,100.314,101.3,102.278,103.247]}};
+        var MASS_DATA = {"massKg":1650,"wheelRadiusM":0.32,"evRatio":9,"off":{"ev":{"t100":5.025222},"ice":{"t100":6.013012,"timeS":{"slipping1":1.05,"locked1":1.183333,"shift":0.6,"locked2":2.166667,"locked3":1.013012}}},"sets":{"low":{"inertia":{"wheelsKgM2":3.2,"gearboxInputKgM2":0.01,"engineKgM2":0.12,"evRotorKgM2":0.03},"evKg":1704.980469,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1698.524414,"lockedKg":1905.817383},{"gear":2,"ratio":8.4,"slippingKg":1688.140625,"lockedKg":1770.828125},{"gear":3,"ratio":5.95,"slippingKg":1684.707275,"lockedKg":1726.19458},{"gear":4,"ratio":4.55,"slippingKg":1683.271729,"lockedKg":1707.532471},{"gear":5,"ratio":3.5,"slippingKg":1682.446289,"lockedKg":1696.801758},{"gear":6,"ratio":2.8,"slippingKg":1682.015625,"lockedKg":1691.203125}],"on":{"ev":{"t100":5.189205},"ice":{"t100":6.396755,"timeS":{"slipping1":1.05,"locked1":1.383333,"shift":0.6,"locked2":2.3,"locked3":1.063422}}},"icePredictedRatio":1.06348144},"illustrative":{"inertia":{"wheelsKgM2":4,"gearboxInputKgM2":0.015,"engineKgM2":0.2,"evRotorKgM2":0.04},"evKg":1720.703125,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1714.974121,"lockedKg":2060.462402},{"gear":2,"ratio":8.4,"slippingKg":1699.398438,"lockedKg":1837.210938},{"gear":3,"ratio":5.95,"slippingKg":1694.248413,"lockedKg":1763.393921},{"gear":4,"ratio":4.55,"slippingKg":1692.095093,"lockedKg":1732.529663},{"gear":5,"ratio":3.5,"slippingKg":1690.856934,"lockedKg":1714.782715},{"gear":6,"ratio":2.8,"slippingKg":1690.210938,"lockedKg":1705.523438}],"on":{"ev":{"t100":5.23593},"ice":{"t100":6.605027,"timeS":{"slipping1":1.066667,"locked1":1.466667,"shift":0.6,"locked2":2.383333,"locked3":1.08836}}},"icePredictedRatio":1.09785563},"high":{"inertia":{"wheelsKgM2":6,"gearboxInputKgM2":0.02,"engineKgM2":0.3,"evRotorKgM2":0.06},"evKg":1756.054688,"gears":[{"gear":1,"ratio":13.3,"slippingKg":1743.142578,"lockedKg":2261.375},{"gear":2,"ratio":8.4,"slippingKg":1722.375,"lockedKg":1929.09375},{"gear":3,"ratio":5.95,"slippingKg":1715.508301,"lockedKg":1819.226563},{"gear":4,"ratio":4.55,"slippingKg":1712.637207,"lockedKg":1773.289063},{"gear":5,"ratio":3.5,"slippingKg":1710.986328,"lockedKg":1746.875},{"gear":6,"ratio":2.8,"slippingKg":1710.125,"lockedKg":1733.09375}],"on":{"ev":{"t100":5.34129},"ice":{"t100":6.893397,"timeS":{"slipping1":1.083333,"locked1":1.6,"shift":0.6,"locked2":2.5,"locked3":1.110064}}},"icePredictedRatio":1.14551926}},"trace":{"everyS":0.1,"evOff":[0,2.289,4.579,6.868,9.157,11.446,13.734,16.022,18.31,20.597,22.883,25.169,27.454,29.738,32.021,34.303,36.584,38.864,41.143,43.421,45.697,47.972,50.246,52.518,54.788,57.057,59.324,61.58,63.762,65.868,67.904,69.877,71.792,73.653,75.464,77.229,78.95,80.632,82.275,83.883,85.457,86.999,88.51,89.993,91.449,92.878,94.283,95.663,97.021,98.357,99.672,100.966,102.241,103.497,104.735,105.956,107.159,108.347,109.518,110.674,111.815,112.941,114.054,115.153,116.238,117.311,118.371,119.419,120.454,121.478,122.491],"evOn":[0,2.197,4.395,6.592,8.789,10.986,13.182,15.378,17.574,19.769,21.964,24.158,26.351,28.544,30.736,32.927,35.117,37.306,39.494,41.681,43.867,46.051,48.235,50.417,52.597,54.777,56.954,59.13,61.299,63.405,65.439,67.408,69.317,71.171,72.974,74.73,76.443,78.114,79.747,81.344,82.907,84.438,85.938,87.409,88.853,90.271,91.663,93.032,94.378,95.702,97.005,98.288,99.551,100.795,102.022,103.231,104.423,105.599,106.759,107.904,109.034,110.15,111.252,112.34,113.415,114.477,115.527,116.565,117.591,118.606,119.609],"iceOff":[0,2.458,4.916,7.374,9.831,12.289,14.745,17.202,19.658,22.113,24.567,27.049,29.675,32.425,35.241,38.048,40.801,43.469,46.035,48.497,50.859,53.134,55.338,56.2,56.136,56.073,57.069,58.811,60.54,62.253,63.947,65.62,67.268,68.892,70.489,72.06,73.603,75.12,76.61,78.075,79.515,80.932,82.327,83.701,85.058,86.397,87.722,89.034,88.947,88.852,88.758,89.901,91.045,92.18,93.305,94.422,95.53,96.627,97.715,98.794,99.862,100.92,101.968,103.006,104.035,105.053,106.061,107.06,108.049,109.029,109.999],"iceOn":[0,2.369,4.738,7.107,9.476,11.845,14.213,16.58,18.948,21.314,23.68,25.95,28.035,30.22,32.482,34.786,37.09,39.366,41.594,43.76,45.858,47.886,49.845,51.741,53.583,55.381,56.205,56.143,56.081,56.871,58.452,60.023,61.582,63.126,64.653,66.162,67.651,69.119,70.565,71.989,73.391,74.77,76.128,77.465,78.781,80.077,81.355,82.615,83.859,85.087,86.302,87.505,88.697,88.976,88.883,88.791,89.532,90.61,91.681,92.744,93.798,94.845,95.883,96.913,97.934,98.946,99.95,100.944,101.93,102.907,103.875]}};
 
         // PORT-BEGIN: hand port of equivalentMassKg, src/physics/equivalentMass.ts:60-71@7e49b46, for a car moving
         // forwards in D. The number tests run it against the TypeScript in every gear (contract R16.3).
@@ -371,7 +389,14 @@
               rotor: partMassKg(inertia.evRotorKgM2, ratio, wheelRadiusM)
             };
           }
-          return { partMassKg: partMassKg, iceExtraKg: iceExtraKg, evExtraKg: evExtraKg };
+          // B11 (#137), by hand from the tutorial's Equation 2, driving flow: the wheels in full, the parts in
+          // front of the gears at their efficiency. `extra` comes from one of the two functions above.
+          var EFFICIENCY = { ice: 0.88, ev: 0.95 };
+          function effectiveExtraKg(extra, car) {
+            var gearedKg = car === 'ev' ? extra.rotor : extra.input + extra.engine;
+            return extra.wheels + EFFICIENCY[car] * gearedKg;
+          }
+          return { partMassKg: partMassKg, iceExtraKg: iceExtraKg, evExtraKg: evExtraKg, effectiveExtraKg: effectiveExtraKg };
         })();
         // PORT-END
 
@@ -452,10 +477,10 @@
             var state = gearClutch.value;
             var bars = set.gears.map(function (g) {
               var x = PORT.iceExtraKg(set.inertia, g.ratio, state, R);
-              return { label: 'Gear ' + g.gear, ratio: g.ratio, parts: [['bar-wheels', x.wheels], ['bar-input', x.input], ['bar-engine', x.engine]] };
+              return { label: 'Gear ' + g.gear, ratio: g.ratio, effective: PORT.effectiveExtraKg(x, 'ice'), parts: [['bar-wheels', x.wheels], ['bar-input', x.input], ['bar-engine', x.engine]] };
             });
             var ev = PORT.evExtraKg(set.inertia, D.evRatio, R);
-            bars.push({ label: 'EV', ratio: D.evRatio, parts: [['bar-wheels', ev.wheels], ['bar-engine', ev.rotor]] });
+            bars.push({ label: 'EV', ratio: D.evRatio, effective: PORT.effectiveExtraKg(ev, 'ev'), parts: [['bar-wheels', ev.wheels], ['bar-engine', ev.rotor]] });
             bars.forEach(function (b) { b.extra = b.parts.reduce(function (s, p) { return s + p[1]; }, 0); });
 
             var svg = $('gear-svg');
@@ -480,12 +505,12 @@
             var body = $('gear-body');
             clear(body);
             bars.forEach(function (b) {
-              body.appendChild(row([b.label, fmt(b.ratio, 2), kg(D.massKg + b.extra, 2), fmt(1 + b.extra / D.massKg, 4)]));
+              body.appendChild(row([b.label, fmt(b.ratio, 2), kg(D.massKg + b.extra, 2), kg(D.massKg + b.effective, 2), fmt(1 + b.effective / D.massKg, 4)]));
             });
             var engine = [bars[0], bars[5]].map(function (b) { return b.parts[2][1]; });
             $('gear-summary').textContent = state === 'locked'
               ? 'First gear adds ' + fmt(bars[0].extra, 0) + ' kg, sixth ' + fmt(bars[5].extra, 0) + ' kg. The engine alone is worth ' +
-                fmt(engine[0] / engine[1], 1) + ' times more in first, and (13.3/2.8)² is ' + fmt(Math.pow(13.3 / 2.8, 2), 1) + '.'
+                fmt(engine[0] / engine[1], 1) + ' times more in first, and (13.3/2.8)² is ' + fmt(Math.pow(13.3 / 2.8, 2), 1) + '. To speed up, first gear counts as ' + fmt(bars[0].effective, 0) + ' kg extra, not ' + fmt(bars[0].extra, 0) + '.'
               : 'With the clutch slipping the engine drops out, and first gear adds only ' + fmt(bars[0].extra, 0) + ' kg. The gearbox input side stays: it is on the wheels\' side of the clutch.';
           }
           [gearClutch, gearSet].forEach(function (s) { s.addEventListener('change', renderGears); });
@@ -499,7 +524,7 @@
           var ORD = { 1: '1st', 2: '2nd', 3: '3rd' };
           function iceFactor(set, ratio, state) {
             var x = PORT.iceExtraKg(set.inertia, ratio, state, R);
-            return 1 + (x.wheels + x.input + x.engine) / D.massKg;
+            return 1 + PORT.effectiveExtraKg(x, 'ice') / D.massKg;
           }
           function renderTime() {
             var car = timeCar.value;
@@ -508,7 +533,7 @@
             var states;
             if (car === 'ev') {
               var x = PORT.evExtraKg(set.inertia, D.evRatio, R);
-              states = [['Whole run', off.t100, 1 + (x.wheels + x.rotor) / D.massKg]];
+              states = [['Whole run', off.t100, 1 + PORT.effectiveExtraKg(x, 'ev') / D.massKg]];
             } else {
               var first = iceFactor(set, set.gears[0].ratio, 'locked');
               states = Object.keys(off.timeS).map(function (k) {

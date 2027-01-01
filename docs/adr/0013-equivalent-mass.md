@@ -6,6 +6,8 @@
 - **Evidence:** research report R4 (`docs/research/R4-rotating-inertia.md`); measured numbers from `docs/research/experiments/P2-equivalent-mass.mjs`
 - **Owner decisions:** D5-3 lossless reflection, D5-9 `gearboxInputKgM2`, D5-10 downshift at the step start, D5-11 located lock-up and release
 
+> **Amended by [ADR 0015](0015-gear-loss-follows-the-power-flow.md) (B11, #137).** D5-3 is replaced: the gears lose power on the force they carry, so parts in front of them resist acceleration as $\eta K$ in driving flow and $K/\eta$ in driven flow. Stored energy, the coupling rules, the coupling work, the event order and the event limit below stand. The measured times in Consequences are from before that change.
+
 ## Context
 
 The model accelerates a point mass: $a = \Sigma F / m$ (`computeLongitudinalForces`, `vehicleDynamics.ts`). Wheels, the EV rotor and the ICE crank, flywheel, clutch disc and gearbox input shaft have no rotational inertia (debt TD-14, audit F22, R2 assumption 1). Slice 14 asks "Why does first gear make the car feel heavier?", which the model cannot answer today.
@@ -36,7 +38,7 @@ For constant $m_{eq}$, $dT/dt = \Sigma F_{ext}\,v$ gives $m_{eq}\,a = F_t + F_{a
 - Only the **inertial** term uses $m_{eq}$.
 - Weight and rolling resistance keep the physical mass: $F_{grade} = -m g\sin\theta$ and $F_{roll} = -C_{rr} m g\cos\theta\,\operatorname{sign}(v)$.
 
-**D5-3: lossless reflection, an explicit approximation.**
+**D5-3: lossless reflection, an explicit approximation.** (Replaced by ADR 0015.)
 
 - $\eta$ multiplies the engine or motor torque only, as today: $F_t = \tau\,G\,\eta/r$. The reflected inertia enters $m_{eq}$ without $\eta$.
 - The **η-weighted** form, $\eta J_e G^2/r^2$, is the one consistent with the model's existing loss assumption, under which the gearbox passes a fraction $\eta$ of the torque that *enters* it. That torque is $\tau_e - J_e\dot\omega_e$ (R4 §4.3).
@@ -161,7 +163,7 @@ In auto-slip the clutch locks when the coupled speed reaches the slip target $\o
 When `engineKgM2 > 0`, both crossings are **located**. The crossing speed is $v_{tgt} = \omega_{tgt}\, r / G$, at $s^* = (v_{tgt} - v_0)/a$ with the sub-interval's own $a = F/m_{eq}$. The crossing is **transversal**:
 
 - at the threshold the engine torque is continuous (`getIceTorque` at the same rpm on both branches);
-- so $F$ is continuous, and $a$ keeps its sign across the $m_{eq}$ jump;
+- so $F$ is continuous, and $a$ keeps its sign across the $m_{eq}$ jump (since ADR 0015 it is the force *before* the gear loss that is continuous; the conclusion holds, by the argument given there);
 - so no chatter occurs. (One exception in explicit Euler: if an equilibrium speed falls inside a sub-interval, the clutch can cross and return at the same instant, once, with no net transfer.)
 
 Rounding can leave $v$ one ULP on the wrong side of the target. The store therefore tells the next drivetrain call which crossing it located (`clutchCrossing`); the drivetrain honours it only within 1e-6 rpm of the target. If that same call downshifts, the coupled speed jumps far above the target, the note is ignored and the clutch stays locked.
@@ -312,7 +314,7 @@ With the input side (0.015 kg·m²) the onset also moves $-\tfrac12 \cdot 0.015 
 - The imposed speed matches S1–S11 have no energy model of their own.
 - Shafts and tyres are rigid: no compliance, no tyre slip (P3).
 - Wheel radius is fixed (ADR 0007).
-- **Deferred to B11:** direction-dependent efficiency, and with it the η-weighted reflection (D5-3).
+- **Deferred to B11:** direction-dependent efficiency, and with it the η-weighted reflection (D5-3). Done in ADR 0015.
 - Every inertia value is illustrative (R4).
 
 ## Alternatives considered

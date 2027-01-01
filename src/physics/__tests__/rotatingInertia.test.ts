@@ -50,12 +50,13 @@ function expectEvClosed(store: SimulationStore, inertia: Inertias = ILLUSTRATIVE
 }
 
 /**
- * Characterisation: TRACE_SCENARIOS with the illustrative inertias. Pinned after
- * the independent review's own model matched the store in 1,499 of 1,500 random
- * runs (the other differed by its missing 1e-9 s shift-timer tolerance). A PR
+ * Characterisation: TRACE_SCENARIOS with the illustrative inertias. Re-pinned by
+ * B11 (#137) from b31e07f6…: the gear loss now acts on the force the gears carry.
+ * The first step of the first launch already differs (EV 6.09824 → 6.10385 m/s²).
+ * A separately written simulator matched the store in 324 cases before the pin. A PR
  * that moves it follows contract R20.5. The default pin in params.test.ts is separate.
  */
-const FINGERPRINT_WITH_INERTIA = 'b31e07f6f6c204990a13ffb3a421dde1bd99178aae6706ea9baa5830fe22f7b8';
+const FINGERPRINT_WITH_INERTIA = '2d91da63f531c84bc56958bb83eefb78118310153820fe85bc5d710034f76e20';
 
 describe('P2 trace', () => {
   it('characterisation: the illustrative inertias reproduce their pinned fingerprint', () => {
@@ -64,13 +65,14 @@ describe('P2 trace', () => {
 });
 
 describe('T2: EV launch', () => {
-  it('first step from rest at full throttle: a = (F_t − C_rr·m·g)/m_eq with m_eq = 1,720.703125 kg', () => {
+  it('first step from rest at full throttle: a = (η·F₀ − C_rr·m·g)/(M + η·K); the energy still uses m_eq = 1,720.703125 kg', () => {
     const store = make({ throttle: 1 });
     store.step(1 / 60);
     const mEq = MASS + (ILLUSTRATIVE.wheelsKgM2 + ILLUSTRATIVE.evRotorKgM2 * EV_RATIO ** 2) / R ** 2;
     expect(mEq).toBeCloseTo(1_720.703125, 9);
     const { ev } = store.getMutableState();
-    expect(ev.accelerationMps2).toBeCloseTo((10_687.5 - 0.012 * 1_650 * 9.81) / mEq, 12);
+    expect(ev.accelerationMps2).toBeCloseTo((10_687.5 - 0.012 * 1_650 * 9.81) / (1_689.0625 + 0.95 * 31.640625), 12);
+    expect(ev.accelerationMps2).toBeCloseTo(ev.forces.netN / mEq, 12); // what `tractiveN` means (ADR 0015)
     expect(ev.forces.rollingN).toBeCloseTo(-0.012 * 1_650 * 9.81, 9); // the physical mass, not m_eq
   });
 
@@ -86,12 +88,12 @@ describe('T2: EV launch', () => {
 });
 
 describe('T10: the EV rotor turns with the wheels in every selector state', () => {
-  it('N on a 10 % grade: a = −g(sin θ − C_rr cos θ)·m/m_eq, and the ledger closes', () => {
+  it('N on a 10 % grade: the wheels spin the rotor up through the gears, a = −g(sin θ − C_rr cos θ)·m/(M + K/η), and the ledger closes', () => {
     const store = make({ gradePercent: 10, gearSelector: 'N' });
     store.step(1 / 60);
     const theta = Math.atan(0.1);
     const pull = -9.81 * (Math.sin(theta) - 0.012 * Math.cos(theta));
-    expect(store.getMutableState().ev.accelerationMps2).toBeCloseTo((pull * 1_650) / 1_720.703125, 12);
+    expect(store.getMutableState().ev.accelerationMps2).toBeCloseTo((pull * 1_650) / (1_689.0625 + 31.640625 / 0.95), 12);
     for (let i = 0; i < 300; i += 1) {
       store.step(1 / 60);
       expectEvClosed(store);
@@ -107,7 +109,7 @@ describe('T10: the EV rotor turns with the wheels in every selector state', () =
     const v0 = ev.velocityMps;
     store.step(1 / 60);
     const road = -0.5 * 1.225 * 0.28 * 2.3 * v0 * v0 - 0.012 * 1_650 * 9.81;
-    expect(ev.accelerationMps2).toBeCloseTo(road / 1_720.703125, 12);
+    expect(ev.accelerationMps2).toBeCloseTo(road / (1_689.0625 + 0.95 * 31.640625), 12); // the slowing rotor drives
     expectEvClosed(store);
   });
 });
@@ -631,8 +633,9 @@ describe('T12: signed kinematics on a 10 % grade', () => {
     const store = make({ gradePercent: 10, iceClutchMode: 'locked-clutch' });
     const { ice } = store.getMutableState();
     store.step(1 / 60);
-    expect(ice.accelerationMps2).toBeCloseTo(pull / 1_714.974121, 8);
-    expect(ice.velocityMps).toBeCloseTo(pull / 1_714.974121 / 60, 9);
+    const kg = 1_689.0625 + 25.91162109375 / 0.88; // the wheels turn the input side through the gears (B11)
+    expect(ice.accelerationMps2).toBeCloseTo(pull / kg, 8);
+    expect(ice.velocityMps).toBeCloseTo(pull / kg / 60, 9);
     for (let i = 0; i < 180; i += 1) {
       expect([ice.isStalled, ice.engineRpm, ice.clutchState]).toEqual([true, 0, 'locked']);
       expectRollback(store);
@@ -646,7 +649,7 @@ describe('T12: signed kinematics on a 10 % grade', () => {
       const { ice } = store.getMutableState();
       store.step(1 / 60);
       expect(ice.accelerationMps2).toBeCloseTo(ice.forces.netN / 1_714.974121, 8);
-      if (throttle === 0) expect(ice.forces.netN).toBeCloseTo(pull, 8);
+      if (throttle === 0) expect(ice.accelerationMps2).toBeCloseTo(pull / (1_689.0625 + 25.91162109375 / 0.88), 8);
       for (let i = 0; i < 180; i += 1) {
         expect([ice.isStalled, ice.engineRpm, ice.clutchState]).toEqual([false, rpm, clutch]);
         expectRollback(store);
@@ -713,7 +716,7 @@ describe('a stalled car that starts to roll in the selected direction (ADR 0013 
 });
 
 describe('rolling resistance and coasting use the physical mass', () => {
-  it('flat coast in N without drag: a = −C_rr·m·g/m_eq, and the friction force does not grow with inertia', () => {
+  it('flat coast in N without drag: a = −C_rr·m·g/(M + ηK), and the friction force does not grow with inertia', () => {
     const store = createSimulationStore({
       initialControls: { gearSelector: 'N' },
       params: { inertia: J, vehicle: { dragCoefficient: 0 } },
@@ -723,6 +726,6 @@ describe('rolling resistance and coasting use the physical mass', () => {
     const { ice, ev } = store.getMutableState();
     expect(ice.forces.rollingN).toBeCloseTo(-C_RR * MASS * G_GRAVITY, 9);
     expect(ice.accelerationMps2).toBeCloseTo((-C_RR * MASS * G_GRAVITY) / 1_689.0625, 12);
-    expect(ev.accelerationMps2).toBeCloseTo((-C_RR * MASS * G_GRAVITY) / 1_720.703125, 12);
+    expect(ev.accelerationMps2).toBeCloseTo((-C_RR * MASS * G_GRAVITY) / (1_689.0625 + 0.95 * 31.640625), 12);
   });
 });
