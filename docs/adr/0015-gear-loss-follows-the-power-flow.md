@@ -66,7 +66,7 @@ The approved benchmark asks whether B11 makes a step more than 15 % slower. **It
   | Cruise, inertias | +0.6 % [−1.0, +1.7] |
   | Events, inertias | −1.3 % [−3.3, +1.0] |
 
-  This method was chosen after the official run had failed its checks, so it cannot replace that run.
+  This method was chosen after the official run had failed its checks, so it cannot replace that run. It also has a flaw found later: for launch the result depends on which build is loaded first (B11 17 % faster or 9 % slower), so the two launch rows say little.
 - **Owner's decision (2027-01-01):** a one-time performance exception that applies to B11 and to nothing else. The acceptance criteria were not changed afterwards. The budgets for the traction limit (P3) stay +15 % switched off and +40 % switched on. The unreliable benchmark is debt item TD-29 in the [debt register](../handover/debt-register.md).
 
 ## Consequences
