@@ -10,7 +10,7 @@ How much longer does one simulation step (both cars) take than on the baseline c
 
 | Term | Definition |
 | --- | --- |
-| Build | A checkout's `src/physics/index.ts`, bundled once into one file. Each build has its own file, also when two builds are the same code |
+| Build | A checkout's `src/physics/index.ts`, bundled once into one file. `base` and `control` are separate files although they are the same code; the other builds may share a file, because every sample is a new process |
 | Process sample | One fresh Node process loads **one** build, runs 60,000 warm-up steps and then times 20 blocks of 6,000 steps. Result: 20 times in ns per step |
 | Round | Every build once, in an order drawn anew for each round from a fixed seed. 80 rounds per scenario |
 | Scenario | `launch`, `launchJ`, `cruise`, `cruiseJ`, `eventsJ`. `J` = with the illustrative inertias. Launch: full throttle from rest, Reset every 600 steps. Cruise: 45 m/s, throttle 0.2. Events: every 3 steps the cars are placed 0.02 m/s below lock-up, upshift or the torque cliff in turn. Limit on: friction 0.9, share 0.50 |

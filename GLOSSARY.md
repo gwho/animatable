@@ -230,7 +230,7 @@ The gear a car actually acts on: its Commanded Gear, or N while a Direction Inhi
 
 ## SimParams
 
-The parameters that describe the simulated car, fixed when a store is created and readable with `getParams()`. It has two groups: `vehicle` (mass, drag coefficient, frontal area, rolling resistance coefficient, air density, gravity) and `inertia` (four moments of inertia, all 0 by default, ADR 0013). Later features add groups. Not to be confused with controls, which a learner changes while the simulation runs. See ADR 0007.
+The parameters that describe the simulated car, fixed when a store is created and readable with `getParams()`. It has three groups: `vehicle` (mass, drag coefficient, frontal area, rolling resistance coefficient, air density, gravity) and `inertia` (four moments of inertia, all 0 by default, ADR 0013) and `traction` (off by default, ADR 0014). Later features add groups. Not to be confused with controls, which a learner changes while the simulation runs. See ADR 0007.
 
 *Code:* `SimParams`, `resolveSimParams` in `params.ts`; `createSimulationStore({ params })`.
 
@@ -322,7 +322,7 @@ How hard a part is to spin up, $J$ (kg·m²): the sum of its mass elements times
 
 A car is traction-limited while the grip at its driven tyres is an active constraint: its drivetrain asks for at least as much force at the road as those tyres can pass on, the Grip Limit. Exact equality counts. A car whose drivetrain asks for nothing (no throttle, neutral, Park, a shift) is not traction-limited, whatever the grip. Gear friction that helps to hold a car at rest (Gear Holding) is not something the drivetrain asks for. Being traction-limited does not mean that the wheels spin, or that torque was reduced.
 
-While it lasts, the motion depends on grip, resistance and the mass the road drives (undriven wheels included), not on engine or motor torque. Two cars with the same mass, undriven-wheel inertia, resistance, grip and starting speed keep equal speeds while both are traction-limited. See [R5](docs/research/R5-traction-limit.md) §4.
+While it lasts, the motion depends on grip, resistance and the mass the road drives (undriven wheels included), not on engine or motor torque. Two cars with the same mass, undriven-wheel inertia, resistance, grip and starting speed keep equal speeds while both are traction-limited and still deliver torque. See [R5](docs/research/R5-traction-limit.md) §4.
 
 *Avoid:* "limited" on its own; "wheels spinning".
 

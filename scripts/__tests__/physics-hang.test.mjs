@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-// Restarts the cars next to an event before every step, limit on, in every mode.
+// Places the cars next to an event before every second step or so, limit on, in every gear and mode.
 const DRIVE = `
   const [bundle, engine] = process.argv.slice(1);
   const { loadPhysicsFrom } = await import(bundle);
@@ -20,12 +20,15 @@ const DRIVE = `
   const u = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const inertia = { wheelsKgM2: 4, gearboxInputKgM2: 0.015, engineKgM2: 0.2, evRotorKgM2: 0.04 };
   for (let run = 0; run < 400; run++) {
+    const throttle = u(), pick = (...xs) => xs[Math.floor(xs.length * u())];
+    const gearSelector = pick('D', 'D', 'D', 'R', 'N', 'P');
+    const lockUp = (((800 + 2000 * throttle) * Math.PI) / 30 / (gearSelector === 'R' ? -11.9 : 13.3)) * 0.32;
     const store = createSimulationStore({
-      initialControls: { throttle: u(), gradePercent: 15 * u(), fieldWeakening: u() < 0.5 },
+      initialControls: { throttle, gradePercent: 15 * u(), fieldWeakening: u() < 0.5, gearSelector, iceGearMode: pick('auto', 'auto', 'locked-4th'), iceClutchMode: pick('auto-slip', 'auto-slip', 'locked-clutch') },
       params: { ...(u() < 0.5 ? { inertia } : {}), traction: { enabled: true, frictionCoefficient: 1.5 * u() ** 2, evDrivenAxleShare: u(), iceDrivenAxleShare: u() } },
     });
     for (let i = 0; i < 20; i++) {
-      if (u() < 0.5) store.setVehicleSpeed([0, 7.056, 15.62, 16.755, 24.7][Math.floor(5 * u())] + 0.1 * (u() - 0.5));
+      if (u() < 0.5) store.setVehicleSpeed(pick(0, lockUp, lockUp, 15.62, 16.755, -16.755, 24.7, 67.02) + 0.1 * (u() - 0.5));
       store.step(0.1 * u());
     }
   }

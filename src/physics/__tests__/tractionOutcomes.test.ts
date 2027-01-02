@@ -79,6 +79,18 @@ describe('0 to 50 km/h: the four teaching cases', () => {
     expect(winner === 'ice' ? lead : -lead).toBeGreaterThan(1e-3);
   });
 
+  it('two traction-limited cars are not equal once one of them has no torque left to cut', () => {
+    const store = limited({ friction: 0.05, inertia: ILLUSTRATIVE, controls: { gradePercent: 15 } });
+    store.setVehicleSpeed(12);
+    store.step();
+    const { ice, ev } = store.getMutableState();
+    expect(CARS.map((car) => view(store, car).isTractionLimited)).toEqual([true, true]);
+    expect(ice.engineTorqueNm).toBe(0);
+    expect(ev.motorTorqueNm).toBeGreaterThan(10);
+    expect(ice.accelerationMps2).toBeCloseTo(-1.3146, 4);
+    expect(ev.accelerationMps2).toBeCloseTo(-1.3476, 4);
+  });
+
   it('at any grip the tie ends at the first upshift, 56.2 km/h', () => {
     const store = limited({ share: 0.3 });
     const { ice, ev } = store.getMutableState();
@@ -94,8 +106,8 @@ describe('0 to 50 km/h: the four teaching cases', () => {
 
 describe('whole runs against a separate simulator', () => {
   // Share 0.60. Seconds to 50 km/h, 100 km/h and 400 m, from the Python simulator of the design
-  // evidence: another integration method (Runge-Kutta), its own constants, and a limit found by
-  // searching for the torque at which the road force meets the grip.
+  // evidence (not in the repository): another integration method (Runge-Kutta), its own constants, and a limit found by
+  // searching for the torque at which the road force meets the grip. A reviewer's simulator gives the same.
   it.each([
     ['ice', 0.5, false, 4.9429, 10.7032, 17.6235],
     ['ev', 0.5, false, 4.9429, 10.0546, 17.1232],

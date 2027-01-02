@@ -136,6 +136,17 @@ it('a shift that ends and an upshift that starts inside one step: the view shows
   expect(view(store, 'ice').intervalS).toBeLessThan(0.049);
 });
 
+it('slowing down through the 18,000 rpm cliff, the motor readout is the limited torque too', () => {
+  const store = limited({ friction: 0.2, controls: { gradePercent: 15 } });
+  store.setVehicleSpeed(speedAt(18_000, EV_RATIO) + 0.01);
+  store.step();
+  const { ev } = store.getMutableState();
+  expect(ev.velocityMps).toBeLessThan(speedAt(18_000, EV_RATIO));
+  expect(ev.motorTorqueNm).toBeCloseTo((0.1 * W * Math.cos(Math.atan(0.15)) * R) / (EV_RATIO * 0.95), 6); // 59.91 of 100 N·m
+  expect(view(store, 'ev').requestedTorqueNm).toBeCloseTo(100, 9);
+  expect(view(store, 'ev').isTractionLimited).toBe(true);
+});
+
 describe('halving the step halves the error', () => {
   const speeds = (build: () => SimulationStore, seconds: number, car: 'ice' | 'ev'): number[] =>
     [240, 480, 960, 1_920].map((hz) => {
@@ -234,7 +245,7 @@ it('the flag changes without a new UI snapshot', () => {
   expect(seen).toContain('false,false>true,true');
 });
 
-it('limit off: no view, and the same run as a store that never heard of it', () => {
+it('limit switched off in words or left out: the same run, and no view', () => {
   const off = createSimulationStore({ initialControls: { throttle: 1 }, params: { traction: { enabled: false } } });
   const plain = createSimulationStore({ initialControls: { throttle: 1 } });
   for (let i = 0; i < 300; i++) for (const store of [off, plain]) store.step();

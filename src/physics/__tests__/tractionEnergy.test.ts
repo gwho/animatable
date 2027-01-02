@@ -60,7 +60,7 @@ describe.each([
 });
 
 describe('work of a limited car', () => {
-  it('no step gives a limited car more wheel work than the same car without the limit', () => {
+  it('at the same speed, a limited car gets no more wheel work than the same car without the limit', () => {
     for (const v of [0, 2, 9, 20]) {
       const run = (friction: number, share: number): SimulationStore => {
         const store = limited({ friction, share });
