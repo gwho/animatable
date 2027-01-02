@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore } from '../index';
-import { MASS, speedAt } from './inertiaOracle';
-import { CARS, DT, FIRST, ROLLING, W, drag, limited, neighbour, view } from './tractionSetup';
+import { ILLUSTRATIVE, MASS, R, speedAt } from './inertiaOracle';
+import { CARS, DT, FIRST, HALF_WHEELS, ROLLING, W, drag, limited, neighbour, view } from './tractionSetup';
 
 describe('EV launch, worked example 1', () => {
   // Grip 0.9 × 0.50 × 16,186.5 = 7,283.925 N, below the 400 × 9 × 0.95 / 0.32 = 10,687.5 N asked for.
@@ -157,5 +157,72 @@ describe('ICE launch, worked example 2', () => {
       free.step();
       expect(grippy.getMutableState().ice).toEqual(free.getMutableState().ice);
     }
+  });
+});
+
+describe('with illustrative inertias', () => {
+  const GRIP = 7_283.925;
+  /** Parts in front of the gears as mass at the tyre (kg): rotor; gearbox input and engine in first. */
+  const ROTOR = (0.04 * 9 ** 2) / R ** 2;
+  const LOCKED_FIRST = (0.215 * 13.3 ** 2) / R ** 2;
+
+  it('worked example 3, ICE just after lock-up at 7.06 m/s: the wheels get 7,366.6 N and the engine makes 239.3 N·m', () => {
+    const store = limited({ inertia: ILLUSTRATIVE });
+    store.setVehicleSpeed(7.06);
+    store.step();
+    const a = (GRIP - drag(7.06) - ROLLING) / (MASS + HALF_WHEELS);
+    expect(a).toBeCloseTo(4.235, 3);
+    const { ice } = store.getMutableState();
+    expect(ice.clutchState).toBe('locked');
+    expect(ice.accelerationMps2).toBeCloseTo(a, 9);
+    expect(view(store, 'ice').roadN).toBeCloseTo(GRIP, 6);
+    expect(view(store, 'ice').deliveredN).toBeCloseTo(GRIP + HALF_WHEELS * a, 6);
+    expect(view(store, 'ice').deliveredN).toBeCloseTo(7_366.6, 1);
+    // What spins up the engine and the gearbox input never crosses the gears, so it pays no gear loss.
+    expect(ice.engineTorqueNm).toBeCloseTo(((GRIP + HALF_WHEELS * a) / 0.88 + LOCKED_FIRST * a) * (R / 13.3), 6);
+    expect(ice.engineTorqueNm).toBeCloseTo(239.3, 1);
+  });
+
+  it('worked example 5, the same car with grip to spare: 9,642 N at the wheels, 9,533 N at the road', () => {
+    const store = limited({ inertia: ILLUSTRATIVE, friction: 5, share: 1 });
+    store.setVehicleSpeed(7.06);
+    store.step();
+    const ice = view(store, 'ice');
+    expect(ice.isTractionLimited).toBe(false);
+    expect(Math.round(ice.deliveredN)).toBe(9_642);
+    expect(Math.round(ice.roadN)).toBe(9_533);
+    expect(ice.requestedN).toBe(ice.deliveredN);
+  });
+
+  it('EV launch: the motor also spins up its rotor, and the tyres still pass on exactly the grip', () => {
+    const store = limited({ inertia: ILLUSTRATIVE });
+    store.step();
+    const a = (GRIP - ROLLING) / (MASS + HALF_WHEELS);
+    expect(view(store, 'ev').roadN).toBeCloseTo(GRIP, 6);
+    expect(store.getMutableState().ev.motorTorqueNm).toBeCloseTo(((GRIP + HALF_WHEELS * a) / 0.95 + ROTOR * a) * (R / 9), 6);
+    expect(store.getMutableState().ice.accelerationMps2).toBeCloseTo(a, 9); // no wheel difference between limited cars
+  });
+
+  it('what was asked is the force the unlimited car would have had at the wheels', () => {
+    for (const v of [0, 3, 7.06, 11]) {
+      const store = limited({ inertia: ILLUSTRATIVE });
+      const free = createSimulationStore({ initialControls: { throttle: 1 }, params: { inertia: ILLUSTRATIVE } });
+      for (const s of [store, free]) {
+        s.setVehicleSpeed(v);
+        s.step();
+      }
+      for (const car of CARS) expect(view(store, car).requestedN).toBeCloseTo(free.getMutableState()[car].wheelTorqueNm / R, 6);
+    }
+  });
+
+  it('inertia alone can overload the tyres: the torque is cut to zero, never below, and the view says so', () => {
+    // At 30 m/s the slowing wheels and rotor push harder than friction 0.001 allows.
+    const store = limited({ inertia: ILLUSTRATIVE, friction: 0.001, controls: { throttle: 0.2 } });
+    store.setVehicleSpeed(30);
+    store.step();
+    const ev = view(store, 'ev');
+    expect(store.getMutableState().ev.motorTorqueNm).toBe(0);
+    expect(ev.isTractionLimited).toBe(true);
+    expect(ev.roadN).toBeGreaterThan(ev.gripLimitN);
   });
 });
