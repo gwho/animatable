@@ -3,7 +3,7 @@
  * Expected values are worked out by hand in the design paper (§8) and repeated in the comments.
  */
 import { describe, expect, it } from 'vitest';
-import { createSimulationStore } from '../index';
+import { createSimulationStore, type SimulationStore } from '../index';
 import { EV_RATIO, ILLUSTRATIVE, MASS, R, speedAt } from './inertiaOracle';
 import { CARS, DT, FIRST, HALF_WHEELS, ROLLING, W, drag, limited, neighbour, view } from './tractionSetup';
 
@@ -385,5 +385,127 @@ describe('EV torque cliff (field weakening off): both sides of it are limited', 
     expect(store.getMutableState().ev.velocityMps).toBeCloseTo(CLIFF + 0.001 - ((drag(CLIFF + 0.001) + ROLLING) / MASS) * DT, 9);
     expect(store.getMutableState().ev.isBoundaryHeld).toBe(false);
     expect(view(store, 'ev').intervalS).toBe(DT);
+  });
+});
+
+describe('what the view describes, and when', () => {
+  const SHIFT = speedAt(6_200, FIRST);
+  const nothingAsked = { requestedTorqueNm: 0, isTractionLimited: false };
+
+  it('before the first step: length 0 and all zero', () => {
+    for (const car of CARS) {
+      expect({ ...view(limited(), car) }).toEqual({ requestedN: 0, deliveredN: 0, roadN: 0, gripLimitN: 0, requestedTorqueNm: 0, isTractionLimited: false, intervalS: 0 });
+    }
+  });
+
+  it.each([
+    ['Reset', (s: SimulationStore) => s.reset()],
+    ['a speed jump', (s: SimulationStore) => s.setVehicleSpeed(3)],
+  ])('%s clears it, also for listeners, until the next step', (_, act) => {
+    const store = limited({ inertia: ILLUSTRATIVE });
+    for (let i = 0; i < 5; i++) store.step();
+    const heard: number[] = [];
+    store.subscribeStep(() => heard.push(view(store, 'ev').intervalS));
+    act(store);
+    for (const car of CARS) expect({ ...view(store, car) }).toEqual({ ...view(limited(), car) });
+    store.step();
+    expect(heard.at(-1)).toBe(DT);
+    expect(heard.slice(0, -1).every((length) => length === 0)).toBe(true);
+  });
+
+  it('a control change leaves it alone until the next step', () => {
+    const store = limited();
+    store.step();
+    const before = CARS.map((car) => ({ ...view(store, car) }));
+    store.setThrottle(0.05);
+    store.setGrade(12);
+    store.setGearSelector('N');
+    expect(CARS.map((car) => ({ ...view(store, car) }))).toEqual(before);
+    store.step();
+    expect(view(store, 'ev')).toMatchObject(nothingAsked);
+    expect(view(store, 'ev').gripLimitN).toBeCloseTo((0.45 * W) / Math.hypot(1, 0.12), 6);
+  });
+
+  it('an upshift that starts inside the step: it shows the shift, not the pull before it', () => {
+    const store = limited({ inertia: ILLUSTRATIVE });
+    store.setVehicleSpeed(SHIFT - 0.02);
+    store.step();
+    const ice = view(store, 'ice');
+    expect(store.getMutableState().ice.isShifting).toBe(true);
+    expect(ice).toMatchObject({ ...nothingAsked, requestedN: 0, deliveredN: 0 });
+    expect(ice.intervalS).toBeLessThan(DT);
+    expect(ice.roadN).toBeCloseTo((HALF_WHEELS * (drag(SHIFT) + ROLLING)) / (MASS + 2 * HALF_WHEELS), 3); // the slowing wheels push
+    expect(store.getEnergyLedger().ice.tractiveWorkJ).toBeGreaterThan(100); // the pull is in the ledger
+  });
+
+  it('during the shift nothing is asked for; when it ends the limit is back', () => {
+    const store = limited({ share: 0.2 });
+    store.setVehicleSpeed(SHIFT - 0.02);
+    const during: boolean[] = [];
+    for (let i = 0; i < 40; i++) {
+      store.step();
+      if (store.getMutableState().ice.gear === 2) break;
+      during.push(view(store, 'ice').isTractionLimited);
+    }
+    expect(during.length).toBeGreaterThan(15);
+    expect(during).not.toContain(true);
+    expect(view(store, 'ice').isTractionLimited).toBe(true);
+    expect(view(store, 'ice').roadN).toBeCloseTo(0.18 * W, 6);
+  });
+
+  it.each(['N', 'P'] as const)('%s asks for nothing', (gearSelector) => {
+    const store = limited({ friction: 0.1, controls: { gearSelector, gradePercent: 10 } });
+    store.step();
+    for (const car of CARS) expect(view(store, car)).toMatchObject({ ...nothingAsked, requestedN: 0, deliveredN: 0, intervalS: DT });
+  });
+
+  it('a refused gear and a stalled engine ask for nothing', () => {
+    const refused = limited({ friction: 0.1 });
+    refused.setVehicleSpeed(20);
+    refused.setGearSelector('R');
+    refused.step();
+    for (const car of CARS) expect(view(refused, car)).toMatchObject(nothingAsked);
+
+    const stalled = limited({ friction: 0.1, controls: { iceClutchMode: 'locked-clutch' } });
+    stalled.setVehicleSpeed(1);
+    stalled.step();
+    expect(stalled.getMutableState().ice.isStalled).toBe(true);
+    expect(view(stalled, 'ice')).toMatchObject(nothingAsked);
+  });
+
+  it.each([
+    ['upshift onset', 'ice', SHIFT - 0.02, {}],
+    ['clutch lock-up', 'ice', speedAt(2_800, FIRST) - 0.02, {}],
+    ['torque cliff', 'ev', speedAt(4_500, EV_RATIO) - 0.02, { fieldWeakening: false }],
+  ] as const)('%s inside a step: same view as stepping to the event and then the rest', (_, car, speed, controls) => {
+    const build = () => {
+      const store = limited({ inertia: ILLUSTRATIVE, controls });
+      store.setVehicleSpeed(speed);
+      return store;
+    };
+    const whole = build();
+    whole.step();
+    const rest = view(whole, car).intervalS;
+    expect(rest).toBeGreaterThan(0);
+    expect(rest).toBeLessThan(DT);
+    const twoSteps = build();
+    twoSteps.step(DT - rest);
+    twoSteps.step(rest);
+    for (const field of ['requestedN', 'deliveredN', 'roadN', 'gripLimitN', 'requestedTorqueNm', 'intervalS'] as const) {
+      expect(Math.abs(view(whole, car)[field] - view(twoSteps, car)[field])).toBeLessThan(1e-5 * (1 + Math.abs(view(twoSteps, car)[field])));
+    }
+    expect(view(whole, car).isTractionLimited).toBe(view(twoSteps, car).isTractionLimited);
+  });
+
+  it('two stores never share a reading', () => {
+    const run = (store: SimulationStore) => {
+      for (let i = 0; i < 60; i++) store.step();
+      return CARS.map((car) => ({ ...view(store, car) }));
+    };
+    const settings = [{ share: 0.3 }, { share: 0.6, inertia: ILLUSTRATIVE, controls: { gradePercent: 14 } }];
+    const alone = settings.map((setup) => run(limited(setup)));
+    const pair = settings.map((setup) => limited(setup));
+    for (let i = 0; i < 60; i++) for (const store of pair) store.step();
+    expect(pair.map((store) => CARS.map((car) => ({ ...view(store, car) })))).toEqual(alone);
   });
 });
