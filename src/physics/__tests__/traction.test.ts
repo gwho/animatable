@@ -363,8 +363,11 @@ describe('EV torque cliff (field weakening off): both sides of it are limited', 
     expect(ev.requestedN).toBeCloseTo(0.95 * (11_250 - rotor * free), 6);
   });
 
-  it('held at it: the motor, not the tyres, sets the force, so the car is not traction-limited', () => {
-    const store = limited({ inertia: ILLUSTRATIVE, controls: { fieldWeakening: false } });
+  it.each([
+    ['too little grip for the motor’s pull', 0.5],
+    ['grip to spare', 1],
+  ])('held at it with %s: the motor, not the tyres, sets the force, so the car is not traction-limited', (_, share) => {
+    const store = limited({ share, inertia: ILLUSTRATIVE, controls: { fieldWeakening: false } });
     store.setVehicleSpeed(CLIFF - 0.02);
     store.step();
     store.step();

@@ -211,12 +211,16 @@ const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * Mutants shown to be equivalent (no observable behaviour can differ), each with
- * its justification. Empty: M8 was re-assessed as not equivalent (Wave 2 retro W2-2),
+ * its justification. M8 was re-assessed as not equivalent (Wave 2 retro W2-2),
  * and M41 (event cap 4 → 1), once thought equivalent, is not: a shift already
  * running can end inside a step that then reaches the next onset (owner's
  * reproduction on 9732d36; test in eventBoundaries.test.ts).
  */
-export const EQUIVALENT = {};
+export const EQUIVALENT = {
+  // Beyond either cliff the motor gives 0 N·m (powertrains.ts, both modes), and 0 is never limited.
+  // The line stays, so that a motor with torque left beyond its cliff cannot slip past the limit.
+  M122: 'the torque beyond the cliff is 0 in both modes, and a request of 0 passes the limiter unchanged',
+};
 
 /**
  * Classifies one Vitest JSON report (or its absence) into the R20.7 classes.
