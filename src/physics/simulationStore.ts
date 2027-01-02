@@ -38,7 +38,7 @@ import {
   type ClutchCrossing,
   type IceDrivetrainInput,
 } from './drivetrain';
-import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS, signWithDeadband, ZERO_VELOCITY_EPSILON } from './math';
+import { clamp, clamp01, finiteOr, TWO_PI, wrapAngle, rpmToRadPerS, ZERO_VELOCITY_EPSILON } from './math';
 import { EV_POLE_PAIRS, ICE_IDLE_RPM, getEvElectromagneticsAtTorque, getEvTorqueDiscontinuity } from './powertrains';
 import type {
   EvVehicleState,
@@ -359,10 +359,18 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const evTraction = createTractionLimiter(params, 'ev');
   const iceTraction = createTractionLimiter(params, 'ice');
   const tractionView: TractionView | null = iceTraction && evTraction && Object.freeze({ ice: iceTraction.reading, ev: evTraction.reading });
-  const evHeadingForces = createForceBreakdown(); // scratch
   /** The EV at the start of the step, and on either side of its torque cliff. */
   const evAnswers = { start: createTractionAnswer(), inside: createTractionAnswer(), outside: createTractionAnswer() };
   const iceAnswer = createTractionAnswer();
+  if (evTraction) {
+    // A step that reaches the torque cliff continues with the torque of either side, so both are
+    // cut there, for the speed and direction it arrives with. `evBoundary` keeps the motor torques asked for.
+    evBoundary.onReached = (vb) => {
+      const cut = (nm: number, answer: TractionAnswer): number => evTraction.limit(nm, vb, state.controls.gradePercent, evGears.gearedMassKg, answer);
+      evBoundary.insideWheelTorqueNm = cut(evBoundary.insideWheelTorqueNm, evAnswers.inside);
+      evBoundary.outsideWheelTorqueNm = cut(evBoundary.outsideWheelTorqueNm, evAnswers.outside);
+    };
+  }
   const limitIceTorque = iceTraction
     ? (requestedNm: number, drivetrain: Readonly<IceDrivetrainState>): number => {
         const { ice, controls } = state;
@@ -450,19 +458,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
   /**
    * Cuts the EV's torque to what the tyres take, and makes the motor readouts show the cut.
-   * The wheel torques on both sides of the cliff are cut too, each at the cliff speed, since
-   * the step may continue with either: the cliff ahead of the car, which at rest depends on
-   * the way the cut torque sends it. `evBoundary` keeps the motor torques asked for.
    */
   function limitEvTorque(limiter: TractionLimiter, requestedNm: number, selector: GearSelector): number {
     const { ev, controls: c } = state;
-    const limit = (nm: number, v: number, answer: TractionAnswer): number => limiter.limit(nm, v, c.gradePercent, evGears.gearedMassKg, answer);
-    const deliveredNm = limit(requestedNm, ev.velocityMps, evAnswers.start);
-    const heading = signWithDeadband(ev.velocityMps)
-      || computeLongitudinalForces(deliveredNm, 0, c.gradePercent, params.vehicle, evHeadingForces, evMassKg, evGears).accelerationMps2;
-    const cliffMps = heading < 0 ? -evBoundary.speedMps : evBoundary.speedMps;
-    evBoundary.insideWheelTorqueNm = limit(evBoundary.insideWheelTorqueNm, cliffMps, evAnswers.inside);
-    evBoundary.outsideWheelTorqueNm = limit(evBoundary.outsideWheelTorqueNm, cliffMps, evAnswers.outside);
+    const deliveredNm = limiter.limit(requestedNm, ev.velocityMps, c.gradePercent, evGears.gearedMassKg, evAnswers.start);
     if (deliveredNm !== requestedNm) {
       ev.motorTorqueNm = evMotorTorqueNm(deliveredNm, selectorDirection(selector));
       ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, ev.motorTorqueNm, c.fieldWeakening);

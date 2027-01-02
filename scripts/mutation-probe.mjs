@@ -82,7 +82,7 @@ export const MUTANTS = [
  ['M41 ICE event cap 4->1', 'simulationStore.ts', 'const MAX_ICE_EVENTS_PER_STEP = 4;', 'const MAX_ICE_EVENTS_PER_STEP = 1;'],
  ['M42 upshift onset s<=dt -> s<dt', 'simulationStore.ts', 'return s <= input.dt ? s : Infinity;', 'return s < input.dt ? s : Infinity;'],
  ['M43 repelling tie-break -> outside', 'vehicleDynamics.ts', "if (s * fIn < 0 && s * fOut > 0) return 'inside';", "if (s * fIn < 0 && s * fOut > 0) return 'outside';"],
- ['M44 starting-on-boundary check removed', 'vehicleDynamics.ts', 'if (v0 === vbAbs || v0 === -vbAbs) {', 'if (false) {'],
+  ['M44 starting-on-boundary check removed', 'vehicleDynamics.ts', 'if ((v0 === vbAbs || v0 === -vbAbs) && hasJumpAt(boundary, v0)) {', 'if (false) {'],
  ['M45 slide remainder distance halved', 'vehicleDynamics.ts', 'const dx2 = vb * rem;', 'const dx2 = 0.5 * vb * rem;'],
  ['M46 ledger rolling work drops dx', 'energyLedger.ts', 'ledger.rollingWorkJ += forces.rollingN * dx;', 'ledger.rollingWorkJ += forces.rollingN;'],
  ['M47 ledger driveline loss sign', 'driveline.ts', 'wheelWorkJ * (1 / efficiency - 1)', 'wheelWorkJ * (1 - 1 / efficiency)'],
@@ -164,10 +164,10 @@ export const MUTANTS = [
  ['M118 engine readout shows the torque asked for', 'drivetrain.ts', 'engineTorque = deliveredNm / (ratio * ICE_DRIVETRAIN_EFFICIENCY * direction);', ''],
  ['M119 limit uses the mass from before the clutch decision', 'simulationStore.ts', 'gearedMassKg(params, coupledKg), iceAnswer', 'iceGears.gearedMassKg, iceAnswer'],
  ['M120 event probe without the limit', 'simulationStore.ts', 'stepIceDrivetrain(iceProbe, input)', 'stepIceDrivetrain(iceProbe, { ...input, limitWheelTorque: undefined })'],
- ['M121 below the cliff not limited', 'simulationStore.ts', 'evBoundary.insideWheelTorqueNm = limit(evBoundary.insideWheelTorqueNm, cliffMps, evAnswers.inside);', ''],
- ['M122 above the cliff not limited', 'simulationStore.ts', 'evBoundary.outsideWheelTorqueNm = limit(evBoundary.outsideWheelTorqueNm, cliffMps, evAnswers.outside);', ''],
- ['M123 cliff limited at the speed of the step’s start', 'simulationStore.ts', 'cliffMps, evAnswers.inside', 'ev.velocityMps, evAnswers.inside'],
- ['M124 from rest always the forward cliff', 'simulationStore.ts', 'const cliffMps = heading < 0', 'const cliffMps = ev.velocityMps < 0'],
+  ['M121 below the cliff not limited', 'simulationStore.ts', 'evBoundary.insideWheelTorqueNm = cut(evBoundary.insideWheelTorqueNm, evAnswers.inside);', ''],
+  ['M122 above the cliff not limited', 'simulationStore.ts', 'evBoundary.outsideWheelTorqueNm = cut(evBoundary.outsideWheelTorqueNm, evAnswers.outside);', ''],
+  ['M123 cliff limited at the speed of the step’s start', 'simulationStore.ts', 'evTraction.limit(nm, vb,', 'evTraction.limit(nm, state.ev.velocityMps,'],
+  ['M124 always the forward cliff', 'simulationStore.ts', 'evTraction.limit(nm, vb,', 'evTraction.limit(nm, Math.abs(vb),'],
  ['M125 motor readout shows the torque asked for', 'simulationStore.ts', 'ev.motorTorqueNm = evMotorTorqueNm(deliveredNm, selectorDirection(selector));', ''],
  ['M126 motor current from the torque asked for', 'simulationStore.ts', 'getEvElectromagneticsAtTorque(ev.motorRpm, ev.motorTorqueNm, c.fieldWeakening)', 'ev.em'],
  ['M127 after the cliff the motor readout is not cut', 'simulationStore.ts', "const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited ? evMotorTorqueNm(res.wheelTorqueNm, selectorDirection(selector)) : requestedNm;", 'const torque = requestedNm;'],
@@ -182,7 +182,7 @@ export const MUTANTS = [
  ['M136 ICE view claims the whole step', 'simulationStore.ts', 'iceGears.gearedMassKg, h);', 'iceGears.gearedMassKg, dt);'],
  ['M137 limit applied while switched off', 'traction.ts', 'if (!traction.enabled) return null;', ''],
  ['M138 after the 18,000 rpm cliff the motor readout is not cut', 'simulationStore.ts', "const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited", "const torque = !c.fieldWeakening && evAnswers[inside ? 'inside' : 'outside'].isLimited"],
- ['M139 cliff ahead from the torque asked for', 'simulationStore.ts', 'computeLongitudinalForces(deliveredNm, 0,', 'computeLongitudinalForces(requestedNm, 0,'],
+  ['M139 cliff torque asked for at the start speed, not at the cliff', 'vehicleDynamics.ts', 'hasJumpAt(boundary, vb)) return', 'hasJumpAt(boundary, v0)) return'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */

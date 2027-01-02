@@ -187,6 +187,11 @@ export interface TractiveBoundary {
   insideWheelTorqueNm: number;
   /** Wheel torque on the outside limit, |v| → v_b from above (Nm). */
   outsideWheelTorqueNm: number;
+  /**
+   * Called only when the step has reached the boundary at the signed speed `vb`, before its wheel
+   * torques are used: it may still cut them (traction limit, ADR 0014).
+   */
+  onReached?: ((vb: number) => void) | undefined;
 }
 
 /**
@@ -259,6 +264,12 @@ function sideTorque(boundary: Readonly<TractiveBoundary>, rule: 'inside' | 'outs
   return rule === 'inside' ? boundary.insideWheelTorqueNm : boundary.outsideWheelTorqueNm;
 }
 
+/** Whether a jump is left at `vb` once the boundary has had its say about the torques there. */
+function hasJumpAt(boundary: Readonly<TractiveBoundary>, vb: number): boolean {
+  boundary.onReached?.(vb);
+  return boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;
+}
+
 /** Road load at a non-zero speed: every force term except traction (N). */
 function roadLoadN(velocityMps: number, gradePercent: number, params: Readonly<VehicleParams>, out: ForceBreakdown): number {
   return computeLongitudinalForces(0, velocityMps, gradePercent, params, out).netN;
@@ -327,7 +338,7 @@ export function integrateLongitudinalWithBoundary(
 
   if (hasJump) {
     // Both boundaries, +v_b and −v_b, checked without allocating (hot path).
-    if (v0 === vbAbs || v0 === -vbAbs) {
+    if ((v0 === vbAbs || v0 === -vbAbs) && hasJumpAt(boundary, v0)) {
       return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
     const a0 = f0.accelerationMps2;
@@ -336,7 +347,7 @@ export function integrateLongitudinalWithBoundary(
       // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
       const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
       // Turning round stops the car at 0 first, so it cannot reach the far cliff in this step (#137).
-      if (vb !== 0 && signWithDeadband(v0) * vb >= 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
+      if (vb !== 0 && signWithDeadband(v0) * vb >= 0 && hasJumpAt(boundary, vb)) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
   }
 

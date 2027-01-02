@@ -499,6 +499,8 @@ export interface EvWheelBoundary {
   boundaryRpm: number;
   insideMotorTorqueNm: number;
   outsideMotorTorqueNm: number;
+  /** See `TractiveBoundary`. */
+  onReached?: ((vb: number) => void) | undefined;
 }
 
 export function createEvWheelBoundary(): EvWheelBoundary {
