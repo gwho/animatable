@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore } from '../index';
-import { ILLUSTRATIVE, MASS, R, speedAt } from './inertiaOracle';
+import { EV_RATIO, ILLUSTRATIVE, MASS, R, speedAt } from './inertiaOracle';
 import { CARS, DT, FIRST, HALF_WHEELS, ROLLING, W, drag, limited, neighbour, view } from './tractionSetup';
 
 describe('EV launch, worked example 1', () => {
@@ -329,5 +329,61 @@ describe('reverse, grades and rolling back', () => {
         expect(store.getMutableState()[car].velocityMps).toBeGreaterThan(1);
       }
     });
+  });
+});
+
+describe('EV torque cliff (field weakening off): both sides of it are limited', () => {
+  const CLIFF = speedAt(4_500, EV_RATIO); // 16.755 m/s; 400 N·m up to it, nothing beyond
+  const ROTOR = (0.04 * 9 ** 2) / R ** 2;
+
+  it.each([
+    ['no inertias', {}, 0, 0],
+    ['illustrative inertias', ILLUSTRATIVE, HALF_WHEELS, ROTOR],
+  ])('%s, slowing down through it on a hill of 15 in 100: the motor comes back at the grip limit, not at 400 N·m', (_, inertia, half, rotor) => {
+    const store = limited({ friction: 1, share: 0.1, inertia, controls: { gradePercent: 15, fieldWeakening: false } });
+    store.setVehicleSpeed(CLIFF + 0.005);
+    store.step();
+    const cos = Math.cos(Math.atan(0.15));
+    const grip = 0.1 * W * cos;
+    const against = drag(CLIFF) + (0.012 + 0.15) * W * cos;
+    const a = (grip - against) / (MASS + half);
+    const ev = view(store, 'ev');
+    expect(ev.intervalS).toBeGreaterThan(0);
+    expect(ev.intervalS).toBeLessThan(DT); // the step was cut at the cliff
+    expect(ev.roadN).toBeCloseTo(grip, 3);
+    expect(ev.deliveredN).toBeCloseTo(grip + half * a, 3);
+    expect(ev.isTractionLimited).toBe(true);
+    const { ev: car } = store.getMutableState();
+    expect(car.motorTorqueNm).toBeCloseTo(((grip + half * a) / 0.95 + rotor * a) * (R / 9), 6);
+    expect(car.em.torqueNm).toBe(car.motorTorqueNm);
+    expect(car.requestedTorqueNm).toBe(400);
+    expect(ev.requestedTorqueNm).toBe(400);
+    // Uncut: 11,250 N before the gears, of which the rotor keeps its share.
+    const free = (0.95 * 11_250 - against) / (MASS + 2 * half + 0.95 * rotor);
+    expect(ev.requestedN).toBeCloseTo(0.95 * (11_250 - rotor * free), 6);
+  });
+
+  it('held at it: the motor, not the tyres, sets the force, so the car is not traction-limited', () => {
+    const store = limited({ inertia: ILLUSTRATIVE, controls: { fieldWeakening: false } });
+    store.setVehicleSpeed(CLIFF - 0.02);
+    store.step();
+    store.step();
+    const ev = view(store, 'ev');
+    expect(store.getMutableState().ev.isBoundaryHeld).toBe(true);
+    expect(ev.isTractionLimited).toBe(false);
+    expect(ev.deliveredN).toBeCloseTo(drag(CLIFF) + ROLLING, 6);
+    expect(ev.roadN).toBeCloseTo(drag(CLIFF) + ROLLING, 6);
+    const free = (0.95 * 11_250 - drag(CLIFF) - ROLLING) / (MASS + 2 * HALF_WHEELS + 0.95 * ROTOR);
+    expect(ev.requestedN).toBeCloseTo(0.95 * (11_250 - ROTOR * free), 6); // still asking for 400 N·m
+    expect(ev.requestedTorqueNm).toBe(400);
+  });
+
+  it('with no friction both sides give nothing, so there is no cliff to hold at and the car coasts through', () => {
+    const store = limited({ friction: 0, controls: { fieldWeakening: false } });
+    store.setVehicleSpeed(CLIFF + 0.001);
+    store.step();
+    expect(store.getMutableState().ev.velocityMps).toBeCloseTo(CLIFF + 0.001 - ((drag(CLIFF + 0.001) + ROLLING) / MASS) * DT, 9);
+    expect(store.getMutableState().ev.isBoundaryHeld).toBe(false);
+    expect(view(store, 'ev').intervalS).toBe(DT);
   });
 });
