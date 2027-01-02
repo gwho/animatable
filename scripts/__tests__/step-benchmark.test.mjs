@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RULES, compare, decide, evaluate, lowerQuartile, makeRng, spread, tailExcess } from '../lib/step-benchmark.mjs';
+import { RULES, blockExcess, compare, decide, evaluate, lowerQuartile, makeRng, processExcess, spread } from '../lib/step-benchmark.mjs';
 
 /** One process: 20 timed blocks. `slow` gives how many of them are `by` times slower. */
 const process_ = (ns, { slow = 0, by = 1 } = {}) => Array.from({ length: 20 }, (_, i) => (i < slow ? ns * by : ns));
@@ -47,9 +47,11 @@ test('the two budgets are separate, and +20 % and +45 % are over them', () => {
 test('invalid: the baseline differs from itself, or a planted 20 % is read too low or too high', () => {
   for (const over of [{ control: build(1060, { seed: 2 }) }, { control: build(940, { seed: 2 }) }, { planted: build(1140, { seed: 3 }) }, { planted: build(1260, { seed: 3 }) }]) assert.equal(verdict(quiet(over)).verdict, 'INVALID');
 });
-test('invalid: the control trips the tail check, so the check cannot judge the candidate', () => {
+test('invalid: the control trips either safeguard, so the safeguard cannot judge the candidate', () => {
   const r = verdict(quiet({ control: build(1000, { every: 4, by: 1.6, seed: 2 }) }));
-  assert.equal(r.verdict, 'INVALID'); assert.match(r.reason, /tail/);
+  assert.equal(r.verdict, 'INVALID'); assert.match(r.reason, /control processes/);
+  const pauses = build(1000, { seed: 2 }).map((b) => b.map((x, i) => (i < 3 ? x * 1.5 : x))), p = verdict(quiet({ control: pauses }));
+  assert.equal(p.verdict, 'INVALID'); assert.match(p.reason, /control blocks/);
 });
 test('an invalid attempt never reads or reports the candidate', () => {
   const raw = quiet({ control: build(1100, { seed: 2 }) });
@@ -60,16 +62,22 @@ test('an invalid attempt never reads or reports the candidate', () => {
 test('a slowdown in a quarter of the processes passes the quartile but is suspicious', () => {
   const r = verdict(quiet({ off: build(1000, { every: 4, by: 1.6, seed: 4 }) }));
   assert.ok(r.results.off.high < 1.15);
-  assert.equal(r.verdict, 'SUSPICIOUS'); assert.match(r.reason, /off.*tail/);
+  assert.equal(r.verdict, 'SUSPICIOUS'); assert.match(r.reason, /^off processes/);
 });
 test('a slowdown in a quarter of the blocks of every process is suspicious too', () => {
   const off = build(1000, { seed: 4 }).map((b) => b.map((x, i) => (i < 5 ? x * 1.6 : x)));
   assert.equal(verdict(quiet({ off })).verdict, 'SUSPICIOUS');
 });
+test('pauses inside processes are seen apart from slow processes, so noisy neighbours cannot hide them', () => {
+  const noisy = (seed, by = 1) => build(1000, { every: 3, by: 1.5, seed }).map((b) => b.map((x, i) => (i < 3 ? x * by : x)));
+  const r = verdict({ base: noisy(1), control: noisy(2), planted: noisy(3).map((b) => b.map((x) => x * 1.2)), off: noisy(4, 1.5) });
+  assert.equal(r.verdict, 'SUSPICIOUS'); assert.match(r.reason, /^off blocks 0\.07/);
+  assert.ok(Math.abs(processExcess(noisy(1), noisy(4, 1.5))) < 0.02);
+});
 test('the mean alone over the budget is suspicious even when the tail is below its own limit', () => {
-  const off = build(1110, { every: 10, by: 1.9, seed: 4 });
+  const off = build(1120, { every: 12, by: 1.8, seed: 4 });
   const r = verdict(quiet({ off }));
-  assert.ok(tailExcess(quiet().base, off) < RULES.tailLimit);
+  assert.ok(processExcess(quiet().base, off) < RULES.processLimit);
   assert.equal(r.verdict, 'SUSPICIOUS'); assert.match(r.reason, /mean/);
 });
 test('the same share of slow processes in baseline and candidate is not suspicious', () => {
@@ -78,9 +86,9 @@ test('the same share of slow processes in baseline and candidate is not suspicio
 test('over budget is FAIL, not SUSPICIOUS', () => {
   assert.equal(verdict(quiet({ off: build(1300, { every: 4, by: 1.6, seed: 4 }) })).verdict, 'FAIL');
 });
-test('one frozen process cannot dominate the tail: its mean counts three quartiles at most', () => {
-  const off = build(1000, { seed: 4 }); off[0] = process_(1e9);
-  assert.ok(tailExcess(build(1000), off) < 0.03);
+test('one frozen process or block cannot dominate: each counts three times at most', () => {
+  const off = build(1000, { seed: 4 }); off[0] = process_(1e9); off[1] = process_(1000, { slow: 1, by: 1e9 });
+  assert.ok(processExcess(build(1000), off) < 0.03); assert.ok(blockExcess(build(1000), off) < 0.03);
 });
 test('the report names median, quartiles, share of slow processes and time per step', () => {
   const r = spread(build(1000, { every: 4, by: 1.5, noise: 0 }));

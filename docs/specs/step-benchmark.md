@@ -26,23 +26,24 @@ Let $m_{b,i}$ be the **median** of the 20 block times of build $b$ in round $i$,
 | **Primary: cost ratio** | $Q_b / Q_{base}$ |
 | Capped mean $A_b$ | Mean over the rounds of $\min(\bar m_{b,i},\ 3 Q_b)$ |
 | Mean ratio (safeguard) | $A_b / A_{base}$ |
-| Tail excess (safeguard) | $(A_b/Q_b) / (A_{base}/Q_{base}) - 1$: how much more the slow runs add than they add to the baseline |
+| Process excess (safeguard) | Time that slow **processes** add: $P_b$ = mean over the rounds of $\min(m_{b,i},\ 3Q_b)/Q_b$. Excess = $P_b/P_{base} - 1$ |
+| Block excess (safeguard) | Time that slow **blocks inside** processes add: $B_b$ = mean over the rounds of $\min(\bar m_{b,i}/m_{b,i},\ 3)$. Excess = $B_b/B_{base} - 1$. A process's own speed cancels here |
 | Bounds | One-sided 95 %: draw 80 **whole rounds** with replacement, 10,000 times, and work out the statistic each time. Lower and upper bound are the values at index $\lfloor 0.05·10{,}000 \rfloor$ and $\lfloor 0.95·10{,}000 \rfloor$ of the sorted results |
 | Pairing | By round, and only in the resampling: samples taken together stay together. The ratio is **not** a mean or median of paired ratios, because samples of one round are almost uncorrelated on the machines we use |
 | Slow-run proportion | Share of processes with $m_{b,i} > 1.25\,Q_b$. Reported only |
 
 **Why the lower quartile.** A whole process runs at one of two speeds, about 1.5 times apart, depending on what else the processor does. A median jumps when about half of the processes are slowed; the lower quartile does not until about three quarters are. It answers: how fast is the code when the processor is free?
 
-**What the lower quartile cannot see**, and why there is a second safeguard: a slowdown in fewer than three quarters of the processes, or in fewer than half of the blocks of a process.
+**What the lower quartile cannot see**, and why there are safeguards beside it: a slowdown in fewer than three quarters of the processes, or in fewer than half of the blocks of a process.
 
 ## Verdicts, in this order
 
 1. **INVALID** (attempt void): judged from `base`, `control` and `planted` **alone**. The code that judges validity is not handed the candidate's timings, and the report leaves them out.
    - Control: both bounds of the cost ratio within 1.00 ± 0.05.
    - Planted slowdown: both bounds within **1.20 ± 0.05**. This is the acceptable measurement error, fixed in advance.
-   - Control: tail excess within ± 0.10, otherwise the safeguard could not judge the candidate.
+   - Control: process excess within ± 0.08 and block excess within ± 0.05, otherwise the safeguards could not judge the candidate.
 2. **FAIL**: the upper bound of a candidate's cost ratio is above its budget.
-3. **SUSPICIOUS**: the cost ratio is within budget, but the candidate's tail excess is above 0.10, or the lower bound of its mean ratio is above the budget.
+3. **SUSPICIOUS**: the cost ratio is within budget, but the candidate's process excess is above 0.08, its block excess is above 0.05, or the lower bound of its mean ratio is above the budget.
 4. **PASS**: none of these.
 
 At most three attempts per scenario. The first one that is not INVALID is the result, whatever it says. Three invalid attempts are **INCONCLUSIVE**. Every raw block time is kept, also of void attempts.
@@ -64,3 +65,12 @@ At most three attempts per scenario. The first one that is not INVALID is the re
 | K7 | With two other programs keeping the processor busy, K1 to K4 still hold in every valid attempt |
 | K8 | Evaluations redrawn from the recorded rounds: among valid ones, identical code fails in at most 1 %, +20 % and +45 % pass in at most 5 %, identical code is called suspicious in at most 5 %, and the two intermittent slowdowns of K4 pass in at most 10 % |
 
+### One correction after the first calibration
+
+The first version had a single safeguard: how much the capped mean exceeds the lower quartile, compared with the baseline, limit 0.10. On the first quiet run (seed `calibration-1`) it met K1 to K6, but **failed K8**: among redrawn evaluations it passed the slowdown in a quarter of the blocks in 31 % (`eventsJ`), and the one in a quarter of the processes in 13 % (`launchJ`). It mixed two things: how fast a whole process happened to run, which varies a lot, and slow blocks within a process, which hardly vary. It was split into the two safeguards above. Nothing else changed, and no timing of a candidate for P3 existed.
+
+The two limits were chosen with the first run in view, so that run cannot confirm them. The confirmation is a **new** run with seed `calibration-3`, made after this text and the rules were committed.
+
+## Calibration results
+
+Pending: the confirmation run.

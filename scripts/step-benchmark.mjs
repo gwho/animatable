@@ -109,7 +109,7 @@ for (const scene of opt.scenes.split(',')) {
     for (const [name, s] of Object.entries(doc.scenes[scene].spread[i])) {
       const r = a.results?.[name];
       if (!a.results && name in budget) continue; // a void attempt says nothing about the candidate
-      console.log(`  ${name.padEnd(14)} ${r ? `${r.value.toFixed(3)} [${r.low.toFixed(3)}, ${r.high.toFixed(3)}] mean ${r.mean.value.toFixed(3)} tail ${r.tail.toFixed(3)}` : ''.padEnd(46)} | ns: lower quartile ${s.lowerQuartileNs.toFixed(0)}, median ${s.medianNs.toFixed(0)}, upper ${s.upperQuartileNs.toFixed(0)}, slow ${(100 * s.slowShare).toFixed(0)} %`);
+      console.log(`  ${name.padEnd(14)} ${r ? `${r.value.toFixed(3)} [${r.low.toFixed(3)}, ${r.high.toFixed(3)}] mean ${r.mean.value.toFixed(3)} slow processes ${r.slow.processes.toFixed(3)} blocks ${r.slow.blocks.toFixed(3)}` : ''.padEnd(70)} | ns: lower quartile ${s.lowerQuartileNs.toFixed(0)}, median ${s.medianNs.toFixed(0)}, upper ${s.upperQuartileNs.toFixed(0)}, slow ${(100 * s.slowShare).toFixed(0)} %`);
     }
   });
 }

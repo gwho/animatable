@@ -16,9 +16,10 @@ export const RULES = Object.freeze({
   /** The baseline with this much extra work must be read within ± plantedError. */
   planted: 0.2,
   plantedError: 0.05,
-  /** Mean cost above the lower quartile, relative to the baseline's, that calls for an investigation. */
-  tailLimit: 0.1,
-  /** In the mean, a process counts at most this many lower quartiles. */
+  /** Safeguards: this much more time lost to slow processes, or to slow blocks, than in the baseline calls for an investigation. */
+  processLimit: 0.08,
+  blockLimit: 0.05,
+  /** A process counts at most this many lower quartiles, and the blocks of a process this many of its medians. */
   cap: 3,
   /** A process is called slow from this many lower quartiles on. Reported only. */
   slow: 1.25,
@@ -52,12 +53,19 @@ const cappedMean = (r) => {
   const cap = RULES.cap * q1(r);
   return mean(r.avg.map((x) => Math.min(x, cap)));
 };
-const excess = (base, build) => cappedMean(build) / q1(build) / (cappedMean(base) / q1(base)) - 1;
+const slowProcesses = (r) => {
+  const cap = RULES.cap * q1(r);
+  return mean(r.mid.map((x) => Math.min(x, cap))) / q1(r);
+};
+const slowBlocks = (r) => mean(r.mid.map((x, i) => Math.min(r.avg[i] / x, RULES.cap)));
+const excess = (statistic) => (base, build) => statistic(reduce(build)) / statistic(reduce(base)) - 1;
 
 /** Primary estimator: the sorted process medians at index floor(n/4). */
 export const lowerQuartile = (build) => q1(reduce(build));
-/** Safeguard: how much more the mean exceeds the lower quartile in `build` than in `base`. */
-export const tailExcess = (base, build) => excess(reduce(base), reduce(build));
+/** Safeguard 1: how much more slow *processes* add to `build` than to `base`. */
+export const processExcess = excess(slowProcesses);
+/** Safeguard 2: how much more slow *blocks inside* processes add. A process's own speed cancels, so this is steady on a busy machine. */
+export const blockExcess = excess(slowBlocks);
 
 /** Value and one-sided 95 % bounds of a statistic; whole rounds are resampled, so a round's samples stay together. */
 function interval(base, build, statistic, rng) {
@@ -100,8 +108,9 @@ function whyInvalid({ base, control, planted }, rng) {
   };
   check('control', control, 1, RULES.controlError);
   check('planted', planted, 1 + RULES.planted, RULES.plantedError);
-  const tail = tailExcess(base, control);
-  if (Math.abs(tail) > RULES.tailLimit) why.push(`control tail ${tail.toFixed(4)} leaves 0 ± ${RULES.tailLimit}`);
+  const slow = { processes: processExcess(base, control), blocks: blockExcess(base, control) };
+  if (Math.abs(slow.processes) > RULES.processLimit) why.push(`control processes ${slow.processes.toFixed(4)} leaves 0 ± ${RULES.processLimit}`);
+  if (Math.abs(slow.blocks) > RULES.blockLimit) why.push(`control blocks ${slow.blocks.toFixed(4)} leaves 0 ± ${RULES.blockLimit}`);
   return why.join('; ');
 }
 
@@ -113,12 +122,13 @@ export function decide(raw, budget, rng) {
   const over = [];
   const odd = [];
   for (const name of Object.keys(raw).filter((k) => k !== 'base')) {
-    const r = { ...compare(raw.base, raw[name], rng), mean: compareMeans(raw.base, raw[name], rng), tail: tailExcess(raw.base, raw[name]) };
+    const r = { ...compare(raw.base, raw[name], rng), mean: compareMeans(raw.base, raw[name], rng), slow: { processes: processExcess(raw.base, raw[name]), blocks: blockExcess(raw.base, raw[name]) } };
     results[name] = r;
     const limit = budget[name];
     if (CONTROLS.includes(name) || limit === undefined) continue;
     if (r.high > limit + 1e-12) over.push(`${name} ${show(r)} > ${limit}`);
-    if (r.tail > RULES.tailLimit) odd.push(`${name} tail ${r.tail.toFixed(4)} > ${RULES.tailLimit}`);
+    if (r.slow.processes > RULES.processLimit) odd.push(`${name} processes ${r.slow.processes.toFixed(4)} > ${RULES.processLimit}`);
+    if (r.slow.blocks > RULES.blockLimit) odd.push(`${name} blocks ${r.slow.blocks.toFixed(4)} > ${RULES.blockLimit}`);
     if (r.mean.low > limit) odd.push(`${name} mean ${show(r.mean)} > ${limit}`);
   }
   if (over.length > 0) return { verdict: 'FAIL', reason: [...over, ...odd].join('; '), results };
