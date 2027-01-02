@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore } from '../index';
-import { DT, W, limited, neighbour, view } from './tractionSetup';
+import { MASS, speedAt } from './inertiaOracle';
+import { CARS, DT, FIRST, ROLLING, W, drag, limited, neighbour, view } from './tractionSetup';
 
 describe('EV launch, worked example 1', () => {
   // Grip 0.9 × 0.50 × 16,186.5 = 7,283.925 N, below the 400 × 9 × 0.95 / 0.32 = 10,687.5 N asked for.
@@ -93,5 +94,68 @@ describe('exactly at the limit', () => {
     expect(view(store, 'ev')).toMatchObject({ isTractionLimited: true, deliveredN: 0, gripLimitN: 0 });
     expect(view(store, 'ev').requestedN).toBeCloseTo(10_687.5, 9);
     expect(store.getMutableState().ev).toMatchObject({ velocityMps: 0, motorTorqueNm: 0 });
+  });
+});
+
+describe('ICE launch, worked example 2', () => {
+  it('the engine is cut to 199.15 N·m while the clutch slips, and both cars pull equally hard', () => {
+    const store = limited();
+    store.step();
+    const { ice, ev } = store.getMutableState();
+    expect(ice.clutchState).toBe('slipping');
+    expect(ice.engineTorqueNm).toBeCloseTo((7_283.925 * 0.32) / (13.3 * 0.88), 9); // 199.15
+    expect(view(store, 'ice').requestedTorqueNm).toBeCloseTo(313.3333, 3); // 180 + 180·(3x² − 2x³) at 2,800 rpm, x = 2/3
+    expect(view(store, 'ice').requestedN).toBeCloseTo((313.3333 * 13.3 * 0.88) / 0.32, 1); // 11,460 N
+    expect(ice.accelerationMps2).toBe(ev.accelerationMps2);
+    expect(view(store, 'ice').deliveredN).toBeCloseTo(7_283.925, 9);
+    expect(view(store, 'ice').isTractionLimited).toBe(true);
+  });
+
+  it('the clutch heats up by the torque it passes, not by the torque asked for', () => {
+    const store = limited();
+    store.step();
+    const passedNm = (7_283.925 * 0.32) / (13.3 * 0.88);
+    const slip = (2_800 * Math.PI) / 30; // the engine turns at 2,800 rpm, the input shaft stands still
+    expect(store.getMutableState().ice.clutchSlipPowerW).toBeCloseTo(passedNm * slip, 6);
+    expect(store.getEnergyLedger().ice.clutchHeatJ).toBeCloseTo(passedNm * slip * DT, 6);
+  });
+
+  it('each car is limited by its own share', () => {
+    const store = limited({ friction: 1, share: { ice: 0.3, ev: 0.6 } });
+    store.step();
+    expect(view(store, 'ice').deliveredN).toBeCloseTo(0.3 * W, 9);
+    expect(view(store, 'ev').deliveredN).toBeCloseTo(0.6 * W, 9);
+  });
+
+  it('only the ICE, both or neither can be limited in one step', () => {
+    // At rest the EV asks for 10,687.5 N = 0.660 W and the ICE for 11,460 N = 0.708 W.
+    const states = [0.5, 0.68, 0.72].map((share) => {
+      const store = limited({ friction: 1, share });
+      store.step();
+      return CARS.map((car) => view(store, car).isTractionLimited);
+    });
+    expect(states).toEqual([[true, true], [true, false], [false, false]]);
+  });
+
+  it('a limited car upshifts at the instant it reaches 6,200 rpm: the event search sees the cut torque', () => {
+    const store = limited();
+    const shift = speedAt(6_200, FIRST);
+    const v0 = shift - 0.02;
+    store.setVehicleSpeed(v0);
+    store.step();
+    const pull = (7_283.925 - drag(v0) - ROLLING) / MASS;
+    const coast = -(drag(shift) + ROLLING) / MASS;
+    expect(store.getMutableState().ice.isShifting).toBe(true);
+    expect(store.getMutableState().ice.velocityMps).toBeCloseTo(shift + coast * (DT - 0.02 / pull), 9);
+  });
+
+  it('with enough friction the ICE drives the unlimited run, bit for bit', () => {
+    const grippy = limited({ friction: 5, share: 1 });
+    const free = createSimulationStore({ initialControls: { throttle: 1 } });
+    for (let i = 0; i < 600; i++) {
+      grippy.step();
+      free.step();
+      expect(grippy.getMutableState().ice).toEqual(free.getMutableState().ice);
+    }
   });
 });
