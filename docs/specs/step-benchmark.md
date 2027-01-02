@@ -94,7 +94,7 @@ No timing of a P3 candidate existed at any of these points. Every calibration us
 | K7 | Holds on a busy machine, in every valid attempt | `calibration-2`: one valid attempt, all verdicts correct |
 | K8 | Redrawn evaluations, 400 per scenario, 270 to 391 of them valid | Identical code: never FAIL, SUSPICIOUS in at most 0.3 %. +20 % and +45 %: never PASS. Slow quarter of the processes: PASS in at most 0.3 %. Slow quarter of the blocks: never PASS |
 
-**What remains uncertain**
+### What remains uncertain
 
 - A cost just below a budget can fail. Among the redraws, a true +35 % was called FAIL in up to 38.5 % (`cruise`). The rule errs towards failing, never towards passing.
 - All of this describes one kind of cloud machine on one day. The control and the planted slowdown are measured again in every run for that reason.
