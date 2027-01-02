@@ -72,8 +72,9 @@ No timing of a P3 candidate existed at any of these points. Every calibration us
 | Run | Rules | Result |
 | --- | --- | --- |
 | `calibration-1`, quiet | One safeguard: capped mean over lower quartile, relative to the baseline, limit 0.10 | K1 to K6 met. **K8 missed:** redrawn evaluations passed the slowdown in a quarter of the blocks in 31 % (`eventsJ`) and the one in a quarter of the processes in 13 % (`launchJ`) |
+| `calibration-2`, two other programs running, `launch` and `eventsJ` only | As above; judged again with the two safeguards of `calibration-3` | **K7 met.** `launch`: three invalid attempts, so INCONCLUSIVE, as intended. `eventsJ`: valid at the first attempt, and every planted slowdown was judged correctly |
 | `calibration-3`, quiet | Two safeguards, limits 0.08 and 0.05, fixed before the run | K1 to K6 met. **K8 missed in one scenario:** the slowdown in a quarter of the processes passed in 16.9 % of 538 valid redraws (`cruiseJ`); at most 6.2 % in the others |
-| `calibration-4`, quiet | Process limit 0.06, fixed before the run | RESULT4 |
+| `calibration-4`, quiet | Process limit 0.06, fixed before the run | **All criteria met**, every scenario valid at the first attempt |
 
 - The first safeguard mixed two things: how fast a whole process happened to run, which varies a lot, and slow blocks within a process, which hardly vary. Hence two.
 - The process limit went from 0.08 to 0.06 after both earlier runs were redrawn with limits from 0.04 to 0.10. At 0.06 identical code was called suspicious in at most 1.9 % (allowed: 5 %) and the slowdown passed in at most 4.5 % (allowed: 10 %).
@@ -81,4 +82,34 @@ No timing of a P3 candidate existed at any of these points. Every calibration us
 
 ## Calibration results
 
-Pending: `calibration-4`.
+`calibration-4`, 2027-01-02, 80 rounds in each of five scenarios, nothing else running, Node 22.24.
+
+| | Criterion | Result |
+| --- | --- | --- |
+| K1, K5 | Identical code reads 1.00 ± 0.05 | 0.990 to 1.024; the widest bounds are 0.971 and 1.039 |
+| K2 | The planted 20 % reads 1.20 ± 0.05 | 1.179 to 1.215; widest bounds 1.156 and 1.234 |
+| K3 | +20 % and +45 % fail; +10 % and +35 % pass | In all five |
+| K4 | Intermittent slowdowns are never PASS | SUSPICIOUS in all five. Process excess 0.145 to 0.254 (limit 0.06), block excess 0.187 to 0.193 (limit 0.05) |
+| K6 | First and second half of a round agree within 5 % | 0.993 to 1.013 |
+| K7 | Holds on a busy machine, in every valid attempt | `calibration-2`: one valid attempt, all verdicts correct |
+| K8 | Redrawn evaluations, 400 per scenario, 270 to 391 of them valid | Identical code: never FAIL, SUSPICIOUS in at most 0.3 %. +20 % and +45 %: never PASS. Slow quarter of the processes: PASS in at most 0.3 %. Slow quarter of the blocks: never PASS |
+
+**What remains uncertain**
+
+- A cost just below a budget can fail. Among the redraws, a true +35 % was called FAIL in up to 38.5 % (`cruise`). The rule errs towards failing, never towards passing.
+- All of this describes one kind of cloud machine on one day. The control and the planted slowdown are measured again in every run for that reason.
+- A redraw repeats some rounds and leaves others out, so it varies more than new measurements would.
+- K7 rests on one valid attempt.
+- The safeguards detect a slowdown of 80 % in a quarter of the processes or blocks. Much rarer or smaller ones can pass.
+
+## Frozen
+
+Frozen on 2027-01-02, **before any P3 code was timed**. The rules are those of commit `e4e4e77`; `calibration-4` ran them unchanged at `e13cb94`. Git blob ids, to be compared before an evaluation (`git rev-parse HEAD:<file>`):
+
+| File | Blob |
+| --- | --- |
+| `scripts/step-benchmark.mjs` | `5d03c7efd45b8acac4c862ba68af44b079ccf97e` |
+| `scripts/lib/step-benchmark.mjs` | `f9d8da8dc96c85984140e49a4088452fa1e2cbb0` |
+| `scripts/lib/step-benchmark-sample.mjs` | `7d072100135885fa806b092637e981829e4f815e` |
+
+Any later change to these files needs a new calibration.
