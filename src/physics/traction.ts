@@ -1,7 +1,9 @@
 /**
  * The traction limit (P3, ADR 0014): ideal, instant control that cuts the machine's
- * torque until the driven tyres need no more than friction × load. The wheels never
- * slip, so there is no slip state; the cut torque is simply not produced.
+ * torque until the driven tyres need no more than friction × load. It can only cut torque:
+ * where none is left to cut, or none was asked for, inertia or a slope alone can still ask
+ * more of the tyres than they have. The wheels never slip, so there is no slip state; the
+ * cut torque is simply not produced.
  * Pure TypeScript — no React, no DOM.
  */
 import { deliveredForceN } from './driveline';
@@ -21,13 +23,21 @@ export interface TractionReading {
   readonly requestedN: number;
   /** What the gears hand to the wheels: `wheelTorqueNm` / r. */
   readonly deliveredN: number;
-  /** What the tyres pass to the road: `deliveredN` less what the driven wheels themselves need. */
+  /**
+   * What the tyres pass to the road: `deliveredN` less what the driven wheels themselves need.
+   * Above `gripLimitN` in size only where no machine torque is left to cut. Park's lock is
+   * not modelled as a tyre force: in P this is 0, also on a slope.
+   */
   readonly roadN: number;
   /** The most the tyres can pass to the road (≥ 0). */
   readonly gripLimitN: number;
   /** Engine or motor torque asked for (N·m). */
   readonly requestedTorqueNm: number;
-  /** The request reached the grip limit, also when it met it exactly and nothing was cut. */
+  /**
+   * The torque asked for reached the most the tyres let through, also when it met it exactly and
+   * nothing was cut. Compares torques: where gear friction helps to hold the car at rest, `roadN`
+   * can equal `gripLimitN` with a smaller torque, and this stays false.
+   */
   readonly isTractionLimited: boolean;
   /** 0 until a step has been taken. */
   readonly intervalS: number;
@@ -104,14 +114,17 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
       if (direction === 0) return requestedNm; // nothing asked for is never limited
       const { efficiency } = gears;
 
+      const sign = signWithDeadband(velocityMps);
+      const v = sign === 0 ? 0 : velocityMps; // at rest no trace of air resistance may pick a direction
+
       // At the limit the road force is the grip, so the acceleration follows without the drivetrain.
       // From here on everything counts positive in the direction asked for.
       const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;
-      const a = direction * computeLongitudinalForces(direction * gripN * r, velocityMps, gradePercent, vehicle, scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2;
+      const a = direction * computeLongitudinalForces(direction * gripN * r, v, gradePercent, vehicle, scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2;
       // Back through the car: the gears hand over what the road and the driven wheels need …
       const wheelsN = gripN + drivenWheelsKg * a;
       // … lose power in the direction it crosses them (ADR 0015; at rest, the way the car is about to move) …
-      const motion = direction * signWithDeadband(velocityMps) || a;
+      const motion = direction * sign || a;
       const drivingN = motion >= 0 ? wheelsN : wheelsN * efficiency * efficiency;
       // … and the machine also spins up its own parts. All as the drivetrain's τ·G·η, hence the one η.
       const ceilingNm = Math.max(0, drivingN + efficiency * gearedMassKg * a) * r;

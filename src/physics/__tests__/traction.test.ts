@@ -408,13 +408,11 @@ describe('from rest past the torque cliff in one step', () => {
     if (dt === 0.1) expect(Math.abs(velocityMps)).toBeGreaterThan(speedAt(4_500, EV_RATIO)); // the case does cross it
   });
 
-  it('sliding back from rest in D past the cliff, the tyres still pass on no more than the grip', () => {
+  it('sliding back from rest in D past the cliff, the motor has nothing left and nothing is limited', () => {
     const store = limited({ vehicle: { massKg: 12, gravityMps2: 2_000 }, friction: 0.02, controls: { gradePercent: 15, fieldWeakening: false } });
     store.step(0.1);
     expect(store.getMutableState().ev.velocityMps).toBeLessThan(-speedAt(4_500, EV_RATIO));
-    const { roadN, gripLimitN, isTractionLimited } = view(store, 'ev');
-    expect(isTractionLimited).toBe(true);
-    expect(Math.abs(roadN - gripLimitN)).toBeLessThan(1e-9 * gripLimitN);
+    expect(view(store, 'ev')).toMatchObject({ requestedN: 0, deliveredN: 0, roadN: 0, requestedTorqueNm: 0, isTractionLimited: false });
   });
 });
 
