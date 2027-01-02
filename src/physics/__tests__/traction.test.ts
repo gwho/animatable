@@ -226,3 +226,108 @@ describe('with illustrative inertias', () => {
     expect(ev.roadN).toBeGreaterThan(ev.gripLimitN);
   });
 });
+
+describe('reverse, grades and rolling back', () => {
+  it('worked example 6, ICE reverse launch on a 10 % grade: 7,349 N at the wheels and 227.5 N·m', () => {
+    const store = limited({ controls: { gearSelector: 'R', gradePercent: 10 }, inertia: ILLUSTRATIVE });
+    store.step();
+    const ice = view(store, 'ice');
+    expect(ice.roadN).toBeCloseTo(-7_247.8, 1);
+    expect(ice.gripLimitN).toBeCloseTo(7_247.8, 1);
+    expect(Math.round(ice.deliveredN)).toBe(-7_349);
+    expect(ice.isTractionLimited).toBe(true);
+    expect(store.getMutableState().ice.engineTorqueNm).toBeCloseTo(227.5, 1);
+    expect(store.getMutableState().ice.accelerationMps2).toBeCloseTo(-5.19, 3);
+  });
+
+  it('on the flat, reverse mirrors drive', () => {
+    const stores = (['D', 'R'] as const).map((gearSelector) => {
+      const store = limited({ controls: { gearSelector }, inertia: ILLUSTRATIVE });
+      store.step();
+      return store;
+    });
+    const [d, r] = stores.map((store) => view(store, 'ev'));
+    expect(r!.deliveredN).toBe(-d!.deliveredN);
+    expect(r!.isTractionLimited).toBe(true);
+    expect(r!.gripLimitN).toBe(d!.gripLimitN);
+  });
+
+  it('worked example 7, EV rolling back at 1 m/s in D: the gears carry the car’s own power, so 191.4 N·m already saturate the tyres', () => {
+    const store = limited({ friction: 0.7, controls: { throttle: 0.5 } });
+    store.setVehicleSpeed(-1);
+    store.step();
+    const ev = view(store, 'ev');
+    expect(store.getMutableState().ev.motorTorqueNm).toBeCloseTo(191.4, 1); // 0.35·W × 0.95 × 0.32 / 9
+    expect(ev.roadN).toBeCloseTo(0.35 * W, 6); // 5,665.3 N
+    expect(ev.requestedN).toBeCloseTo(5_921.05, 2); // 200 N·m ÷ 0.95
+    expect(ev.isTractionLimited).toBe(true);
+  });
+
+  it.each([
+    ['ev', 11_842.105],
+    ['ice', 14_798.77],
+  ] as const)('rolling back at full throttle, the %s saturates up to friction × share = %d / W', (car, mostN) => {
+    for (const [share, isLimited] of [[mostN / W - 0.001, true], [mostN / W + 0.001, false]] as const) {
+      const store = limited({ friction: 1, share, controls: { gearSelector: 'N' } });
+      store.setVehicleSpeed(-0.4);
+      store.setGearSelector('D');
+      store.step(1 / 960);
+      expect(view(store, car).isTractionLimited).toBe(isLimited);
+      expect(view(store, car).roadN).toBeCloseTo(isLimited ? share * W : mostN, 1);
+    }
+  });
+
+  describe.each([
+    ['no inertias', {}],
+    ['illustrative inertias', ILLUSTRATIVE],
+  ])('worked example 4, a 15 %% hill, %s', (_, inertia) => {
+    const cos = Math.cos(Math.atan(0.15));
+    const after5s = (share: number, throttle: number) => {
+      const store = limited({ friction: 1, share, inertia, controls: { gradePercent: 15, throttle } });
+      for (let i = 0; i < 300; i++) store.step();
+      return store;
+    };
+
+    it.each([
+      [0.163, 'climbs', 1],
+      [0.161, 'stands', 0],
+      [0.139, 'stands', 0],
+      [0.137, 'slides back', -1],
+    ])('full throttle, friction × share %d: %s', (share, _what, direction) => {
+      const store = after5s(share, 1);
+      for (const car of CARS) {
+        expect(Math.sign(store.getMutableState()[car].velocityMps)).toBe(direction);
+        expect(view(store, car).roadN).toBeCloseTo(share * W * cos, 6); // pushing uphill with all the grip there is
+        expect(view(store, car).isTractionLimited).toBe(true);
+      }
+    });
+
+    it('20 % throttle: gear friction helps the motor to hold, but only as far as the tyres can', () => {
+      const need = (0.15 - 0.012) * W * cos; // 2,209 N at the tyres stop the slide
+      const held = after5s(0.45, 0.2);
+      expect(held.getMutableState().ev.velocityMps).toBe(0);
+      expect(view(held, 'ev').roadN).toBeCloseTo(need, 6);
+      expect(view(held, 'ev').isTractionLimited).toBe(false);
+      expect(after5s(0.1385, 0.2).getMutableState().ev.velocityMps).toBe(0);
+      expect(after5s(0.1375, 0.2).getMutableState().ev.velocityMps).toBeLessThan(0);
+    });
+
+    it('rolling back, the car stops at exactly 0 and then climbs', () => {
+      const store = limited({ inertia, controls: { gradePercent: 10 } });
+      store.setVehicleSpeed(-0.4);
+      const stops = { ice: 0, ev: 0 };
+      for (let i = 0; i < 120; i++) {
+        store.step();
+        for (const car of CARS) {
+          if (store.getMutableState()[car].velocityMps === 0) stops[car] += 1;
+          expect(view(store, car).roadN).toBeGreaterThan(0);
+          expect(view(store, car).roadN).toBeLessThanOrEqual(view(store, car).gripLimitN + 1e-6);
+        }
+      }
+      for (const car of CARS) {
+        expect(stops[car]).toBeGreaterThan(0);
+        expect(store.getMutableState()[car].velocityMps).toBeGreaterThan(1);
+      }
+    });
+  });
+});
