@@ -362,7 +362,11 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const evAnswer = createTractionAnswer();
   const iceAnswer = createTractionAnswer();
   const limitIceTorque = iceTraction
-    ? (requestedNm: number): number => iceTraction.limit(requestedNm, state.controls.gradePercent, iceAnswer)
+    ? (requestedNm: number, drivetrain: Readonly<IceDrivetrainState>): number => {
+        const { ice, controls } = state;
+        const coupledKg = iceCoupledMassKg(drivetrain, effectiveSelector(controls.gearSelector, ice.isDirectionInhibited), false);
+        return iceTraction.limit(requestedNm, ice.velocityMps, controls.gradePercent, gearedMassKg(params, coupledKg), iceAnswer);
+      }
     : undefined;
 
   const listeners = new Set<Listener>();
@@ -428,7 +432,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, evGears, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
-    evTraction?.record(evAnswer, ev.requestedTorqueNm, ev.forces, c.gradePercent, dt);
+    evTraction?.record(evAnswer, ev.requestedTorqueNm, ev.forces, c.gradePercent, evGears.gearedMassKg, dt);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, ev.distanceM - evBefore.d);
 
@@ -440,7 +444,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   function limitEvTorque(requestedNm: number, selector: GearSelector): number {
     if (!evTraction) return requestedNm;
     const { ev, controls: c } = state;
-    const deliveredNm = evTraction.limit(requestedNm, c.gradePercent, evAnswer);
+    const deliveredNm = evTraction.limit(requestedNm, ev.velocityMps, c.gradePercent, evGears.gearedMassKg, evAnswer);
     if (deliveredNm !== requestedNm) {
       ev.motorTorqueNm = evMotorTorqueNm(deliveredNm, selectorDirection(selector));
       ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, ev.motorTorqueNm, c.fieldWeakening);
@@ -517,7 +521,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       bookIceCoupling(selector, ice.isShifting || shiftEnded);
       const before = { d: ice.distanceM, v: ice.velocityMps };
       integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg, iceGears);
-      iceTraction?.record(iceAnswer, requestedEngineTorqueNm(selector), ice.forces, c.gradePercent, h);
+      iceTraction?.record(iceAnswer, requestedEngineTorqueNm(selector), ice.forces, c.gradePercent, iceGears.gearedMassKg, h);
       iceLedger.clutchHeatJ = ice.clutchEnergyJ; // the drivetrain owns the accumulation
       recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
       ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);

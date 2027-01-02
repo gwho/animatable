@@ -9,7 +9,7 @@ describe('the limit as a boundary between neighbouring numbers', () => {
     const limiter = createTractionLimiter(resolveSimParams({ traction: { enabled: true, frictionCoefficient: 0.9, evDrivenAxleShare: 0.5, iceDrivenAxleShare: 0.5 } }), 'ev')!;
     const ask = (requestedNm: number) => {
       const answer = createTractionAnswer();
-      return { deliveredNm: limiter.limit(requestedNm, 0, answer), isLimited: answer.isLimited };
+      return { deliveredNm: limiter.limit(requestedNm, 0, 0, 0, answer), isLimited: answer.isLimited };
     };
     const ceiling = ask(1e9).deliveredNm;
     expect(ask(neighbour(ceiling, -1))).toEqual({ deliveredNm: neighbour(ceiling, -1), isLimited: false });
