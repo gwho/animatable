@@ -333,6 +333,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const iceProbe = createIceDrivetrainState();
   const probeForces = createForceBreakdown();
   const iceCoupling: IceCoupling = { gear: 1, isShifting: false, clutchState: 'open', velocityMps: 0 };
+  let coupledMassKg = 0; // the answer for `iceCoupling` in selector `coupledFor`
+  let coupledFor: GearSelector | undefined;
   const evBoundaryResult = createBoundaryStepResult();
 
   // Energy ledgers (ADR 0011): fixed size, booked per integration sub-interval.
@@ -377,8 +379,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const limitIceTorque = iceTraction
     ? (requestedNm: number, drivetrain: Readonly<IceDrivetrainState>): number => {
         const { ice, controls } = state;
-        const coupledKg = iceCoupledMassKg(drivetrain, effectiveSelector(controls.gearSelector, ice.isDirectionInhibited), false);
-        return iceTraction.limit(requestedNm, ice.velocityMps, controls.gradePercent, gearedMassKg(params, coupledKg), iceAnswer);
+        const gearedKg = hasIceRotation ? gearedMassKg(params, iceCoupledMassKg(drivetrain, effectiveSelector(controls.gearSelector, ice.isDirectionInhibited), false)) : 0;
+        return iceTraction.limit(requestedNm, ice.velocityMps, controls.gradePercent, gearedKg, iceAnswer);
       }
     : undefined;
 
@@ -581,11 +583,19 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   }
 
   function iceCoupledMassKg(drivetrain: Readonly<IceDrivetrainState>, selector: GearSelector, isShifting: boolean): number {
-    iceCoupling.gear = drivetrain.gear;
-    iceCoupling.isShifting = isShifting;
-    iceCoupling.clutchState = drivetrain.clutchState;
-    iceCoupling.velocityMps = state.ice.velocityMps;
-    return equivalentMassKg(params, 'ice', iceCoupling, selector);
+    const { gear, clutchState } = drivetrain;
+    const { velocityMps } = state.ice;
+    const k = iceCoupling;
+    // Asked several times per step about the same moment: worked out again only when something changed.
+    if (k.gear !== gear || k.isShifting !== isShifting || k.clutchState !== clutchState || k.velocityMps !== velocityMps || coupledFor !== selector) {
+      k.gear = gear;
+      k.isShifting = isShifting;
+      k.clutchState = clutchState;
+      k.velocityMps = velocityMps;
+      coupledFor = selector;
+      coupledMassKg = equivalentMassKg(params, 'ice', k, selector);
+    }
+    return coupledMassKg;
   }
 
   /**
