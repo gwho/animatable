@@ -320,11 +320,39 @@ How hard a part is to spin up, $J$ (kg·m²): the sum of its mass elements times
 
 ## Traction-Limited
 
-A car is traction-limited while its drivetrain offers at least as much force at the road as its driven tyres can pass on, $\mu N_d$ (friction coefficient times the load on the driven axle, N). Its motion then depends on grip, resistance and the mass it carries (its undriven wheels' inertia included), not on engine or motor torque. Two cars with the same mass, undriven-wheel inertia, resistance, grip and starting speed keep equal speeds while both are traction-limited. See [R5](docs/research/R5-traction-limit.md) §4.
+A car is traction-limited while the grip at its driven tyres is an active constraint: its drivetrain asks for at least as much force at the road as those tyres can pass on, the Grip Limit. Exact equality counts. A car whose drivetrain asks for nothing (no throttle, neutral, Park, a shift) is not traction-limited, whatever the grip. Gear friction that helps to hold a car at rest (Gear Holding) is not something the drivetrain asks for. Being traction-limited does not mean that the wheels spin, or that torque was reduced.
+
+While it lasts, the motion depends on grip, resistance and the mass the road drives (undriven wheels included), not on engine or motor torque. Two cars with the same mass, undriven-wheel inertia, resistance, grip and starting speed keep equal speeds while both are traction-limited. See [R5](docs/research/R5-traction-limit.md) §4.
+
+*Avoid:* "limited" on its own; "wheels spinning".
 
 ## Powertrain-Limited
 
-A car is powertrain-limited while its drivetrain offers less force at the road than its driven tyres could pass on. A car that is shifting or in neutral offers none, so it is powertrain-limited too. The opposite of Traction-Limited.
+A car is powertrain-limited whenever it is not Traction-Limited: its drivetrain asks for less force at the road than its driven tyres could pass on, or asks for nothing. A car that is shifting, in neutral or coasting is therefore powertrain-limited, even at zero grip.
+
+*Avoid:* "torque-limited", because a car that is shifting or in neutral is not short of torque.
+
+## Ideal Traction Control
+
+An idealised controller that reduces drive torque at once and exactly, so that the drive torque never pushes the force at the road beyond the Grip Limit. The same for both cars. It has no response delay, wastes no grip and lets no wheel spin. It can only take torque away: a load it cannot remove, such as the inertia of turning parts on very slippery ground, stays.
+
+## Grip Limit
+
+The largest force the driven tyres can pass to the road: friction × the weight on the driven axle, $\mu\lambda m g\cos\theta$. It is a force at the road, not a wheel torque, and it has no sign.
+
+*Avoid:* "maximum traction", "tyre torque".
+
+## Road Force
+
+The force between the driven tyres and the road. It is the force the gears hand to the wheels, less what the driven wheels need for their own acceleration. Without rotating inertia the two are equal. The force that holds a parked car on a slope is not counted in it.
+
+*Avoid:* "tractive force" for this. The force breakdown uses that name for the drive force before the parts in front of the gears have taken their share.
+
+## Driven-Axle Share
+
+The fraction of the car's weight that rests on its driven axle, $\lambda$, from 0 to 1. Fixed for a run, because load transfer is not modelled. A share of 1 is not all-wheel drive.
+
+*Avoid:* using it to stand for a poor controller. Both change the limit by the same formula, but they are different physics.
 
 ## Traction Threshold
 

@@ -220,6 +220,7 @@ Settled decisions, which should not be reopened:
 - **Wave 4 (2026-12-19/20):** deploy gating through `workflow_run` (ADR 0012), including its concurrency design; Slice 13 split into 13a and 13b (R3.4); 13b's 75–80 min accepted; time estimates are not learner measurements.
 - **Wave 5 (2026-12-21 to 23), in ADR 0013:** lossless reflection until B11 (D5-3), a separate gearbox-input inertia (D5-9), downshifts at the step start (D5-10), clutch lock-up and release located in the step when the engine has inertia (D5-11).
 - **B11 (2026-12-30/31), in [ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md):** the gear loss follows the power flow and applies to the force the gears carry, which replaces D5-3. The inertia-enabled fingerprint is now `2d91da63…`; the default one is still `4dec5206…`. Slices 10, 11, 14a and 14b were corrected in the same pull request, an owner-approved exception to ADR 0006.
+- **P3 (2026-12-29 to 2027-01-02), in [ADR 0014](../adr/0014-traction-limit.md):** ideal traction control without a slip state; static driven-axle share; off by default and no default values when on; the workbench keeps unlimited grip (Q5); course explorers will run the real engine through their own infrastructure PR after P3 (Q6).
 
 The reasoning for each is in the contract, ADR 0006 and the research reports.
 
@@ -284,8 +285,8 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 Wave 6 is in progress (§1). In this order:
 
-1. Agree a reliable performance benchmark (TD-29).
-2. feat P3, the traction limit (ADR 0014 is reserved for it). The design is with the owner; **no production code before it is approved**.
+1. A reliable performance benchmark (TD-29): [method and calibration](../specs/step-benchmark.md).
+2. feat P3, the traction limit (#141, [ADR 0014](../adr/0014-traction-limit.md)): approved on 2027-01-02 and built; it merges with the owner's separate approval.
 3. A separate pull request so that course pages can run the real engine, then Slice 15.
 
 Still undecided: Motor v2 and the validation tolerances (§3).
