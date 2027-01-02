@@ -5,6 +5,7 @@
  * Pure TypeScript — no React, no DOM.
  */
 import { deliveredForceN } from './driveline';
+import { signWithDeadband } from './math';
 import { EV_DRIVETRAIN_EFFICIENCY, ICE_DRIVETRAIN_EFFICIENCY } from './drivetrain';
 import type { SimParams } from './params';
 import type { ForceBreakdown } from './types';
@@ -51,7 +52,7 @@ export const createTractionAnswer = (): TractionAnswer => ({ requestedNm: 0, vel
 export interface TractionLimiter {
   readonly reading: TractionReading;
   /**
-   * The wheel torque (N·m) the tyres let through, never more than `requestedNm`. `gearedMassKg`
+   * The wheel torque (N·m) the tyres let through: the sign of `requestedNm` and never more. `gearedMassKg`
    * is the Reflected Inertia in front of the gears (`driveline.ts`). Fills in `answer`.
    */
   limit(requestedNm: number, velocityMps: number, gradePercent: number, gearedMassKg: number, answer: TractionAnswer): number;
@@ -89,21 +90,32 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
   return {
     reading: readOnlyView(now),
     limit(requestedNm, velocityMps, gradePercent, gearedMassKg, answer) {
-      // At the limit the road force is the grip, so the acceleration follows without the drivetrain.
-      const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;
-      const a = computeLongitudinalForces(gripN * r, velocityMps, gradePercent, vehicle, scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2;
-      // Then back through the car: the gears hand over grip + driven wheels, and the machine also spins up its own parts.
-      const ceilingNm = Math.max(0, gripN + drivenWheelsKg * a + gears.efficiency * gearedMassKg * a) * r;
       answer.requestedNm = requestedNm;
       answer.velocityMps = velocityMps;
+      answer.isLimited = false;
+      const direction = Math.sign(requestedNm);
+      if (direction === 0) return requestedNm; // nothing asked for is never limited
+      const { efficiency } = gears;
+
+      // At the limit the road force is the grip, so the acceleration follows without the drivetrain.
+      // From here on everything counts positive in the direction asked for.
+      const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;
+      const a = direction * computeLongitudinalForces(direction * gripN * r, velocityMps, gradePercent, vehicle, scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2;
+      // Back through the car: the gears hand over what the road and the driven wheels need …
+      const wheelsN = gripN + drivenWheelsKg * a;
+      // … lose power in the direction it crosses them (ADR 0015; at rest, the way the car is about to move) …
+      const motion = direction * signWithDeadband(velocityMps) || a;
+      const drivingN = motion >= 0 ? wheelsN : wheelsN * efficiency * efficiency;
+      // … and the machine also spins up its own parts. All as the drivetrain's τ·G·η, hence the one η.
+      const ceilingNm = Math.max(0, drivingN + efficiency * gearedMassKg * a) * r;
       // The one comparison, without a tolerance: it sets both the torque and the flag.
-      answer.isLimited = requestedNm !== 0 && requestedNm >= ceilingNm;
-      return answer.isLimited ? ceilingNm : requestedNm;
+      answer.isLimited = direction * requestedNm >= ceilingNm;
+      return answer.isLimited ? direction * ceilingNm : requestedNm;
     },
     record(answer, requestedTorqueNm, forces, gradePercent, gearedMassKg, intervalS) {
       now.deliveredN = deliveredForceN(forces, gearedMassKg);
       now.requestedN = answer.isLimited ? uncutForceN(answer, gradePercent, gearedMassKg) : now.deliveredN;
-      now.roadN = now.deliveredN - drivenWheelsKg * forces.accelerationMps2;
+      now.roadN = now.deliveredN - drivenWheelsKg * forces.accelerationMps2 + 0; // + 0 turns −0 into 0
       now.gripLimitN = flatGripN * slopeForces(gradePercent, vehicle).cos;
       now.requestedTorqueNm = requestedTorqueNm;
       now.isTractionLimited = answer.isLimited;

@@ -280,7 +280,7 @@ describe('reverse, grades and rolling back', () => {
   describe.each([
     ['no inertias', {}],
     ['illustrative inertias', ILLUSTRATIVE],
-  ])('worked example 4, a 15 %% hill, %s', (_, inertia) => {
+  ])('%s: worked example 4, a hill of 15 in 100', (_, inertia) => {
     const cos = Math.cos(Math.atan(0.15));
     const after5s = (share: number, throttle: number) => {
       const store = limited({ friction: 1, share, inertia, controls: { gradePercent: 15, throttle } });
