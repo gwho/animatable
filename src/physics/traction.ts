@@ -101,6 +101,31 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
   // What `requestedN` needs: it is worked out only when somebody reads it.
   const asked = { isCut: false, requestedNm: 0, velocityMps: 0, gradePercent: 0, gearedMassKg: 0 };
 
+  // The last ceiling and all it depends on. The ICE's event search asks about the same moment as its step.
+  const last = { direction: 0, v: 0, gradePercent: 0, gearedMassKg: 0, ceilingNm: 0 };
+
+  /** The most wheel torque (N·m) the tyres let through in `direction`; `v` is exactly 0 at rest. */
+  function torqueCeilingNm(direction: number, v: number, gradePercent: number, gearedMassKg: number): number {
+    if (direction === last.direction && v === last.v && gradePercent === last.gradePercent && gearedMassKg === last.gearedMassKg) return last.ceilingNm;
+    const { efficiency } = gears;
+    // At the limit the road force is the grip, so the acceleration follows without the drivetrain.
+    // From here on everything counts positive in the direction asked for.
+    const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;
+    const a = direction * computeLongitudinalForces(direction * gripN * r, v, gradePercent, vehicle, scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2;
+    // Back through the car: the gears hand over what the road and the driven wheels need …
+    const wheelsN = gripN + drivenWheelsKg * a;
+    // … lose power in the direction it crosses them (ADR 0015; at rest, the way the car is about to move) …
+    const motion = direction * v || a;
+    const drivingN = motion >= 0 ? wheelsN : wheelsN * efficiency * efficiency;
+    // … and the machine also spins up its own parts. All as the drivetrain's τ·G·η, hence the one η.
+    last.ceilingNm = Math.max(0, drivingN + efficiency * gearedMassKg * a) * r;
+    last.direction = direction;
+    last.v = v;
+    last.gradePercent = gradePercent;
+    last.gearedMassKg = gearedMassKg;
+    return last.ceilingNm;
+  }
+
   /** What the gears would hand over if nothing were cut. */
   function uncutForceN(answer: Readonly<Pick<TractionAnswer, 'requestedNm' | 'velocityMps'>>, gradePercent: number, gearedMassKg: number): number {
     gears.gearedMassKg = gearedMassKg;
@@ -115,22 +140,9 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
       answer.isLimited = false;
       const direction = Math.sign(requestedNm);
       if (direction === 0) return requestedNm; // nothing asked for is never limited
-      const { efficiency } = gears;
-
-      const sign = signWithDeadband(velocityMps);
-      const v = sign === 0 ? 0 : velocityMps; // at rest no trace of air resistance may pick a direction
-
-      // At the limit the road force is the grip, so the acceleration follows without the drivetrain.
-      // From here on everything counts positive in the direction asked for.
-      const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;
-      const a = direction * computeLongitudinalForces(direction * gripN * r, v, gradePercent, vehicle, scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2;
-      // Back through the car: the gears hand over what the road and the driven wheels need …
-      const wheelsN = gripN + drivenWheelsKg * a;
-      // … lose power in the direction it crosses them (ADR 0015; at rest, the way the car is about to move) …
-      const motion = direction * sign || a;
-      const drivingN = motion >= 0 ? wheelsN : wheelsN * efficiency * efficiency;
-      // … and the machine also spins up its own parts. All as the drivetrain's τ·G·η, hence the one η.
-      const ceilingNm = Math.max(0, drivingN + efficiency * gearedMassKg * a) * r;
+      // At rest no trace of air resistance may pick a direction.
+      const v = signWithDeadband(velocityMps) === 0 ? 0 : velocityMps;
+      const ceilingNm = torqueCeilingNm(direction, v, gradePercent, gearedMassKg);
       // The one comparison, without a tolerance: it sets both the torque and the flag.
       answer.isLimited = direction * requestedNm >= ceilingNm;
       return answer.isLimited ? direction * ceilingNm : requestedNm;
