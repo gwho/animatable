@@ -17,7 +17,7 @@ export const RULES = Object.freeze({
   planted: 0.2,
   plantedError: 0.05,
   /** Safeguards: this much more time lost to slow processes, or to slow blocks, than in the baseline calls for an investigation. */
-  processLimit: 0.08,
+  processLimit: 0.06,
   blockLimit: 0.05,
   /** A process counts at most this many lower quartiles, and the blocks of a process this many of its medians. */
   cap: 3,

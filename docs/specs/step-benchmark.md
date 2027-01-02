@@ -41,9 +41,9 @@ Let $m_{b,i}$ be the **median** of the 20 block times of build $b$ in round $i$,
 1. **INVALID** (attempt void): judged from `base`, `control` and `planted` **alone**. The code that judges validity is not handed the candidate's timings, and the report leaves them out.
    - Control: both bounds of the cost ratio within 1.00 ± 0.05.
    - Planted slowdown: both bounds within **1.20 ± 0.05**. This is the acceptable measurement error, fixed in advance.
-   - Control: process excess within ± 0.08 and block excess within ± 0.05, otherwise the safeguards could not judge the candidate.
+   - Control: process excess within ± 0.06 and block excess within ± 0.05, otherwise the safeguards could not judge the candidate.
 2. **FAIL**: the upper bound of a candidate's cost ratio is above its budget.
-3. **SUSPICIOUS**: the cost ratio is within budget, but the candidate's process excess is above 0.08, its block excess is above 0.05, or the lower bound of its mean ratio is above the budget.
+3. **SUSPICIOUS**: the cost ratio is within budget, but the candidate's process excess is above 0.06, its block excess is above 0.05, or the lower bound of its mean ratio is above the budget.
 4. **PASS**: none of these.
 
 At most three attempts per scenario. The first one that is not INVALID is the result, whatever it says. Three invalid attempts are **INCONCLUSIVE**. Every raw block time is kept, also of void attempts.
@@ -65,12 +65,20 @@ At most three attempts per scenario. The first one that is not INVALID is the re
 | K7 | With two other programs keeping the processor busy, K1 to K4 still hold in every valid attempt |
 | K8 | Evaluations redrawn from the recorded rounds: among valid ones, identical code fails in at most 1 %, +20 % and +45 % pass in at most 5 %, identical code is called suspicious in at most 5 %, and the two intermittent slowdowns of K4 pass in at most 10 % |
 
-### One correction after the first calibration
+### Corrections during calibration
 
-The first version had a single safeguard: how much the capped mean exceeds the lower quartile, compared with the baseline, limit 0.10. On the first quiet run (seed `calibration-1`) it met K1 to K6, but **failed K8**: among redrawn evaluations it passed the slowdown in a quarter of the blocks in 31 % (`eventsJ`), and the one in a quarter of the processes in 13 % (`launchJ`). It mixed two things: how fast a whole process happened to run, which varies a lot, and slow blocks within a process, which hardly vary. It was split into the two safeguards above. Nothing else changed, and no timing of a candidate for P3 existed.
+No timing of a P3 candidate existed at any of these points. Every calibration uses baseline code only.
 
-The two limits were chosen with the first run in view, so that run cannot confirm them. The confirmation is a **new** run with seed `calibration-3`, made after this text and the rules were committed.
+| Run | Rules | Result |
+| --- | --- | --- |
+| `calibration-1`, quiet | One safeguard: capped mean over lower quartile, relative to the baseline, limit 0.10 | K1 to K6 met. **K8 missed:** redrawn evaluations passed the slowdown in a quarter of the blocks in 31 % (`eventsJ`) and the one in a quarter of the processes in 13 % (`launchJ`) |
+| `calibration-3`, quiet | Two safeguards, limits 0.08 and 0.05, fixed before the run | K1 to K6 met. **K8 missed in one scenario:** the slowdown in a quarter of the processes passed in 16.9 % of 538 valid redraws (`cruiseJ`); at most 6.2 % in the others |
+| `calibration-4`, quiet | Process limit 0.06, fixed before the run | RESULT4 |
+
+- The first safeguard mixed two things: how fast a whole process happened to run, which varies a lot, and slow blocks within a process, which hardly vary. Hence two.
+- The process limit went from 0.08 to 0.06 after both earlier runs were redrawn with limits from 0.04 to 0.10. At 0.06 identical code was called suspicious in at most 1.9 % (allowed: 5 %) and the slowdown passed in at most 4.5 % (allowed: 10 %).
+- A limit chosen with data in view is not confirmed by that data. That is what `calibration-4` is for. **If it misses a criterion, the limits are not changed again: the decision goes to the owner.**
 
 ## Calibration results
 
-Pending: the confirmation run.
+Pending: `calibration-4`.

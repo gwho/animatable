@@ -75,7 +75,7 @@ test('pauses inside processes are seen apart from slow processes, so noisy neigh
   assert.ok(Math.abs(processExcess(noisy(1), noisy(4, 1.5))) < 0.02);
 });
 test('the mean alone over the budget is suspicious even when the tail is below its own limit', () => {
-  const off = build(1120, { every: 12, by: 1.8, seed: 4 });
+  const off = build(1135, { every: 15, by: 1.8, seed: 4 });
   const r = verdict(quiet({ off }));
   assert.ok(processExcess(quiet().base, off) < RULES.processLimit);
   assert.equal(r.verdict, 'SUSPICIOUS'); assert.match(r.reason, /mean/);
