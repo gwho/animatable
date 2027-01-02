@@ -73,7 +73,8 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
     limit(requestedNm, gradePercent, answer) {
       const ceilingNm = flatGripN * slopeForces(gradePercent, vehicle).cos * r;
       answer.requestedNm = requestedNm;
-      answer.isLimited = requestedNm > ceilingNm;
+      // The one comparison, without a tolerance: it sets both the torque and the flag.
+      answer.isLimited = requestedNm !== 0 && requestedNm >= ceilingNm;
       return answer.isLimited ? ceilingNm : requestedNm;
     },
     record(answer, requestedTorqueNm, forces, gradePercent, intervalS) {
