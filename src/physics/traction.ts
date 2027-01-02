@@ -78,10 +78,10 @@ export interface TractionLimiter {
 
 const NOTHING_MEASURED: TractionReading = { requestedN: 0, deliveredN: 0, roadN: 0, gripLimitN: 0, requestedTorqueNm: 0, isTractionLimited: false, intervalS: 0 };
 
-/** A frozen object that shows the current values of `source` and has no way to change them. */
-function readOnlyView<T extends object>(source: T): Readonly<T> {
+/** A frozen object that shows the current values of `source` (or works them out when read) and has no way to change them. */
+function readOnlyView<T extends object>(source: T, computed: Partial<{ [K in keyof T]: () => T[K] }>): Readonly<T> {
   const view = {} as T;
-  for (const key of Object.keys(source) as (keyof T)[]) Object.defineProperty(view, key, { enumerable: true, get: () => source[key] });
+  for (const key of Object.keys(source) as (keyof T)[]) Object.defineProperty(view, key, { enumerable: true, get: computed[key] ?? (() => source[key]) });
   return Object.freeze(view);
 }
 
@@ -98,15 +98,17 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
   const gears = { efficiency: car === 'ev' ? EV_DRIVETRAIN_EFFICIENCY : ICE_DRIVETRAIN_EFFICIENCY, gearedMassKg: 0 };
   const scratch = createForceBreakdown();
   const now = { ...NOTHING_MEASURED };
+  // What `requestedN` needs: it is worked out only when somebody reads it.
+  const asked = { isCut: false, requestedNm: 0, velocityMps: 0, gradePercent: 0, gearedMassKg: 0 };
 
   /** What the gears would hand over if nothing were cut. */
-  function uncutForceN(answer: Readonly<TractionAnswer>, gradePercent: number, gearedMassKg: number): number {
+  function uncutForceN(answer: Readonly<Pick<TractionAnswer, 'requestedNm' | 'velocityMps'>>, gradePercent: number, gearedMassKg: number): number {
     gears.gearedMassKg = gearedMassKg;
     return deliveredForceN(computeLongitudinalForces(answer.requestedNm, answer.velocityMps, gradePercent, vehicle, scratch, outsideKg + gearedMassKg, gears), gearedMassKg);
   }
 
   return {
-    reading: readOnlyView(now),
+    reading: readOnlyView(now, { requestedN: () => (asked.isCut ? uncutForceN(asked, asked.gradePercent, asked.gearedMassKg) : now.deliveredN) }),
     limit(requestedNm, velocityMps, gradePercent, gearedMassKg, answer) {
       answer.requestedNm = requestedNm;
       answer.velocityMps = velocityMps;
@@ -134,11 +136,16 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
       return answer.isLimited ? direction * ceilingNm : requestedNm;
     },
     clear() {
+      asked.isCut = false;
       Object.assign(now, NOTHING_MEASURED);
     },
     record(answer, requestedTorqueNm, forces, gradePercent, gearedMassKg, intervalS, isHeld = false) {
       now.deliveredN = deliveredForceN(forces, gearedMassKg);
-      now.requestedN = answer.isLimited || isHeld ? uncutForceN(answer, gradePercent, gearedMassKg) : now.deliveredN;
+      asked.isCut = answer.isLimited || isHeld;
+      asked.requestedNm = answer.requestedNm;
+      asked.velocityMps = answer.velocityMps;
+      asked.gradePercent = gradePercent;
+      asked.gearedMassKg = gearedMassKg;
       now.roadN = now.deliveredN - drivenWheelsKg * forces.accelerationMps2 + 0; // + 0 turns −0 into 0
       now.gripLimitN = flatGripN * slopeForces(gradePercent, vehicle).cos;
       now.requestedTorqueNm = requestedTorqueNm;

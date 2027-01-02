@@ -157,7 +157,7 @@ export const MUTANTS = [
  ['M111 asking for nothing can be limited', 'traction.ts', 'if (direction === 0) return requestedNm;', ''],
  ['M112 air resistance picks a direction at rest', 'traction.ts', 'const v = sign === 0 ? 0 : velocityMps;', 'const v = velocityMps;'],
  ['M113 held at the cliff counts as limited', 'traction.ts', 'answer.isLimited && !isHeld', 'answer.isLimited'],
- ['M114 held at the cliff the view hides what was asked', 'traction.ts', 'answer.isLimited || isHeld ?', 'answer.isLimited ?'],
+  ['M114 held at the cliff the view hides what was asked', 'traction.ts', 'asked.isCut = answer.isLimited || isHeld;', 'asked.isCut = answer.isLimited;'],
  ['M115 road force shown includes the driven wheels', 'traction.ts', ' - drivenWheelsKg * forces.accelerationMps2 + 0', ''],
  ['M116 the view is never emptied', 'traction.ts', 'Object.assign(now, NOTHING_MEASURED);', ''],
  ['M117 clutch heat from the torque asked for', 'drivetrain.ts', "if (state.clutchState === 'slipping') state.clutchSlipPowerW = engineTorque * rpmToRadPerS(state.engineRpm - state.inputShaftRpm);", ''],
