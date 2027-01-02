@@ -192,7 +192,7 @@ export const MUTANTS = [
   ['M145 the kept coupled mass ignores a shift', 'simulationStore.ts', 'k.isShifting !== isShifting || ', ''],
   ['M146 the kept coupled mass ignores the clutch', 'simulationStore.ts', 'k.clutchState !== clutchState || ', ''],
   ['M147 the kept coupled mass ignores a new speed', 'simulationStore.ts', 'k.velocityMps !== velocityMps || ', ''],
-  ['M148 the kept coupled mass ignores the selector', 'simulationStore.ts', ' || coupledFor !== selector', ''],
+  ['M148 the kept coupled mass ignores the selector', 'simulationStore.ts', 'coupledFor !== selector', 'coupledFor === undefined'],
   ['M149 an emptied view still works out the last request', 'traction.ts', '      asked.isCut = false;\n', ''],
   ['M150 no check whether the limit left a jump', 'vehicleDynamics.ts', 'return boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;\n', 'return true;\n'],
 ];
