@@ -388,6 +388,46 @@ describe('EV torque cliff (field weakening off): both sides of it are limited', 
   });
 });
 
+// A step of 0.1 s from rest past 16.8 m/s takes about 170 m/s²: only with gravity far above the
+// Earth's, which the settings allow. Found by both early reviewers (#141).
+describe('from rest past the torque cliff in one step', () => {
+  const light = { massKg: 12, gravityMps2: 70, dragCoefficient: 50 };
+
+  it.each([0.05, 0.08, 0.1])('reverse mirrors drive on the flat, step %s s', (dt) => {
+    const [drive, reverse] = (['D', 'R'] as const).map((gearSelector) => {
+      const store = limited({ vehicle: light, inertia: { evRotorKgM2: 0.004 }, friction: 5, controls: { gearSelector, fieldWeakening: false } });
+      store.step(dt);
+      const { velocityMps, motorTorqueNm } = store.getMutableState().ev;
+      const { requestedN, deliveredN, roadN, gripLimitN, isTractionLimited, intervalS } = view(store, 'ev');
+      return { velocityMps, motorTorqueNm, requestedN, deliveredN, roadN, gripLimitN, isTractionLimited, intervalS };
+    });
+    const { velocityMps, requestedN, deliveredN, roadN, motorTorqueNm } = reverse!;
+    // + 0 turns −0 into 0
+    expect({ ...reverse, velocityMps: -velocityMps, requestedN: -requestedN + 0, deliveredN: -deliveredN + 0, roadN: -roadN + 0, motorTorqueNm: Math.abs(motorTorqueNm) })
+      .toEqual({ ...drive, motorTorqueNm: Math.abs(drive!.motorTorqueNm) });
+    if (dt === 0.1) expect(Math.abs(velocityMps)).toBeGreaterThan(speedAt(4_500, EV_RATIO)); // the case does cross it
+  });
+
+  it('sliding back from rest in D past the cliff, the tyres still pass on no more than the grip', () => {
+    const store = limited({ vehicle: { massKg: 12, gravityMps2: 2_000 }, friction: 0.02, controls: { gradePercent: 15, fieldWeakening: false } });
+    store.step(0.1);
+    expect(store.getMutableState().ev.velocityMps).toBeLessThan(-speedAt(4_500, EV_RATIO));
+    const { roadN, gripLimitN, isTractionLimited } = view(store, 'ev');
+    expect(isTractionLimited).toBe(true);
+    expect(Math.abs(roadN - gripLimitN)).toBeLessThan(1e-9 * gripLimitN);
+  });
+});
+
+it('a speed inside the zero deadband is rest to the limiter too, whatever the grip', () => {
+  for (const v of [-1e-9, 0, 1e-9]) {
+    const store = limited({ friction: 1.5e-6, share: 0.11 });
+    store.setVehicleSpeed(v);
+    store.step(0.001);
+    const { roadN, gripLimitN } = view(store, 'ev');
+    expect(Math.abs(roadN - gripLimitN)).toBeLessThan(1e-9 * gripLimitN);
+  }
+});
+
 describe('what the view describes, and when', () => {
   const SHIFT = speedAt(6_200, FIRST);
   const nothingAsked = { requestedTorqueNm: 0, isTractionLimited: false };

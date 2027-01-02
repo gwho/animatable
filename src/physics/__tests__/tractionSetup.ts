@@ -2,7 +2,7 @@
  * Shared setup of the traction tests (P3, #141). The constants come from the oracle,
  * which types them again, so a changed constant in the engine makes the tests fail.
  */
-import { createSimulationStore, type InertiaParams, type SimulationControls, type SimulationStore } from '../index';
+import { createSimulationStore, type InertiaParams, type SimulationControls, type SimulationStore, type VehicleParams } from '../index';
 import { C_RR, G_GRAVITY, HALF_RHO_CDA, ILLUSTRATIVE, MASS, OVERALL, R } from './inertiaOracle';
 
 /** Weight (N). */
@@ -20,17 +20,18 @@ export const drag = (v: number): number => HALF_RHO_CDA * v * Math.abs(v);
 export interface Setup {
   controls?: Partial<SimulationControls>;
   inertia?: Partial<InertiaParams>;
+  vehicle?: Partial<VehicleParams>;
   friction?: number;
   /** Driven-axle share of both cars, or of each. */
   share?: number | { ice: number; ev: number };
 }
 
 /** A store at full throttle with the limit on: friction 0.90 and share 0.50 unless stated. */
-export function limited({ controls = {}, inertia = {}, friction = 0.9, share = 0.5 }: Setup = {}): SimulationStore {
+export function limited({ controls = {}, inertia = {}, vehicle = {}, friction = 0.9, share = 0.5 }: Setup = {}): SimulationStore {
   const { ice, ev } = typeof share === 'number' ? { ice: share, ev: share } : share;
   return createSimulationStore({
     initialControls: { throttle: 1, ...controls },
-    params: { inertia, traction: { enabled: true, frictionCoefficient: friction, iceDrivenAxleShare: ice, evDrivenAxleShare: ev } },
+    params: { inertia, vehicle, traction: { enabled: true, frictionCoefficient: friction, iceDrivenAxleShare: ice, evDrivenAxleShare: ev } },
   });
 }
 
