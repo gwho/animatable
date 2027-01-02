@@ -56,8 +56,11 @@ export interface TractionLimiter {
    * is the Reflected Inertia in front of the gears (`driveline.ts`). Fills in `answer`.
    */
   limit(requestedNm: number, velocityMps: number, gradePercent: number, gearedMassKg: number, answer: TractionAnswer): number;
-  /** Makes the view describe a sub-interval, after its forces are known. */
-  record(answer: Readonly<TractionAnswer>, requestedTorqueNm: number, forces: Readonly<ForceBreakdown>, gradePercent: number, gearedMassKg: number, intervalS: number): void;
+  /**
+   * Makes the view describe a sub-interval, after its forces are known. `isHeld`: a torque cliff
+   * set the force (B3), so the tyres did not, though less than `answer` asked for was delivered.
+   */
+  record(answer: Readonly<TractionAnswer>, requestedTorqueNm: number, forces: Readonly<ForceBreakdown>, gradePercent: number, gearedMassKg: number, intervalS: number, isHeld?: boolean): void;
 }
 
 /** A frozen object that shows the current values of `source` and has no way to change them. */
@@ -112,13 +115,13 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
       answer.isLimited = direction * requestedNm >= ceilingNm;
       return answer.isLimited ? direction * ceilingNm : requestedNm;
     },
-    record(answer, requestedTorqueNm, forces, gradePercent, gearedMassKg, intervalS) {
+    record(answer, requestedTorqueNm, forces, gradePercent, gearedMassKg, intervalS, isHeld = false) {
       now.deliveredN = deliveredForceN(forces, gearedMassKg);
-      now.requestedN = answer.isLimited ? uncutForceN(answer, gradePercent, gearedMassKg) : now.deliveredN;
+      now.requestedN = answer.isLimited || isHeld ? uncutForceN(answer, gradePercent, gearedMassKg) : now.deliveredN;
       now.roadN = now.deliveredN - drivenWheelsKg * forces.accelerationMps2 + 0; // + 0 turns −0 into 0
       now.gripLimitN = flatGripN * slopeForces(gradePercent, vehicle).cos;
       now.requestedTorqueNm = requestedTorqueNm;
-      now.isTractionLimited = answer.isLimited;
+      now.isTractionLimited = answer.isLimited && !isHeld;
       now.intervalS = intervalS;
     },
   };

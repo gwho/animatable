@@ -80,7 +80,7 @@ import {
 import { deliveredForceN, type GearLoad } from './driveline';
 import { equivalentMassKg, gearedMassKg, type IceCoupling } from './equivalentMass';
 import { resolveSimParams, type SimParamOverrides, type SimParams } from './params';
-import { createTractionAnswer, createTractionLimiter, type TractionView } from './traction';
+import { createTractionAnswer, createTractionLimiter, type TractionAnswer, type TractionLimiter, type TractionView } from './traction';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
 export const QUARTER_MILE_M = 400;
@@ -359,7 +359,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const evTraction = createTractionLimiter(params, 'ev');
   const iceTraction = createTractionLimiter(params, 'ice');
   const tractionView: TractionView | null = iceTraction && evTraction && Object.freeze({ ice: iceTraction.reading, ev: evTraction.reading });
-  const evAnswer = createTractionAnswer();
+  /** The EV at the start of the step, and on either side of its torque cliff. */
+  const evAnswers = { start: createTractionAnswer(), inside: createTractionAnswer(), outside: createTractionAnswer() };
   const iceAnswer = createTractionAnswer();
   const limitIceTorque = iceTraction
     ? (requestedNm: number, drivetrain: Readonly<IceDrivetrainState>): number => {
@@ -427,12 +428,13 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       fieldWeakening: c.fieldWeakening,
       gearSelector: evSelector,
     };
-    const evWheelTorque = limitEvTorque(stepEvDrivetrain(ev, evInput), evSelector);
+    const evRequestedNm = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
+    const evWheelTorque = evTraction ? limitEvTorque(evTraction, evRequestedNm, evSelector) : evRequestedNm;
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, evGears, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
-    evTraction?.record(evAnswer, ev.requestedTorqueNm, ev.forces, c.gradePercent, evGears.gearedMassKg, dt);
+    if (evTraction) recordEvTraction(evTraction, dt);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, ev.distanceM - evBefore.d);
 
@@ -440,16 +442,32 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     state.stepCount += 1;
   }
 
-  /** Cuts the EV's torque to what the tyres take, and makes the motor readouts show the cut. */
-  function limitEvTorque(requestedNm: number, selector: GearSelector): number {
-    if (!evTraction) return requestedNm;
+  /**
+   * Cuts the EV's torque to what the tyres take, and makes the motor readouts show the cut.
+   * The wheel torques on both sides of the cliff are cut too, each at the cliff speed, since
+   * the step may continue with either. `evBoundary` keeps the motor torques asked for.
+   */
+  function limitEvTorque(limiter: TractionLimiter, requestedNm: number, selector: GearSelector): number {
     const { ev, controls: c } = state;
-    const deliveredNm = evTraction.limit(requestedNm, ev.velocityMps, c.gradePercent, evGears.gearedMassKg, evAnswer);
+    const limit = (nm: number, v: number, answer: TractionAnswer): number => limiter.limit(nm, v, c.gradePercent, evGears.gearedMassKg, answer);
+    const cliffMps = ev.velocityMps < 0 ? -evBoundary.speedMps : evBoundary.speedMps;
+    evBoundary.insideWheelTorqueNm = limit(evBoundary.insideWheelTorqueNm, cliffMps, evAnswers.inside);
+    evBoundary.outsideWheelTorqueNm = limit(evBoundary.outsideWheelTorqueNm, cliffMps, evAnswers.outside);
+    const deliveredNm = limit(requestedNm, ev.velocityMps, evAnswers.start);
     if (deliveredNm !== requestedNm) {
       ev.motorTorqueNm = evMotorTorqueNm(deliveredNm, selectorDirection(selector));
       ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, ev.motorTorqueNm, c.fieldWeakening);
     }
     return deliveredNm;
+  }
+
+  /** Makes the EV's view describe the final sub-interval of a step of `dt` seconds. */
+  function recordEvTraction(limiter: TractionLimiter, dt: number): void {
+    const { ev, controls: c } = state;
+    const { outcome, side, crossingTimeS } = evBoundaryResult;
+    const cutAtS = outcome === 'none' ? 0 : crossingTimeS;
+    const answer = outcome === 'none' ? evAnswers.start : side === 'outside' ? evAnswers.outside : evAnswers.inside;
+    limiter.record(answer, ev.requestedTorqueNm, ev.forces, c.gradePercent, evGears.gearedMassKg, dt - cutAtS, ev.isBoundaryHeld);
   }
 
   /**
@@ -649,10 +667,12 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     // rpm shown is the end-of-step speed, consistent with the side's torque.
     const inside = res.side === 'inside';
     const cliff = getEvTorqueDiscontinuity(c.fieldWeakening);
-    const torque = inside ? b.insideMotorTorqueNm : b.outsideMotorTorqueNm;
+    const requestedNm = inside ? b.insideMotorTorqueNm : b.outsideMotorTorqueNm;
+    // The traction limit may have cut it (ADR 0014); never true while the limit is off.
+    const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited ? evMotorTorqueNm(res.wheelTorqueNm, selectorDirection(selector)) : requestedNm;
     ev.motorRpm = evMotorRpm(ev.velocityMps);
     ev.motorTorqueNm = torque;
-    ev.requestedTorqueNm = torque;
+    ev.requestedTorqueNm = requestedNm;
     ev.availableTorqueNm = inside ? cliff.insideTorqueNm : cliff.outsideTorqueNm;
     ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, torque, c.fieldWeakening);
     ev.isBoundaryHeld = false;
