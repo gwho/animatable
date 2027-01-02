@@ -362,6 +362,9 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   /** The EV at the start of the step, and on either side of its torque cliff. */
   const evAnswers = { start: createTractionAnswer(), inside: createTractionAnswer(), outside: createTractionAnswer() };
   const iceAnswer = createTractionAnswer();
+  const limitEvTorque = evTraction
+    ? (requestedNm: number): number => evTraction.limit(requestedNm, state.ev.velocityMps, state.controls.gradePercent, evGears.gearedMassKg, evAnswers.start)
+    : undefined;
   if (evTraction) {
     // A step that reaches the torque cliff continues with the torque of either side, so both are
     // cut there, for the speed and direction it arrives with. `evBoundary` keeps the motor torques asked for.
@@ -436,10 +439,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       throttle: c.throttle,
       fieldWeakening: c.fieldWeakening,
       gearSelector: evSelector,
+      limitWheelTorque: limitEvTorque,
     };
-    const evRequestedNm = stepEvDrivetrain(ev, evInput);
+    const evWheelTorque = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
-    const evWheelTorque = evTraction ? limitEvTorque(evTraction, evRequestedNm, evSelector) : evRequestedNm;
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, evGears, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
@@ -454,19 +457,6 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   function clearTraction(): void {
     iceTraction?.clear();
     evTraction?.clear();
-  }
-
-  /**
-   * Cuts the EV's torque to what the tyres take, and makes the motor readouts show the cut.
-   */
-  function limitEvTorque(limiter: TractionLimiter, requestedNm: number, selector: GearSelector): number {
-    const { ev, controls: c } = state;
-    const deliveredNm = limiter.limit(requestedNm, ev.velocityMps, c.gradePercent, evGears.gearedMassKg, evAnswers.start);
-    if (deliveredNm !== requestedNm) {
-      ev.motorTorqueNm = evMotorTorqueNm(deliveredNm, selectorDirection(selector));
-      ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, ev.motorTorqueNm, c.fieldWeakening);
-    }
-    return deliveredNm;
   }
 
   /** Makes the EV's view describe the final sub-interval of a step of `dt` seconds. */

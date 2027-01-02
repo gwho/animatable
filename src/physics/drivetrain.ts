@@ -10,6 +10,8 @@ import {
   ICE_IDLE_RPM,
   ICE_STALL_RPM,
   getEvElectromagnetics,
+  getEvElectromagneticsAtTorque,
+  getEvTorque,
   getEvFullLoadTorque,
   getEvTorqueDiscontinuity,
   getIceTorque,
@@ -464,6 +466,8 @@ export interface EvDrivetrainInput {
   throttle: number;
   fieldWeakening: boolean;
   gearSelector: GearSelector;
+  /** Traction limit (ADR 0014), as in {@link IceDrivetrainInput}. */
+  limitWheelTorque?: ((requestedNm: number) => number) | undefined;
 }
 
 /** Signed wheel torque (Nm) for a motor shaft torque: τ·G·η·direction. */
@@ -483,12 +487,15 @@ export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainIn
   // Reverse is purely electronic: swapping two phases reverses the rotating field.
   if (direction !== 0) state.phaseSequence = direction > 0 ? 'ABC' : 'ACB';
   const throttle = direction === 0 ? 0 : clamp01(input.throttle);
-  state.em = getEvElectromagnetics(state.motorRpm, throttle, input.fieldWeakening);
-  state.motorTorqueNm = state.em.torqueNm;
-  state.requestedTorqueNm = state.motorTorqueNm;
+  const requestedTorqueNm = getEvTorque(Math.abs(state.motorRpm), throttle, input.fieldWeakening);
+  const requestedNm = evWheelTorqueNm(requestedTorqueNm, direction);
+  const deliveredNm = input.limitWheelTorque ? input.limitWheelTorque(requestedNm) : requestedNm;
+  state.motorTorqueNm = deliveredNm === requestedNm ? requestedTorqueNm : evMotorTorqueNm(deliveredNm, direction);
+  state.em = getEvElectromagneticsAtTorque(state.motorRpm, state.motorTorqueNm, input.fieldWeakening);
+  state.requestedTorqueNm = requestedTorqueNm;
   state.availableTorqueNm = getEvFullLoadTorque(state.motorRpm, input.fieldWeakening);
   state.isBoundaryHeld = false;
-  return evWheelTorqueNm(state.motorTorqueNm, direction);
+  return deliveredNm;
 }
 
 /** Wheel-side description of the active torque cliff, for the boundary-aware step. */
