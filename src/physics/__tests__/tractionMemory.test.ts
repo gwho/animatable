@@ -29,7 +29,7 @@ describe('a limiter that has been asked before', () => {
   });
 });
 
-describe('the coupled mass the store keeps', () => {
+describe('the Equivalent Mass the store keeps', () => {
   // ½·J·(G/r)²·v² of the wheels and of what turns in front of the gears (kg·m²), at 5 m/s.
   const rotationalJ = (frontKgM2: number, ratio: number) => 0.5 * ((ILLUSTRATIVE.wheelsKgM2 + frontKgM2 * ratio ** 2) / R ** 2) * 25;
   const { gearboxInputKgM2: input, engineKgM2: engine } = ILLUSTRATIVE;

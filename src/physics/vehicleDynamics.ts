@@ -265,8 +265,8 @@ function sideTorque(boundary: Readonly<TractiveBoundary>, rule: 'inside' | 'outs
   return rule === 'inside' ? boundary.insideWheelTorqueNm : boundary.outsideWheelTorqueNm;
 }
 
-/** Whether a jump is left at `vb` once the boundary has had its say about the torques there. */
-function hasJumpAt(boundary: TractiveBoundary, vb: number): boolean {
+/** Tells the boundary that the car has reached it at `vb`, which may cut its torques. Returns whether a jump is left. */
+function reachBoundary(boundary: TractiveBoundary, vb: number): boolean {
   boundary.onReached?.(vb);
   return boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;
 }
@@ -339,7 +339,7 @@ export function integrateLongitudinalWithBoundary(
 
   if (hasJump) {
     // Both boundaries, +v_b and −v_b, checked without allocating (hot path).
-    if ((v0 === vbAbs || v0 === -vbAbs) && hasJumpAt(boundary, v0)) {
+    if ((v0 === vbAbs || v0 === -vbAbs) && reachBoundary(boundary, v0)) {
       return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
     const a0 = f0.accelerationMps2;
@@ -348,7 +348,7 @@ export function integrateLongitudinalWithBoundary(
       // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
       const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
       // Turning round stops the car at 0 first, so it cannot reach the far cliff in this step (#137).
-      if (vb !== 0 && signWithDeadband(v0) * vb >= 0 && hasJumpAt(boundary, vb)) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
+      if (vb !== 0 && signWithDeadband(v0) * vb >= 0 && reachBoundary(boundary, vb)) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
   }
 

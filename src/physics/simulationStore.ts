@@ -333,8 +333,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const iceProbe = createIceDrivetrainState();
   const probeForces = createForceBreakdown();
   const iceCoupling: IceCoupling = { gear: 1, isShifting: false, clutchState: 'open', velocityMps: 0 };
-  let coupledMassKg = 0; // the answer for `iceCoupling` in selector `coupledFor`
-  let coupledFor: GearSelector | undefined;
+  let iceEquivalentKg = 0; // Equivalent Mass for `iceCoupling` in selector `iceEquivalentFor`
+  let iceEquivalentFor: GearSelector | undefined;
   const evBoundaryResult = createBoundaryStepResult();
 
   // Energy ledgers (ADR 0011): fixed size, booked per integration sub-interval.
@@ -364,16 +364,15 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   /** The EV at the start of the step, and on either side of its torque cliff. */
   const evAnswers = { start: createTractionAnswer(), inside: createTractionAnswer(), outside: createTractionAnswer() };
   const iceAnswer = createTractionAnswer();
-  const limitEvTorque = evTraction
-    ? (requestedNm: number): number => evTraction.limit(requestedNm, state.ev.velocityMps, state.controls.gradePercent, evGears.gearedMassKg, evAnswers.start)
-    : undefined;
+  let limitEvTorque: ((requestedNm: number) => number) | undefined;
   if (evTraction) {
+    const cut = (nm: number, v: number, answer: TractionAnswer): number => evTraction.limit(nm, v, state.controls.gradePercent, evGears.gearedMassKg, answer);
+    limitEvTorque = (requestedNm) => cut(requestedNm, state.ev.velocityMps, evAnswers.start);
     // A step that reaches the torque cliff continues with the torque of either side, so both are
     // cut there, for the speed and direction it arrives with. `evBoundary` keeps the motor torques asked for.
     evBoundary.onReached = (vb) => {
-      const cut = (nm: number, answer: TractionAnswer): number => evTraction.limit(nm, vb, state.controls.gradePercent, evGears.gearedMassKg, answer);
-      evBoundary.insideWheelTorqueNm = cut(evBoundary.insideWheelTorqueNm, evAnswers.inside);
-      evBoundary.outsideWheelTorqueNm = cut(evBoundary.outsideWheelTorqueNm, evAnswers.outside);
+      evBoundary.insideWheelTorqueNm = cut(evBoundary.insideWheelTorqueNm, vb, evAnswers.inside);
+      evBoundary.outsideWheelTorqueNm = cut(evBoundary.outsideWheelTorqueNm, vb, evAnswers.outside);
     };
   }
   const limitIceTorque = iceTraction
@@ -587,15 +586,15 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     const { velocityMps } = state.ice;
     const k = iceCoupling;
     // Asked several times per step about the same moment: worked out again only when something changed.
-    if (k.gear !== gear || k.isShifting !== isShifting || k.clutchState !== clutchState || k.velocityMps !== velocityMps || coupledFor !== selector) {
+    if (k.gear !== gear || k.isShifting !== isShifting || k.clutchState !== clutchState || k.velocityMps !== velocityMps || iceEquivalentFor !== selector) {
       k.gear = gear;
       k.isShifting = isShifting;
       k.clutchState = clutchState;
       k.velocityMps = velocityMps;
-      coupledFor = selector;
-      coupledMassKg = equivalentMassKg(params, 'ice', k, selector);
+      iceEquivalentFor = selector;
+      iceEquivalentKg = equivalentMassKg(params, 'ice', k, selector);
     }
-    return coupledMassKg;
+    return iceEquivalentKg;
   }
 
   /**
