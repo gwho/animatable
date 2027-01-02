@@ -25,4 +25,8 @@ describe('forces on a slope', () => {
       expect(at(3, { rollingResistanceCoefficient: 0.02 })).toEqual(byHand(3, { c: 0.02 }));
     }
   });
+
+  it('keep the sign of a zero slope, whatever another car asked before', () => {
+    for (const grade of [0, -0, 0]) expect(Object.is(at(grade).gradeN, -1_650 * 9.81 * grade)).toBe(true);
+  });
 });

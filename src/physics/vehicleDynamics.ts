@@ -60,7 +60,8 @@ const slope = { gradePercent: Number.NaN, m: 0, g: 0, cRr: 0, gradeN: 0, rolling
  */
 export function slopeForces(gradePercent: number, params: Readonly<VehicleParams>): Readonly<typeof slope> {
   const { massKg: m, gravityMps2: g, rollingResistanceCoefficient: cRr } = params;
-  if (gradePercent !== slope.gradePercent || m !== slope.m || g !== slope.g || cRr !== slope.cRr) {
+  if (!Object.is(gradePercent, slope.gradePercent) || // −0 is not 0: it gives gradeN the other zero
+      m !== slope.m || g !== slope.g || cRr !== slope.cRr) {
     const theta = gradePercentToAngleRad(gradePercent);
     const gradeN = -m * g * Math.sin(theta);
     const rollingLimitN = params.rollingResistanceCoefficient * m * g * Math.cos(theta);
@@ -265,7 +266,7 @@ function sideTorque(boundary: Readonly<TractiveBoundary>, rule: 'inside' | 'outs
 }
 
 /** Whether a jump is left at `vb` once the boundary has had its say about the torques there. */
-function hasJumpAt(boundary: Readonly<TractiveBoundary>, vb: number): boolean {
+function hasJumpAt(boundary: TractiveBoundary, vb: number): boolean {
   boundary.onReached?.(vb);
   return boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;
 }
@@ -311,7 +312,7 @@ export function integrateLongitudinalWithBoundary(
   wheelTorqueNm: number,
   gradePercent: number,
   dt: number,
-  boundary: Readonly<TractiveBoundary>,
+  boundary: TractiveBoundary,
   params: Readonly<VehicleParams> = VEHICLE_PARAMS,
   forces: ForceBreakdown = createForceBreakdown(),
   out: BoundaryStepResult = createBoundaryStepResult(),

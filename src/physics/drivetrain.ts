@@ -518,7 +518,8 @@ export function createEvWheelBoundary(): EvWheelBoundary {
  * Fills `out` with the active torque cliff for the current inputs (B3, #40):
  * its road speed and the signed wheel torque on each side, computed in the
  * same operation order as {@link stepEvDrivetrain}. Recomputed every step from
- * the current field-weakening mode; never cached.
+ * the current field-weakening mode; never cached. These are the torques asked for:
+ * `input.limitWheelTorque` is not applied, `out.onReached` cuts them at the cliff.
  */
 export function getEvWheelBoundary(input: EvDrivetrainInput, out: EvWheelBoundary = createEvWheelBoundary()): EvWheelBoundary {
   const direction = selectorDirection(input.gearSelector);

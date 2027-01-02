@@ -184,6 +184,7 @@ export const MUTANTS = [
  ['M138 after the 18,000 rpm cliff the motor readout is not cut', 'simulationStore.ts', "const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited", "const torque = !c.fieldWeakening && evAnswers[inside ? 'inside' : 'outside'].isLimited"],
   ['M139 cliff torque asked for at the start speed, not at the cliff', 'vehicleDynamics.ts', 'hasJumpAt(boundary, vb)) return', 'hasJumpAt(boundary, v0)) return'],
   // The speed-ups: what is kept between questions must follow every input.
+  // (Their code moved some earlier mutants; M139 became the nearest fault the new shape allows.)
   ['M140 the kept ceiling ignores a new direction', 'traction.ts', 'direction === last.direction && ', ''],
   ['M141 the kept ceiling ignores a new speed', 'traction.ts', 'v === last.v && ', ''],
   ['M142 the kept ceiling ignores a new slope', 'traction.ts', 'gradePercent === last.gradePercent && ', ''],

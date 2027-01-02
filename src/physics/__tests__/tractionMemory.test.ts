@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { createTractionAnswer, createTractionLimiter } from '../traction';
 import { resolveSimParams } from '../params';
-import { ILLUSTRATIVE } from './inertiaOracle';
+import type { SimulationControls } from '../types';
+import { ILLUSTRATIVE, OVERALL, R } from './inertiaOracle';
 import { CARS, limited, view } from './tractionSetup';
 
 const params = resolveSimParams({ inertia: ILLUSTRATIVE, traction: { enabled: true, frictionCoefficient: 0.4, iceDrivenAxleShare: 0.5, evDrivenAxleShare: 0.5 } });
@@ -28,8 +29,27 @@ describe('a limiter that has been asked before', () => {
   });
 });
 
+describe('the coupled mass the store keeps', () => {
+  // ½·J·(G/r)²·v² of the wheels and of what turns in front of the gears (kg·m²), at 5 m/s.
+  const rotationalJ = (frontKgM2: number, ratio: number) => 0.5 * ((ILLUSTRATIVE.wheelsKgM2 + frontKgM2 * ratio ** 2) / R ** 2) * 25;
+  const { gearboxInputKgM2: input, engineKgM2: engine } = ILLUSTRATIVE;
+  it('follows gear and selector at an unchanged speed', () => {
+    const store = limited({ inertia: ILLUSTRATIVE, friction: 1, controls: { throttle: 0 } });
+    const after = (controls: Partial<SimulationControls>): number => {
+      store.setControls(controls);
+      store.setVehicleSpeed(5);
+      store.step(1e-12);
+      return store.getEnergyLedger().ice.rotationalKineticEnergyJ;
+    };
+    expect(after({})).toBeCloseTo(rotationalJ(input + engine, OVERALL[1]!), 6); // 1,985 rpm: clutch locked
+    expect(after({ iceGearMode: 'locked-4th' })).toBeCloseTo(rotationalJ(input, OVERALL[4]!), 6); // below the slip target
+    expect(after({ gearSelector: 'N' })).toBeCloseTo(rotationalJ(0, 0), 6);
+    expect(after({ gearSelector: 'D' })).toBeCloseTo(rotationalJ(input, OVERALL[4]!), 6);
+  });
+});
+
 describe('the view describes the last sub-interval, however late it is read', () => {
-  it('requested force: unchanged by new controls and by further questions', () => {
+  it('requested force: unchanged by new controls', () => {
     const make = () => limited({ inertia: ILLUSTRATIVE, controls: { gradePercent: 5 } });
     const [now, later] = [make(), make()];
     for (const store of [now, later]) {

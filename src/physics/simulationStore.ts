@@ -262,7 +262,7 @@ function integrateVehicle(
   book: SubIntervalSink,
   inertialMassKg: number,
   gears: Readonly<GearLoad>,
-  boundary?: Readonly<TractiveBoundary>,
+  boundary?: TractiveBoundary,
   result?: BoundaryStepResult,
 ): void {
   if (result) result.outcome = 'none';
