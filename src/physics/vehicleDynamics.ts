@@ -52,6 +52,23 @@ export function createForceBreakdown(): ForceBreakdown {
   return { tractiveN: 0, aeroN: 0, gradeN: 0, rollingN: 0, netN: 0, accelerationMps2: 0 };
 }
 
+const slope = { gradePercent: Number.NaN, m: 0, g: 0, cRr: 0, gradeN: 0, rollingLimitN: 0, cos: 1 };
+/**
+ * What the slope angle decides: the pull of gravity along the road (N), the most rolling
+ * resistance can hold back (N), and cos θ. Worked out again only when an input changes, which
+ * saves three trigonometric calls per force sum. The object is shared: read it at once.
+ */
+export function slopeForces(gradePercent: number, params: Readonly<VehicleParams>): Readonly<typeof slope> {
+  const { massKg: m, gravityMps2: g, rollingResistanceCoefficient: cRr } = params;
+  if (gradePercent !== slope.gradePercent || m !== slope.m || g !== slope.g || cRr !== slope.cRr) {
+    const theta = gradePercentToAngleRad(gradePercent);
+    const gradeN = -m * g * Math.sin(theta);
+    const rollingLimitN = params.rollingResistanceCoefficient * m * g * Math.cos(theta);
+    Object.assign(slope, { gradePercent, m, g, cRr, gradeN, rollingLimitN, cos: Math.cos(theta) });
+  }
+  return slope;
+}
+
 /**
  * Computes every longitudinal force term for the current state.
  * Writes into `out` when provided (allocation-free hot path).
@@ -70,13 +87,11 @@ export function computeLongitudinalForces(
   gears?: Readonly<GearLoad>,
 ): ForceBreakdown {
   const v = finiteOr(velocityMps, 0);
-  const theta = gradePercentToAngleRad(gradePercent);
-  const { massKg: m, gravityMps2: g } = params;
+  const { massKg: m } = params;
+  const { gradeN, rollingLimitN } = slopeForces(gradePercent, params);
 
   let tractiveN = finiteOr(wheelTorqueNm, 0) / params.wheelRadiusM;
   const aeroN = -0.5 * params.airDensityKgM3 * params.dragCoefficient * params.frontalAreaM2 * v * Math.abs(v);
-  const gradeN = -m * g * Math.sin(theta);
-  const rollingLimitN = params.rollingResistanceCoefficient * m * g * Math.cos(theta);
 
   const motionSign = signWithDeadband(v);
   let rollingN: number;

@@ -89,8 +89,8 @@ export const MUTANTS = [
  ['M48 crossing located at the step end', 'vehicleDynamics.ts', 'const tc = clamp((vb - v0) / a0, 0, step);', 'const tc = step;'],
  // M49–M65 (P2, #117; design §6): equivalent mass, coupling rules, coupling work.
  ['M49 inertial term uses m', 'vehicleDynamics.ts', 'netN / inertialMassKg; // rotating', 'netN / m; // rotating'],
- ['M50 gravity uses m_eq', 'vehicleDynamics.ts', 'const gradeN = -m * g', 'const gradeN = -inertialMassKg * g'],
- ['M51 rolling resistance uses m_eq', 'vehicleDynamics.ts', 'params.rollingResistanceCoefficient * m * g', 'params.rollingResistanceCoefficient * inertialMassKg * g'],
+ ['M50 gravity uses m_eq', 'vehicleDynamics.ts', 'const { gradeN, rollingLimitN } = slopeForces(gradePercent, params);', 'const { gradeN: g1, rollingLimitN } = slopeForces(gradePercent, params); const gradeN = (g1 * inertialMassKg) / m;'],
+ ['M51 rolling resistance uses m_eq', 'vehicleDynamics.ts', 'const { gradeN, rollingLimitN } = slopeForces(gradePercent, params);', 'const { gradeN, rollingLimitN: r1 } = slopeForces(gradePercent, params); const rollingLimitN = (r1 * inertialMassKg) / m;'],
  ['M52 engine coupled whatever the clutch does', 'equivalentMass.ts', "coupling.clutchState === 'locked' && direction", 'direction'],
  ['M53 engine coupled while driven backwards', 'equivalentMass.ts', ' && direction * coupling.velocityMps > 0;', ';'],
  ['M54 ratio not squared', 'equivalentMass.ts', '(engineTurns ? engineKgM2 : 0)) * ratio * ratio;', '(engineTurns ? engineKgM2 : 0)) * ratio;'],
