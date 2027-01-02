@@ -150,6 +150,7 @@ Slice 14 was split into 14a and 14b by the owner (R3.4). Later slice numbers are
 | #133 | #134 | `4de7c65` | Tests for the clamp in the clutch search (pays TD-27) |
 | R5 #135 | #136 | `0bd1dcc` | Traction research report |
 | B11 #137 | #138 | `0c26b83` | The gear loss follows the power flow ([ADR 0015](../adr/0015-gear-loss-follows-the-power-flow.md), pays TD-12); Slices 10, 11, 14a and 14b corrected |
+| #139 | #140 | `891e5d2` | B11's records: benchmark result, one-time exception, loading-order bias |
 
 **State of `master` at [`0c26b83`](https://github.com/gwho/animatable/commit/0c26b83)** (verified 2027-01-01):
 
@@ -285,8 +286,8 @@ The reasoning for each is in the contract, ADR 0006 and the research reports.
 
 Wave 6 is in progress (§1). In this order:
 
-1. A reliable performance benchmark (TD-29): [method and calibration](../specs/step-benchmark.md).
-2. feat P3, the traction limit (#141, [ADR 0014](../adr/0014-traction-limit.md)): approved on 2027-01-02 and built; it merges with the owner's separate approval.
+1. feat P3, the traction limit (#141, [ADR 0014](../adr/0014-traction-limit.md)), built and within its performance budget on a [new benchmark](../specs/step-benchmark.md) (pays TD-29). It merges with the owner's separate approval.
+2. A plan for the rest of Wave 6, in its own thread.
 3. A separate pull request so that course pages can run the real engine, then Slice 15.
 
 Still undecided: Motor v2 and the validation tolerances (§3).

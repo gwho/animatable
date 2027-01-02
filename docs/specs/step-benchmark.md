@@ -102,6 +102,15 @@ No timing of a P3 candidate existed at any of these points. Every calibration us
 - K7 rests on one valid attempt.
 - The safeguards detect a slowdown of 80 % in a quarter of the processes or blocks. Much rarer or smaller ones can pass.
 
+## Evaluations
+
+| Date | Candidate | Limit off | Limit on |
+| --- | --- | --- | --- |
+| 2027-01-02 | P3, first version, `e5bc177` | PASS in all five | **FAIL** in `launch`, `launchJ`, `eventsJ`; PASS in `cruise`, `cruiseJ` (the latter at the second attempt) |
+| 2027-01-02 | P3 after the speed-up, `6f9ae87`, one evaluation allowed by the owner | PASS in all five | PASS in all five, each at the first attempt |
+
+The second evaluation used the same rules, budgets, scenarios and baseline (`891e5d2`). Both results stand. In its `eventsJ` the machine was restless: 26 % of the baseline's processes were slow, and the control's process excess was −0.059, just inside the ± 0.06 that makes an attempt valid. The bounds are in [ADR 0014](../adr/0014-traction-limit.md).
+
 ## Frozen
 
 Frozen on 2027-01-02, **before any P3 code was timed**. The rules are those of commit `e4e4e77`; `calibration-4` ran them unchanged at `e13cb94`. Git blob ids, to be compared before an evaluation (`git rev-parse HEAD:<file>`):
