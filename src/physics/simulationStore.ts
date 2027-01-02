@@ -15,6 +15,7 @@ import {
   createIceDrivetrainState,
   EV_DRIVETRAIN_EFFICIENCY,
   EV_REDUCTION_RATIO,
+  evMotorTorqueNm,
   ICE_DRIVETRAIN_EFFICIENCY,
   evMotorRpm,
   getEvWheelBoundary,
@@ -79,6 +80,7 @@ import {
 import { deliveredForceN, type GearLoad } from './driveline';
 import { equivalentMassKg, gearedMassKg, type IceCoupling } from './equivalentMass';
 import { resolveSimParams, type SimParamOverrides, type SimParams } from './params';
+import { createTractionAnswer, createTractionLimiter, type TractionView } from './traction';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
 export const QUARTER_MILE_M = 400;
@@ -162,6 +164,11 @@ export interface SimulationStore {
   getEnergyLedger(): EnergyLedgers;
   /** The parameters this store was created with. Fixed for its lifetime; reset keeps them. */
   getParams(): Readonly<SimParams>;
+  /**
+   * Live, read-only traction view of both cars, or null while the limit is off
+   * (ADR 0014). It describes the last sub-interval of the last step.
+   */
+  getTraction(): TractionView | null;
   getUiSnapshot(): UiSnapshot;
   /** Discrete-change subscription (useSyncExternalStore compatible). */
   subscribe(listener: Listener): () => void;
@@ -348,6 +355,12 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const bookEv: SubIntervalSink = (f, v0, v1u, v1, h) =>
     addSubIntervalWork(evLedger, f, v0, v1u, v1, h, massKg, EV_DRIVETRAIN_EFFICIENCY, evMassKg, evGears.gearedMassKg);
 
+  // Traction limit (P3, ADR 0014): one limiter per car, null while it is off.
+  const evTraction = createTractionLimiter(params, 'ev');
+  const iceTraction = createTractionLimiter(params, 'ice');
+  const tractionView: TractionView | null = iceTraction && evTraction && Object.freeze({ ice: iceTraction.reading, ev: evTraction.reading });
+  const evAnswer = createTractionAnswer();
+
   const listeners = new Set<Listener>();
   const stepListeners = new Set<StepListener>();
   let accumulatorS = 0;
@@ -406,16 +419,29 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       fieldWeakening: c.fieldWeakening,
       gearSelector: evSelector,
     };
-    const evWheelTorque = stepEvDrivetrain(ev, evInput);
+    const evWheelTorque = limitEvTorque(stepEvDrivetrain(ev, evInput), evSelector);
     getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, evGears, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
+    evTraction?.record(evAnswer, ev.requestedTorqueNm, ev.forces, c.gradePercent, dt);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, ev.distanceM - evBefore.d);
 
     state.timeS += dt;
     state.stepCount += 1;
+  }
+
+  /** Cuts the EV's torque to what the tyres take, and makes the motor readouts show the cut. */
+  function limitEvTorque(requestedNm: number, selector: GearSelector): number {
+    if (!evTraction) return requestedNm;
+    const { ev, controls: c } = state;
+    const deliveredNm = evTraction.limit(requestedNm, c.gradePercent, evAnswer);
+    if (deliveredNm !== requestedNm) {
+      ev.motorTorqueNm = evMotorTorqueNm(deliveredNm, selectorDirection(selector));
+      ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, ev.motorTorqueNm, c.fieldWeakening);
+    }
+    return deliveredNm;
   }
 
   /**
@@ -592,7 +618,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     if (res.side === 'equilibrium') {
       const direction = selectorDirection(selector);
       // τ_eq = F_eq·r/(G·η·d); direction ≠ 0 because a jump needs throttle in D or R.
-      const torque = res.wheelTorqueNm / (EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction);
+      const torque = evMotorTorqueNm(res.wheelTorqueNm, direction);
       ev.motorRpm = Math.sign(ev.velocityMps) * b.boundaryRpm;
       ev.motorTorqueNm = torque;
       ev.requestedTorqueNm = b.insideMotorTorqueNm;
@@ -785,6 +811,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     getMutableState: () => state,
     getEnergyLedger: () => ledgers,
+    getTraction: () => tractionView,
     getParams: () => params,
     getUiSnapshot: () => snapshot,
 

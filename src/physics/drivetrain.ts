@@ -459,6 +459,11 @@ export function evWheelTorqueNm(motorTorqueNm: number, direction: -1 | 0 | 1): n
   return motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
 }
 
+/** Motor torque (Nm) behind a wheel torque: the inverse of {@link evWheelTorqueNm}, for D or R. */
+export function evMotorTorqueNm(wheelTorqueNm: number, direction: -1 | 0 | 1): number {
+  return wheelTorqueNm / (EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction);
+}
+
 /** Updates the EV drivetrain and returns the signed wheel torque (Nm). No shift interrupt. */
 export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainInput): number {
   const direction = selectorDirection(input.gearSelector);
