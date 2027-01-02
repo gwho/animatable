@@ -245,6 +245,12 @@ export interface IceDrivetrainInput {
    * of the speed would decide otherwise. Ignored away from the target.
    */
   clutchCrossing?: ClutchCrossing | undefined;
+  /**
+   * Traction limit (ADR 0014): turns the wheel torque asked for into the one the tyres let
+   * through. Called once, with gear and clutch decided and before any clutch heat is booked,
+   * and only in a state where the engine can drive the wheels.
+   */
+  limitWheelTorque?: ((requestedNm: number, state: Readonly<IceDrivetrainState>) => number) | undefined;
 }
 
 /** Advances the ICE drivetrain by `dt` and returns the signed wheel torque (Nm). */
@@ -398,8 +404,14 @@ function computeIceWheelTorque(
     }
   }
 
+  const requestedNm = engineTorque * ratio * ICE_DRIVETRAIN_EFFICIENCY * direction;
+  const deliveredNm = input.limitWheelTorque ? input.limitWheelTorque(requestedNm, state) : requestedNm;
+  if (deliveredNm !== requestedNm) {
+    engineTorque = deliveredNm / (ratio * ICE_DRIVETRAIN_EFFICIENCY * direction);
+    if (state.clutchState === 'slipping') state.clutchSlipPowerW = engineTorque * rpmToRadPerS(state.engineRpm - state.inputShaftRpm);
+  }
   state.engineTorqueNm = engineTorque;
-  return engineTorque * ratio * ICE_DRIVETRAIN_EFFICIENCY * direction;
+  return deliveredNm;
 }
 
 function updateClutchTemperature(state: IceDrivetrainState, dt: number): void {

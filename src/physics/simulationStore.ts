@@ -360,6 +360,10 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const iceTraction = createTractionLimiter(params, 'ice');
   const tractionView: TractionView | null = iceTraction && evTraction && Object.freeze({ ice: iceTraction.reading, ev: evTraction.reading });
   const evAnswer = createTractionAnswer();
+  const iceAnswer = createTractionAnswer();
+  const limitIceTorque = iceTraction
+    ? (requestedNm: number): number => iceTraction.limit(requestedNm, state.controls.gradePercent, iceAnswer)
+    : undefined;
 
   const listeners = new Set<Listener>();
   const stepListeners = new Set<StepListener>();
@@ -481,6 +485,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         gearSelector: selector,
         dt: left,
         clutchCrossing,
+        limitWheelTorque: limitIceTorque,
       };
       let h = left;
       let onset = false;
@@ -512,6 +517,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       bookIceCoupling(selector, ice.isShifting || shiftEnded);
       const before = { d: ice.distanceM, v: ice.velocityMps };
       integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg, iceGears);
+      iceTraction?.record(iceAnswer, requestedEngineTorqueNm(selector), ice.forces, c.gradePercent, h);
       iceLedger.clutchHeatJ = ice.clutchEnergyJ; // the drivetrain owns the accumulation
       recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
       ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);
@@ -520,6 +526,14 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       elapsed += h;
       left = h === left ? 0 : left - h;
     }
+  }
+
+  /** Engine torque behind the wheel torque last asked for. */
+  function requestedEngineTorqueNm(selector: GearSelector): number {
+    const { ice } = state;
+    if (!iceAnswer.isLimited) return ice.engineTorqueNm;
+    const direction = selectorDirection(selector);
+    return iceAnswer.requestedNm / (iceOverallRatio(ice.gear, direction) * ICE_DRIVETRAIN_EFFICIENCY * direction);
   }
 
   /** Makes `kg` the ICE's equivalent mass, and keeps its share in front of the gears in step. */
