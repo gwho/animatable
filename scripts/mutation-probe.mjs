@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6, M70–M92 from B11). The test pins a hash of M1–M40.
+// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6, M70–M92 from B11, M93–M150 from P3). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -82,15 +82,15 @@ export const MUTANTS = [
  ['M41 ICE event cap 4->1', 'simulationStore.ts', 'const MAX_ICE_EVENTS_PER_STEP = 4;', 'const MAX_ICE_EVENTS_PER_STEP = 1;'],
  ['M42 upshift onset s<=dt -> s<dt', 'simulationStore.ts', 'return s <= input.dt ? s : Infinity;', 'return s < input.dt ? s : Infinity;'],
  ['M43 repelling tie-break -> outside', 'vehicleDynamics.ts', "if (s * fIn < 0 && s * fOut > 0) return 'inside';", "if (s * fIn < 0 && s * fOut > 0) return 'outside';"],
- ['M44 starting-on-boundary check removed', 'vehicleDynamics.ts', 'if (v0 === vbAbs || v0 === -vbAbs) {', 'if (false) {'],
+  ['M44 starting-on-boundary check removed', 'vehicleDynamics.ts', 'if ((v0 === vbAbs || v0 === -vbAbs) && reachBoundary(boundary, v0)) {', 'if (false) {'],
  ['M45 slide remainder distance halved', 'vehicleDynamics.ts', 'const dx2 = vb * rem;', 'const dx2 = 0.5 * vb * rem;'],
  ['M46 ledger rolling work drops dx', 'energyLedger.ts', 'ledger.rollingWorkJ += forces.rollingN * dx;', 'ledger.rollingWorkJ += forces.rollingN;'],
  ['M47 ledger driveline loss sign', 'driveline.ts', 'wheelWorkJ * (1 / efficiency - 1)', 'wheelWorkJ * (1 - 1 / efficiency)'],
  ['M48 crossing located at the step end', 'vehicleDynamics.ts', 'const tc = clamp((vb - v0) / a0, 0, step);', 'const tc = step;'],
  // M49–M65 (P2, #117; design §6): equivalent mass, coupling rules, coupling work.
  ['M49 inertial term uses m', 'vehicleDynamics.ts', 'netN / inertialMassKg; // rotating', 'netN / m; // rotating'],
- ['M50 gravity uses m_eq', 'vehicleDynamics.ts', 'const gradeN = -m * g', 'const gradeN = -inertialMassKg * g'],
- ['M51 rolling resistance uses m_eq', 'vehicleDynamics.ts', 'params.rollingResistanceCoefficient * m * g', 'params.rollingResistanceCoefficient * inertialMassKg * g'],
+ ['M50 gravity uses m_eq', 'vehicleDynamics.ts', 'const { gradeN, rollingLimitN } = slopeForces(gradePercent, params);', 'const { gradeN: g1, rollingLimitN } = slopeForces(gradePercent, params); const gradeN = (g1 * inertialMassKg) / m;'],
+ ['M51 rolling resistance uses m_eq', 'vehicleDynamics.ts', 'const { gradeN, rollingLimitN } = slopeForces(gradePercent, params);', 'const { gradeN, rollingLimitN: r1 } = slopeForces(gradePercent, params); const rollingLimitN = (r1 * inertialMassKg) / m;'],
  ['M52 engine coupled whatever the clutch does', 'equivalentMass.ts', "coupling.clutchState === 'locked' && direction", 'direction'],
  ['M53 engine coupled while driven backwards', 'equivalentMass.ts', ' && direction * coupling.velocityMps > 0;', ';'],
  ['M54 ratio not squared', 'equivalentMass.ts', '(engineTurns ? engineKgM2 : 0)) * ratio * ratio;', '(engineTurns ? engineKgM2 : 0)) * ratio;'],
@@ -135,6 +135,67 @@ export const MUTANTS = [
  ['M90 a turning car reaches the far cliff through 0', 'vehicleDynamics.ts', ' && signWithDeadband(v0) * vb >= 0', ''],
  ['M91 a turning car runs through 0 after the near cliff', 'vehicleDynamics.ts', 'v2Unconstrained * vb < 0 ? 0 : v2Unconstrained', 'v2Unconstrained'],
  ['M92 ICE loses at the EV efficiency', 'simulationStore.ts', 'iceGears: GearLoad = { efficiency: ICE_DRIVETRAIN_EFFICIENCY', 'iceGears: GearLoad = { efficiency: EV_DRIVETRAIN_EFFICIENCY'],
+ // M93–M150 (P3, #141, ADR 0014): the traction limit: how it is worked out, what the cars do with it, what the view says.
+ ['M93 all wheels count as driven', 'traction.ts', "traction.frictionCoefficient * (car === 'ev' ? traction.evDrivenAxleShare : traction.iceDrivenAxleShare) *", 'traction.frictionCoefficient *'],
+ ['M94 the cars swap their axle shares', 'traction.ts', "(car === 'ev' ? traction.evDrivenAxleShare", "(car === 'ice' ? traction.evDrivenAxleShare"],
+ ['M95 grip ignores the slope', 'traction.ts', 'const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;', 'const gripN = flatGripN;'],
+ ['M96 grip shown ignores the slope', 'traction.ts', 'now.gripLimitN = flatGripN * slopeForces(gradePercent, vehicle).cos;', 'now.gripLimitN = flatGripN;'],
+ ['M97 grip from the equivalent mass', 'traction.ts', '* vehicle.massKg * vehicle.gravityMps2', '* (vehicle.massKg + params.inertia.wheelsKgM2 / (r * r)) * vehicle.gravityMps2'],
+ ['M98 limit on the force at the wheels instead of the road', 'traction.ts', 'gripN + drivenWheelsKg * a', 'gripN'],
+ ['M99 undriven wheels forgotten', 'traction.ts', 'scratch, vehicle.massKg + undrivenWheelsKg).accelerationMps2', 'scratch, vehicle.massKg).accelerationMps2'],
+ ['M100 direction asked for ignored', 'traction.ts', 'const direction = Math.sign(requestedNm);', 'const direction = Math.abs(Math.sign(requestedNm));'],
+ ['M101 no floor at zero torque', 'traction.ts', 'Math.max(0, drivingN + efficiency * gearedMassKg * a) * r', '(drivingN + efficiency * gearedMassKg * a) * r'],
+ ['M102 against the motion the loss counts once', 'traction.ts', 'wheelsN * efficiency * efficiency', 'wheelsN * efficiency'],
+ ['M103 against the motion the loss is forgotten', 'traction.ts', 'motion >= 0 ? wheelsN : wheelsN * efficiency * efficiency', 'wheelsN'],
+ ['M104 geared inertia forgotten', 'traction.ts', 'drivingN + efficiency * gearedMassKg * a', 'drivingN'],
+ ['M105 geared inertia without the loss', 'traction.ts', 'drivingN + efficiency * gearedMassKg * a', 'drivingN + gearedMassKg * a'],
+ ['M106 at rest always the driving direction', 'traction.ts', 'direction * v || a;', 'direction * v;'],
+ ['M107 direction of the loss from the acceleration', 'traction.ts', 'direction * v || a;', 'a;'],
+ ['M108 meeting the limit exactly does not count', 'traction.ts', 'direction * requestedNm >= ceilingNm', 'direction * requestedNm > ceilingNm'],
+ ['M109 flag without a cut', 'traction.ts', 'return answer.isLimited ? direction * ceilingNm : requestedNm;', 'return requestedNm;'],
+ ['M110 always at the grip limit', 'traction.ts', 'return answer.isLimited ? direction * ceilingNm : requestedNm;', 'return direction * ceilingNm;'],
+ ['M111 asking for nothing can be limited', 'traction.ts', 'if (direction === 0) return requestedNm;', ''],
+ ['M112 air resistance picks a direction at rest', 'traction.ts', 'const v = signWithDeadband(velocityMps) === 0 ? 0 : velocityMps;', 'const v = velocityMps;'],
+ ['M113 held at the cliff counts as limited', 'traction.ts', 'answer.isLimited && !isHeld', 'answer.isLimited'],
+  ['M114 held at the cliff the view hides what was asked', 'traction.ts', 'asked.isCut = answer.isLimited || isHeld;', 'asked.isCut = answer.isLimited;'],
+ ['M115 road force shown includes the driven wheels', 'traction.ts', ' - drivenWheelsKg * forces.accelerationMps2 + 0', ''],
+ ['M116 the view is never emptied', 'traction.ts', 'Object.assign(now, NOTHING_MEASURED);', ''],
+ ['M117 clutch heat from the torque asked for', 'drivetrain.ts', "if (state.clutchState === 'slipping') state.clutchSlipPowerW = engineTorque * rpmToRadPerS(state.engineRpm - state.inputShaftRpm);", ''],
+ ['M118 engine readout shows the torque asked for', 'drivetrain.ts', 'engineTorque = deliveredNm / (ratio * ICE_DRIVETRAIN_EFFICIENCY * direction);', ''],
+ ['M119 limit uses the mass from before the clutch decision', 'simulationStore.ts', 'gearedKg, iceAnswer', 'iceGears.gearedMassKg, iceAnswer'],
+ ['M120 event probe without the limit', 'simulationStore.ts', 'stepIceDrivetrain(iceProbe, input)', 'stepIceDrivetrain(iceProbe, { ...input, limitWheelTorque: undefined })'],
+  ['M121 below the cliff not limited', 'simulationStore.ts', 'evBoundary.insideWheelTorqueNm = cut(evBoundary.insideWheelTorqueNm, vb, evAnswers.inside);', ''],
+  ['M122 above the cliff not limited', 'simulationStore.ts', 'evBoundary.outsideWheelTorqueNm = cut(evBoundary.outsideWheelTorqueNm, vb, evAnswers.outside);', ''],
+  ['M123 cliff limited at the speed of the step’s start', 'simulationStore.ts', 'cut(evBoundary.insideWheelTorqueNm, vb,', 'cut(evBoundary.insideWheelTorqueNm, state.ev.velocityMps,'],
+  ['M124 always the forward cliff', 'simulationStore.ts', 'cut(evBoundary.insideWheelTorqueNm, vb,', 'cut(evBoundary.insideWheelTorqueNm, Math.abs(vb),'],
+  ['M125 motor readout shows the torque asked for', 'drivetrain.ts', 'deliveredNm === requestedNm ? requestedTorqueNm : evMotorTorqueNm(deliveredNm, direction)', 'requestedTorqueNm'],
+  ['M126 motor current from the torque asked for', 'drivetrain.ts', 'getEvElectromagneticsAtTorque(state.motorRpm, state.motorTorqueNm,', 'getEvElectromagneticsAtTorque(state.motorRpm, requestedTorqueNm,'],
+ ['M127 after the cliff the motor readout is not cut', 'simulationStore.ts', "const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited ? evMotorTorqueNm(res.wheelTorqueNm, selectorDirection(selector)) : requestedNm;", 'const torque = requestedNm;'],
+ ['M128 EV view claims the whole step', 'simulationStore.ts', 'dt - cutAtS, ev.isBoundaryHeld', 'dt, ev.isBoundaryHeld'],
+ ['M129 EV view after a crossing uses the answer from the start', 'simulationStore.ts', "side === 'outside' ? evAnswers.outside : evAnswers.inside", 'evAnswers.start'],
+ ['M130 ICE view keeps an old answer', 'simulationStore.ts', 'iceAnswer.isLimited = false;', ''],
+ ['M131 ICE view shows the delivered torque as asked', 'simulationStore.ts', 'if (!iceAnswer.isLimited) return ice.engineTorqueNm;', 'return ice.engineTorqueNm;'],
+ ['M132 Reset leaves the view', 'simulationStore.ts', 'clearTraction();\n      setIceMass', 'setIceMass'],
+ ['M133 a speed jump leaves the view', 'simulationStore.ts', 'clearTraction(); // no force led to this speed', ''],
+ ['M134 torque that was cut is booked as driveline loss', 'simulationStore.ts', 'limiter.record(answer, ev.requestedTorqueNm,', 'evLedger.drivelineLossJ += Math.abs((evAnswers.start.requestedNm - ev.wheelTorqueNm) * ev.velocityMps) * dt; limiter.record(answer, ev.requestedTorqueNm,'],
+ ['M135 all wheels’ inertia on the driven axle', 'traction.ts', 'params.inertia.wheelsKgM2 / 2 / (r * r);\n  const undrivenWheelsKg = drivenWheelsKg;', 'params.inertia.wheelsKgM2 / (r * r);\n  const undrivenWheelsKg = 0;'],
+ ['M136 ICE view claims the whole step', 'simulationStore.ts', 'iceGears.gearedMassKg, h);', 'iceGears.gearedMassKg, dt);'],
+ ['M137 limit applied while switched off', 'traction.ts', 'if (!traction.enabled) return null;', ''],
+ ['M138 after the 18,000 rpm cliff the motor readout is not cut', 'simulationStore.ts', "const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited", "const torque = !c.fieldWeakening && evAnswers[inside ? 'inside' : 'outside'].isLimited"],
+  ['M139 cliff torque asked for at the start speed, not at the cliff', 'vehicleDynamics.ts', 'reachBoundary(boundary, vb)) return', 'reachBoundary(boundary, v0)) return'],
+ // The speed-ups: what is kept between questions must follow every input.
+ // (Their code moved some earlier mutants; M124 and M139 became the nearest faults the new shape allows.)
+ ['M140 the kept ceiling ignores a new direction', 'traction.ts', 'direction === last.direction && ', ''],
+ ['M141 the kept ceiling ignores a new speed', 'traction.ts', 'v === last.v && ', ''],
+ ['M142 the kept ceiling ignores a new slope', 'traction.ts', 'gradePercent === last.gradePercent && ', ''],
+ ['M143 the kept ceiling ignores a new geared mass', 'traction.ts', ' && gearedMassKg === last.gearedMassKg', ''],
+ ['M144 the kept Equivalent Mass ignores a new gear', 'simulationStore.ts', 'if (k.gear !== gear || ', 'if ('],
+ ['M145 the kept Equivalent Mass ignores a shift', 'simulationStore.ts', 'k.isShifting !== isShifting || ', ''],
+ ['M146 the kept Equivalent Mass ignores the clutch', 'simulationStore.ts', 'k.clutchState !== clutchState || ', ''],
+ ['M147 the kept Equivalent Mass ignores a new speed', 'simulationStore.ts', 'k.velocityMps !== velocityMps || ', ''],
+ ['M148 the kept Equivalent Mass ignores the selector', 'simulationStore.ts', 'iceEquivalentFor !== selector', 'iceEquivalentFor === undefined'],
+ ['M149 an emptied view still works out the last request', 'traction.ts', '      asked.isCut = false;\n', ''],
+ ['M150 no check whether the limit left a jump', 'vehicleDynamics.ts', 'return boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;\n', 'return true;\n'],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */
@@ -157,6 +218,9 @@ export const FINGERPRINT_TESTS = [
   // B9 (#83): hash pins of the EV and the locked-4th ICE trace, fingerprints by construction.
   // P2 (#117): the same trace with the illustrative inertias.
   ['rotatingInertia.test.ts', 'characterisation: the illustrative inertias reproduce their pinned fingerprint'],
+  // P3 (#141): with the traction limit on.
+  ['tractionFingerprint.test.ts', 'characterisation: limited cars without inertias reproduce their pinned fingerprint'],
+  ['tractionFingerprint.test.ts', 'characterisation: limited cars with the illustrative inertias reproduce their pinned fingerprint'],
   ['shiftEvent.test.ts', 'characterisation: every EV state leaf after every step of every trace scenario'],
   ['shiftEvent.test.ts', 'characterisation: every ICE state leaf after every step of the locked-4th scenario (no upshift)'],
 ];
@@ -168,12 +232,16 @@ const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * Mutants shown to be equivalent (no observable behaviour can differ), each with
- * its justification. Empty: M8 was re-assessed as not equivalent (Wave 2 retro W2-2),
+ * its justification. M8 was re-assessed as not equivalent (Wave 2 retro W2-2),
  * and M41 (event cap 4 → 1), once thought equivalent, is not: a shift already
  * running can end inside a step that then reaches the next onset (owner's
  * reproduction on 9732d36; test in eventBoundaries.test.ts).
  */
-export const EQUIVALENT = {};
+export const EQUIVALENT = {
+  // Beyond either cliff the motor gives 0 N·m (powertrains.ts, both modes), and 0 is never limited.
+  // The line stays, so that a motor with torque left beyond its cliff cannot slip past the limit.
+  M122: 'the torque beyond the cliff is 0 in both modes, and a request of 0 passes the limiter unchanged',
+};
 
 /**
  * Classifies one Vitest JSON report (or its absence) into the R20.7 classes.

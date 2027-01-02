@@ -10,6 +10,8 @@ import {
   ICE_IDLE_RPM,
   ICE_STALL_RPM,
   getEvElectromagnetics,
+  getEvElectromagneticsAtTorque,
+  getEvTorque,
   getEvFullLoadTorque,
   getEvTorqueDiscontinuity,
   getIceTorque,
@@ -245,6 +247,12 @@ export interface IceDrivetrainInput {
    * of the speed would decide otherwise. Ignored away from the target.
    */
   clutchCrossing?: ClutchCrossing | undefined;
+  /**
+   * Traction limit (ADR 0014): turns the wheel torque asked for into the one the tyres let
+   * through. Called once, with gear and clutch decided and before any clutch heat is booked,
+   * and only in a state where the engine can drive the wheels.
+   */
+  limitWheelTorque?: ((requestedNm: number, state: Readonly<IceDrivetrainState>) => number) | undefined;
 }
 
 /** Advances the ICE drivetrain by `dt` and returns the signed wheel torque (Nm). */
@@ -398,8 +406,14 @@ function computeIceWheelTorque(
     }
   }
 
+  const requestedNm = engineTorque * ratio * ICE_DRIVETRAIN_EFFICIENCY * direction;
+  const deliveredNm = input.limitWheelTorque ? input.limitWheelTorque(requestedNm, state) : requestedNm;
+  if (deliveredNm !== requestedNm) {
+    engineTorque = deliveredNm / (ratio * ICE_DRIVETRAIN_EFFICIENCY * direction);
+    if (state.clutchState === 'slipping') state.clutchSlipPowerW = engineTorque * rpmToRadPerS(state.engineRpm - state.inputShaftRpm);
+  }
   state.engineTorqueNm = engineTorque;
-  return engineTorque * ratio * ICE_DRIVETRAIN_EFFICIENCY * direction;
+  return deliveredNm;
 }
 
 function updateClutchTemperature(state: IceDrivetrainState, dt: number): void {
@@ -452,11 +466,18 @@ export interface EvDrivetrainInput {
   throttle: number;
   fieldWeakening: boolean;
   gearSelector: GearSelector;
+  /** Traction limit (ADR 0014), as in {@link IceDrivetrainInput}. */
+  limitWheelTorque?: ((requestedNm: number) => number) | undefined;
 }
 
 /** Signed wheel torque (Nm) for a motor shaft torque: τ·G·η·direction. */
 export function evWheelTorqueNm(motorTorqueNm: number, direction: -1 | 0 | 1): number {
   return motorTorqueNm * EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction;
+}
+
+/** Motor torque (Nm) behind a wheel torque: the inverse of {@link evWheelTorqueNm}, for D or R. */
+export function evMotorTorqueNm(wheelTorqueNm: number, direction: -1 | 0 | 1): number {
+  return wheelTorqueNm / (EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction);
 }
 
 /** Updates the EV drivetrain and returns the signed wheel torque (Nm). No shift interrupt. */
@@ -466,12 +487,15 @@ export function stepEvDrivetrain(state: EvDrivetrainState, input: EvDrivetrainIn
   // Reverse is purely electronic: swapping two phases reverses the rotating field.
   if (direction !== 0) state.phaseSequence = direction > 0 ? 'ABC' : 'ACB';
   const throttle = direction === 0 ? 0 : clamp01(input.throttle);
-  state.em = getEvElectromagnetics(state.motorRpm, throttle, input.fieldWeakening);
-  state.motorTorqueNm = state.em.torqueNm;
-  state.requestedTorqueNm = state.motorTorqueNm;
+  const requestedTorqueNm = getEvTorque(Math.abs(state.motorRpm), throttle, input.fieldWeakening);
+  const requestedNm = evWheelTorqueNm(requestedTorqueNm, direction);
+  const deliveredNm = input.limitWheelTorque ? input.limitWheelTorque(requestedNm) : requestedNm;
+  state.motorTorqueNm = deliveredNm === requestedNm ? requestedTorqueNm : evMotorTorqueNm(deliveredNm, direction);
+  state.em = getEvElectromagneticsAtTorque(state.motorRpm, state.motorTorqueNm, input.fieldWeakening);
+  state.requestedTorqueNm = requestedTorqueNm;
   state.availableTorqueNm = getEvFullLoadTorque(state.motorRpm, input.fieldWeakening);
   state.isBoundaryHeld = false;
-  return evWheelTorqueNm(state.motorTorqueNm, direction);
+  return deliveredNm;
 }
 
 /** Wheel-side description of the active torque cliff, for the boundary-aware step. */
@@ -482,6 +506,8 @@ export interface EvWheelBoundary {
   boundaryRpm: number;
   insideMotorTorqueNm: number;
   outsideMotorTorqueNm: number;
+  /** See `TractiveBoundary`. */
+  onReached?: ((vb: number) => void) | undefined;
 }
 
 export function createEvWheelBoundary(): EvWheelBoundary {
@@ -492,7 +518,8 @@ export function createEvWheelBoundary(): EvWheelBoundary {
  * Fills `out` with the active torque cliff for the current inputs (B3, #40):
  * its road speed and the signed wheel torque on each side, computed in the
  * same operation order as {@link stepEvDrivetrain}. Recomputed every step from
- * the current field-weakening mode; never cached.
+ * the current field-weakening mode; never cached. These are the torques asked for:
+ * `input.limitWheelTorque` is not applied, `out.onReached` cuts them at the cliff.
  */
 export function getEvWheelBoundary(input: EvDrivetrainInput, out: EvWheelBoundary = createEvWheelBoundary()): EvWheelBoundary {
   const direction = selectorDirection(input.gearSelector);

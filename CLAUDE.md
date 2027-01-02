@@ -19,11 +19,12 @@ An interactive engineering learning application comparing the torque curves, dri
   - `powertrains.ts` — `getIceTorque`, `getEvTorque`, `getEvElectromagnetics` (back-EMF, I_d/I_q)
   - `drivetrain.ts` — ICE 6-speed + launch clutch + shift interrupt; EV 9.0:1 reduction
   - `vehicleDynamics.ts` — longitudinal force model + zero-speed-safe integrator
-  - `simulationStore.ts` — fixed-timestep store (`play/pause/reset/step/advance`, setters, `subscribe`, `getUiSnapshot`, `getMutableState`, `getParams`, `getEnergyLedger`)
+  - `simulationStore.ts` — fixed-timestep store (`play/pause/reset/step/advance`, setters, `subscribe`, `getUiSnapshot`, `getMutableState`, `getParams`, `getEnergyLedger`, `getTraction`)
   - `energyLedger.ts` — per-car energy ledger booked per integration sub-interval (`store.getEnergyLedger()`, read-only; ADR 0011)
-  - `params.ts` — `SimParams`, frozen `DEFAULT_PARAMS`, `resolveSimParams` (validated, fail-fast); injected via `createSimulationStore({ params })`, vehicle group (ADR 0007) and inertia group, all 0 by default (ADR 0013)
+  - `params.ts` — `SimParams`, frozen `DEFAULT_PARAMS`, `resolveSimParams` (validated, fail-fast); injected via `createSimulationStore({ params })`, vehicle group (ADR 0007) and inertia group, all 0 by default (ADR 0013), and traction group, off by default and without default values when on (ADR 0014)
   - `equivalentMass.ts` — `equivalentMassKg`: m + ΣJG²/r² over the parts turning with the wheels; the only definition of which parts are coupled (ADR 0013)
   - `driveline.ts` — the gear loss: η in the direction the power crosses the gears, on the force they carry; gear friction at rest; the ledger's driveline loss (ADR 0015)
+  - `traction.ts` — the traction limit: cuts drive torque so the driven tyres' road force stays within the grip, no wheel slip; one limiter per car, read through `store.getTraction()` (read-only, last sub-interval, null while off; ADR 0014)
   - `types.ts` — shared interfaces; `index.ts` — public barrel
 - `src/app/simulation.ts` — the store instance, bound to `requestAnimationFrame` via an injected `FrameScheduler`
 - `src/app/App.tsx` — integrated workbench: guided-scenario toolbar, view tabs (Modules 1–4 + "All-in-One Overview"), Key Engineering Takeaways drawer, module panel
@@ -37,6 +38,7 @@ An interactive engineering learning application comparing the torque curves, dri
 - `src/components/modules/ReverseComparison.tsx` (+ `reverse/`) — Module 4. `reverseModel.ts` is a pure kinematic model (constant-mesh forward pair + dog collar, sliding reverse idler with stop interlock, EV rotor/phase-sequence dynamics) with tests; `IdlerGearTrain` (SVG) and `InverterScope` (SVG motor + HiDPI canvas oscilloscope) render it by ref from one rAF loop. The selector is the store's shared `gearSelector`.
 - `docs/adr/` — Architecture Decision Records (why the codebase is shaped this way); `docs/agents/` — issue-tracker and domain context for agents; `GLOSSARY.md` — canonical domain terms (use them verbatim)
 - `scripts/lib/bounded-loop.mjs` — `stepUntil`/`simulateUntil`: a test that waits for a simulated event must stop at a limit and report the car's state (`runUntil` in `inertiaOracle.ts` for Vitest). Any other `while`/`for (;;)` in test code needs a `// bounded: <reason>` comment (enforced by a test)
+- `scripts/step-benchmark.mjs` — cost of a change per simulation step against a baseline checkout; run it alone on the machine; the method is frozen in `docs/specs/step-benchmark.md`
 - `scripts/` — CI helpers (`validate-html.mjs`, `validate-mathml.mjs`, `coverage-summary.mjs`), with `node --test` tests in `scripts/__tests__/`
 - `workbench.html` — Vite entry. The root `index.html`/`index.js`/`style.css` are the legacy "Animatable" demo; leave them alone.
 

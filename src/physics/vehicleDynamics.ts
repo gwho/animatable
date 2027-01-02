@@ -52,6 +52,24 @@ export function createForceBreakdown(): ForceBreakdown {
   return { tractiveN: 0, aeroN: 0, gradeN: 0, rollingN: 0, netN: 0, accelerationMps2: 0 };
 }
 
+const slope = { gradePercent: Number.NaN, m: 0, g: 0, cRr: 0, gradeN: 0, rollingLimitN: 0, cos: 1 };
+/**
+ * What the slope angle decides: the pull of gravity along the road (N), the most rolling
+ * resistance can hold back (N), and cos θ. Worked out again only when an input changes, which
+ * saves three trigonometric calls per force sum. The object is shared: read it at once.
+ */
+export function slopeForces(gradePercent: number, params: Readonly<VehicleParams>): Readonly<typeof slope> {
+  const { massKg: m, gravityMps2: g, rollingResistanceCoefficient: cRr } = params;
+  if (!Object.is(gradePercent, slope.gradePercent) || // −0 is not 0: it gives gradeN the other zero
+      m !== slope.m || g !== slope.g || cRr !== slope.cRr) {
+    const theta = gradePercentToAngleRad(gradePercent);
+    const gradeN = -m * g * Math.sin(theta);
+    const rollingLimitN = params.rollingResistanceCoefficient * m * g * Math.cos(theta);
+    Object.assign(slope, { gradePercent, m, g, cRr, gradeN, rollingLimitN, cos: Math.cos(theta) });
+  }
+  return slope;
+}
+
 /**
  * Computes every longitudinal force term for the current state.
  * Writes into `out` when provided (allocation-free hot path).
@@ -70,13 +88,11 @@ export function computeLongitudinalForces(
   gears?: Readonly<GearLoad>,
 ): ForceBreakdown {
   const v = finiteOr(velocityMps, 0);
-  const theta = gradePercentToAngleRad(gradePercent);
-  const { massKg: m, gravityMps2: g } = params;
+  const { massKg: m } = params;
+  const { gradeN, rollingLimitN } = slopeForces(gradePercent, params);
 
   let tractiveN = finiteOr(wheelTorqueNm, 0) / params.wheelRadiusM;
   const aeroN = -0.5 * params.airDensityKgM3 * params.dragCoefficient * params.frontalAreaM2 * v * Math.abs(v);
-  const gradeN = -m * g * Math.sin(theta);
-  const rollingLimitN = params.rollingResistanceCoefficient * m * g * Math.cos(theta);
 
   const motionSign = signWithDeadband(v);
   let rollingN: number;
@@ -172,6 +188,11 @@ export interface TractiveBoundary {
   insideWheelTorqueNm: number;
   /** Wheel torque on the outside limit, |v| → v_b from above (Nm). */
   outsideWheelTorqueNm: number;
+  /**
+   * Called only when the step has reached the boundary at the signed speed `vb`, before its wheel
+   * torques are used: it may still cut them (traction limit, ADR 0014).
+   */
+  onReached?: ((vb: number) => void) | undefined;
 }
 
 /**
@@ -244,6 +265,12 @@ function sideTorque(boundary: Readonly<TractiveBoundary>, rule: 'inside' | 'outs
   return rule === 'inside' ? boundary.insideWheelTorqueNm : boundary.outsideWheelTorqueNm;
 }
 
+/** Tells the boundary that the car has reached it at `vb`, which may cut its torques. Returns whether a jump is left. */
+function reachBoundary(boundary: TractiveBoundary, vb: number): boolean {
+  boundary.onReached?.(vb);
+  return boundary.insideWheelTorqueNm !== boundary.outsideWheelTorqueNm;
+}
+
 /** Road load at a non-zero speed: every force term except traction (N). */
 function roadLoadN(velocityMps: number, gradePercent: number, params: Readonly<VehicleParams>, out: ForceBreakdown): number {
   return computeLongitudinalForces(0, velocityMps, gradePercent, params, out).netN;
@@ -285,7 +312,7 @@ export function integrateLongitudinalWithBoundary(
   wheelTorqueNm: number,
   gradePercent: number,
   dt: number,
-  boundary: Readonly<TractiveBoundary>,
+  boundary: TractiveBoundary,
   params: Readonly<VehicleParams> = VEHICLE_PARAMS,
   forces: ForceBreakdown = createForceBreakdown(),
   out: BoundaryStepResult = createBoundaryStepResult(),
@@ -312,7 +339,7 @@ export function integrateLongitudinalWithBoundary(
 
   if (hasJump) {
     // Both boundaries, +v_b and −v_b, checked without allocating (hot path).
-    if (v0 === vbAbs || v0 === -vbAbs) {
+    if ((v0 === vbAbs || v0 === -vbAbs) && reachBoundary(boundary, v0)) {
       return stepFromBoundary(state, v0, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
     const a0 = f0.accelerationMps2;
@@ -321,7 +348,7 @@ export function integrateLongitudinalWithBoundary(
       // At most one crossing per step: crossing both needs |Δv| > 2·v_b.
       const vb = (v0 - vbAbs) * (v1 - vbAbs) < 0 ? vbAbs : (v0 + vbAbs) * (v1 + vbAbs) < 0 ? -vbAbs : 0;
       // Turning round stops the car at 0 first, so it cannot reach the far cliff in this step (#137).
-      if (vb !== 0 && signWithDeadband(v0) * vb >= 0) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
+      if (vb !== 0 && signWithDeadband(v0) * vb >= 0 && reachBoundary(boundary, vb)) return splitAtCrossing(state, v0, a0, vb, gradePercent, step, boundary, params, forces, out, sink, inertialMassKg, gears);
     }
   }
 

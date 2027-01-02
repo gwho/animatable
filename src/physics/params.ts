@@ -1,17 +1,46 @@
 /**
  * Simulation parameters, injected once at store creation (P1, #68; ADR 0007).
  *
- * P1 defines the vehicle group and P2 the inertia group (ADR 0013). Each later
- * feature PR adds the group its slice needs with its own defaults and tests.
+ * P1 defines the vehicle group, P2 the inertia group (ADR 0013) and P3 the
+ * traction group (ADR 0014). Each later feature PR adds the group its slice
+ * needs with its own defaults and tests.
  * Pure TypeScript — no React, no DOM.
  */
 import { INERTIA_PARAMS, type InertiaParams } from './equivalentMass';
 import { VEHICLE_PARAMS, type VehicleParams } from './vehicleDynamics';
 
+/**
+ * Off, or on with all three numbers stated. There are no defaults: each of them
+ * can decide which car wins, so none is ever filled in silently (ADR 0014).
+ */
+export type TractionParams =
+  | {
+      readonly enabled: false;
+      /** `never`: a number here would be ignored, so TypeScript refuses it even through a variable. */
+      readonly frictionCoefficient?: never;
+      readonly evDrivenAxleShare?: never;
+      readonly iceDrivenAxleShare?: never;
+    }
+  | {
+      readonly enabled: true;
+      /** Tyre-road friction, 0 to TRACTION_FRICTION_MAX. At 0 the tyres pass nothing on. */
+      readonly frictionCoefficient: number;
+      /** Share of the car's weight on its driven axle, 0 to 1. */
+      readonly evDrivenAxleShare: number;
+      readonly iceDrivenAxleShare: number;
+    };
+
+const TRACTION_OFF: TractionParams = Object.freeze({ enabled: false });
+
+/** A guard against typing errors (90 for 0.90), not physics: far above any tyre in report R5. */
+export const TRACTION_FRICTION_MAX = 5;
+
 export interface SimParams {
   readonly vehicle: Readonly<VehicleParams>;
   /** Rotational inertias, all 0 by default (ADR 0013). */
   readonly inertia: Readonly<InertiaParams>;
+  /** Traction limit, off by default (ADR 0014). */
+  readonly traction: TractionParams;
 }
 
 /**
@@ -19,7 +48,7 @@ export interface SimParams {
  * object), so the default path runs the same operations on the same values
  * and stays bit-identical to the pre-P1 store.
  */
-export const DEFAULT_PARAMS: Readonly<SimParams> = Object.freeze({ vehicle: VEHICLE_PARAMS, inertia: INERTIA_PARAMS });
+export const DEFAULT_PARAMS: Readonly<SimParams> = Object.freeze({ vehicle: VEHICLE_PARAMS, inertia: INERTIA_PARAMS, traction: TRACTION_OFF });
 
 /**
  * Vehicle fields a caller may override. The wheel radius is excluded: the
@@ -31,6 +60,8 @@ export type VehicleParamOverrides = Partial<Omit<VehicleParams, 'wheelRadiusM'>>
 export interface SimParamOverrides {
   vehicle?: VehicleParamOverrides;
   inertia?: Partial<InertiaParams>;
+  /** Not partial: see TractionParams. */
+  traction?: TractionParams;
 }
 
 type Bound = 'positive' | 'non-negative';
@@ -51,7 +82,10 @@ const INERTIA_BOUNDS: Readonly<Record<keyof InertiaParams, Bound>> = Object.free
   evRotorKgM2: 'non-negative',
 });
 
-const GROUPS: readonly string[] = ['vehicle', 'inertia'];
+const TRACTION_MAX = Object.freeze({ frictionCoefficient: TRACTION_FRICTION_MAX, evDrivenAxleShare: 1, iceDrivenAxleShare: 1 });
+const TRACTION_NUMBERS = Object.keys(TRACTION_MAX) as (keyof typeof TRACTION_MAX)[];
+
+const GROUPS: readonly string[] = ['vehicle', 'inertia', 'traction'];
 
 function fail(path: string, problem: string): never {
   throw new RangeError(`SimParams: ${path} ${problem}`);
@@ -111,13 +145,45 @@ function checkGroup(group: string, given: unknown, bounds: Readonly<Record<strin
   return own;
 }
 
+/** Checks the traction group. It is all or nothing, so nothing is merged onto a default. */
+function resolveTraction(given: unknown): TractionParams {
+  if (given === undefined) return TRACTION_OFF;
+  if (!isPlainObject(given)) fail('traction', 'must be a plain object');
+  checkOwnKeys('traction', given);
+  const { enabled, ...numbers } = given;
+  if (typeof enabled !== 'boolean') fail('traction.enabled', `must be true or false, got ${String(enabled)}`);
+  for (const key of Object.keys(numbers)) {
+    if (!Object.hasOwn(TRACTION_MAX, key)) fail(`traction.${key}`, 'is an unknown traction parameter');
+  }
+  const paths = (names: readonly string[]): string => names.map((name) => `traction.${name}`).join(', ');
+  if (!enabled) {
+    const ignored = Object.keys(numbers);
+    if (ignored.length > 0) fail(paths(ignored), 'would be ignored, because traction.enabled is false');
+    return TRACTION_OFF;
+  }
+  const missing = TRACTION_NUMBERS.filter((name) => numbers[name] === undefined);
+  if (missing.length > 0) fail(paths(missing), 'must be given when traction.enabled is true: there is no default');
+  const read = (name: keyof typeof TRACTION_MAX): number => {
+    const value = checkValue(`traction.${name}`, numbers[name], 'non-negative');
+    if (value > TRACTION_MAX[name]) fail(`traction.${name}`, `must be ≤ ${TRACTION_MAX[name]}, got ${value}`);
+    return value;
+  };
+  return Object.freeze({
+    enabled,
+    frictionCoefficient: read('frictionCoefficient'),
+    evDrivenAxleShare: read('evDrivenAxleShare'),
+    iceDrivenAxleShare: read('iceDrivenAxleShare'),
+  });
+}
+
 /**
  * Merges `overrides` onto DEFAULT_PARAMS, validates every given field and
  * returns a new deep-frozen object. With no overrides (or empty groups) it
  * returns DEFAULT_PARAMS itself. Throws a RangeError naming the field on an
  * unknown group or key, a group that is not an object, a value that is not a
  * finite number or is outside its range (including SIM_PARAM_MAX and
- * SIM_PARAM_MIN_POSITIVE), or the wheel radius. Never clamps.
+ * SIM_PARAM_MIN_POSITIVE), the wheel radius, or traction settings that are
+ * incomplete or would be ignored. Never clamps.
  */
 export function resolveSimParams(overrides: SimParamOverrides = {}): Readonly<SimParams> {
   if (!isPlainObject(overrides)) fail('params', 'must be a plain object');
@@ -127,10 +193,12 @@ export function resolveSimParams(overrides: SimParamOverrides = {}): Readonly<Si
   }
   const vehicle = checkGroup('vehicle', overrides.vehicle, VEHICLE_BOUNDS);
   const inertia = checkGroup('inertia', overrides.inertia, INERTIA_BOUNDS);
-  if (Object.keys(vehicle).length === 0 && Object.keys(inertia).length === 0) return DEFAULT_PARAMS;
+  const traction = resolveTraction(overrides.traction);
+  if (Object.keys(vehicle).length === 0 && Object.keys(inertia).length === 0 && !traction.enabled) return DEFAULT_PARAMS;
 
   return Object.freeze({
     vehicle: Object.freeze({ ...VEHICLE_PARAMS, ...vehicle }),
     inertia: Object.freeze({ ...INERTIA_PARAMS, ...inertia }),
+    traction,
   });
 }

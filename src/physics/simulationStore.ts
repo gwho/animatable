@@ -15,6 +15,7 @@ import {
   createIceDrivetrainState,
   EV_DRIVETRAIN_EFFICIENCY,
   EV_REDUCTION_RATIO,
+  evMotorTorqueNm,
   ICE_DRIVETRAIN_EFFICIENCY,
   evMotorRpm,
   getEvWheelBoundary,
@@ -79,6 +80,7 @@ import {
 import { deliveredForceN, type GearLoad } from './driveline';
 import { equivalentMassKg, gearedMassKg, type IceCoupling } from './equivalentMass';
 import { resolveSimParams, type SimParamOverrides, type SimParams } from './params';
+import { createTractionAnswer, createTractionLimiter, type TractionAnswer, type TractionLimiter, type TractionView } from './traction';
 
 /** Drag-strip distance whose crossing is recorded per run (m). */
 export const QUARTER_MILE_M = 400;
@@ -162,6 +164,11 @@ export interface SimulationStore {
   getEnergyLedger(): EnergyLedgers;
   /** The parameters this store was created with. Fixed for its lifetime; reset keeps them. */
   getParams(): Readonly<SimParams>;
+  /**
+   * Live, read-only traction view of both cars, or null while the limit is off
+   * (ADR 0014). It describes the last sub-interval of the last step.
+   */
+  getTraction(): TractionView | null;
   getUiSnapshot(): UiSnapshot;
   /** Discrete-change subscription (useSyncExternalStore compatible). */
   subscribe(listener: Listener): () => void;
@@ -255,7 +262,7 @@ function integrateVehicle(
   book: SubIntervalSink,
   inertialMassKg: number,
   gears: Readonly<GearLoad>,
-  boundary?: Readonly<TractiveBoundary>,
+  boundary?: TractiveBoundary,
   result?: BoundaryStepResult,
 ): void {
   if (result) result.outcome = 'none';
@@ -326,6 +333,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const iceProbe = createIceDrivetrainState();
   const probeForces = createForceBreakdown();
   const iceCoupling: IceCoupling = { gear: 1, isShifting: false, clutchState: 'open', velocityMps: 0 };
+  let iceEquivalentKg = 0; // Equivalent Mass for `iceCoupling` in selector `iceEquivalentFor`
+  let iceEquivalentFor: GearSelector | undefined;
   const evBoundaryResult = createBoundaryStepResult();
 
   // Energy ledgers (ADR 0011): fixed size, booked per integration sub-interval.
@@ -347,6 +356,32 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     addSubIntervalWork(iceLedger, f, v0, v1u, v1, h, massKg, ICE_DRIVETRAIN_EFFICIENCY, iceMassKg, iceGears.gearedMassKg);
   const bookEv: SubIntervalSink = (f, v0, v1u, v1, h) =>
     addSubIntervalWork(evLedger, f, v0, v1u, v1, h, massKg, EV_DRIVETRAIN_EFFICIENCY, evMassKg, evGears.gearedMassKg);
+
+  // Traction limit (P3, ADR 0014): one limiter per car, null while it is off.
+  const evTraction = createTractionLimiter(params, 'ev');
+  const iceTraction = createTractionLimiter(params, 'ice');
+  const tractionView: TractionView | null = iceTraction && evTraction && Object.freeze({ ice: iceTraction.reading, ev: evTraction.reading });
+  /** The EV at the start of the step, and on either side of its torque cliff. */
+  const evAnswers = { start: createTractionAnswer(), inside: createTractionAnswer(), outside: createTractionAnswer() };
+  const iceAnswer = createTractionAnswer();
+  let limitEvTorque: ((requestedNm: number) => number) | undefined;
+  if (evTraction) {
+    const cut = (nm: number, v: number, answer: TractionAnswer): number => evTraction.limit(nm, v, state.controls.gradePercent, evGears.gearedMassKg, answer);
+    limitEvTorque = (requestedNm) => cut(requestedNm, state.ev.velocityMps, evAnswers.start);
+    // A step that reaches the torque cliff continues with the torque of either side, so both are
+    // cut there, for the speed and direction it arrives with. `evBoundary` keeps the motor torques asked for.
+    evBoundary.onReached = (vb) => {
+      evBoundary.insideWheelTorqueNm = cut(evBoundary.insideWheelTorqueNm, vb, evAnswers.inside);
+      evBoundary.outsideWheelTorqueNm = cut(evBoundary.outsideWheelTorqueNm, vb, evAnswers.outside);
+    };
+  }
+  const limitIceTorque = iceTraction
+    ? (requestedNm: number, drivetrain: Readonly<IceDrivetrainState>): number => {
+        const { ice, controls } = state;
+        const gearedKg = hasIceRotation ? gearedMassKg(params, iceCoupledMassKg(drivetrain, effectiveSelector(controls.gearSelector, ice.isDirectionInhibited), false)) : 0;
+        return iceTraction.limit(requestedNm, ice.velocityMps, controls.gradePercent, gearedKg, iceAnswer);
+      }
+    : undefined;
 
   const listeners = new Set<Listener>();
   const stepListeners = new Set<StepListener>();
@@ -405,17 +440,33 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       throttle: c.throttle,
       fieldWeakening: c.fieldWeakening,
       gearSelector: evSelector,
+      limitWheelTorque: limitEvTorque,
     };
     const evWheelTorque = stepEvDrivetrain(ev, evInput);
     getEvWheelBoundary(evInput, evBoundary);
     const evBefore = { d: ev.distanceM, v: ev.velocityMps };
     integrateVehicle(ev, evWheelTorque, c, dt, params.vehicle, evLedger, bookEv, evMassKg, evGears, evBoundary, evBoundaryResult);
     applyEvBoundaryTelemetry(ev, evBoundaryResult, c, evSelector);
+    if (evTraction) recordEvTraction(evTraction, dt);
     recordQuarterMile(ev, evBefore.d, evBefore.v, state.timeS, dt);
     updateEvField(ev, ev.distanceM - evBefore.d);
 
     state.timeS += dt;
     state.stepCount += 1;
+  }
+
+  function clearTraction(): void {
+    iceTraction?.clear();
+    evTraction?.clear();
+  }
+
+  /** Makes the EV's view describe the final sub-interval of a step of `dt` seconds. */
+  function recordEvTraction(limiter: TractionLimiter, dt: number): void {
+    const { ev, controls: c } = state;
+    const { outcome, side, crossingTimeS } = evBoundaryResult;
+    const cutAtS = outcome === 'none' ? 0 : crossingTimeS;
+    const answer = outcome === 'none' ? evAnswers.start : side === 'outside' ? evAnswers.outside : evAnswers.inside;
+    limiter.record(answer, ev.requestedTorqueNm, ev.forces, c.gradePercent, evGears.gearedMassKg, dt - cutAtS, ev.isBoundaryHeld);
   }
 
   /**
@@ -455,6 +506,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         gearSelector: selector,
         dt: left,
         clutchCrossing,
+        limitWheelTorque: limitIceTorque,
       };
       let h = left;
       let onset = false;
@@ -480,12 +532,14 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
           }
         }
       }
+      iceAnswer.isLimited = false; // stays so in every state in which the drivetrain asks for nothing
       const wheelTorque = stepIceDrivetrain(ice, h === left ? input : { ...input, dt: h });
       // A shift that ran out in this call was still in progress during the sub-interval it describes.
       const shiftEnded = wasShifting && !ice.isShifting;
       bookIceCoupling(selector, ice.isShifting || shiftEnded);
       const before = { d: ice.distanceM, v: ice.velocityMps };
       integrateVehicle(ice, wheelTorque, c, h, params.vehicle, iceLedger, bookIce, iceMassKg, iceGears);
+      iceTraction?.record(iceAnswer, requestedEngineTorqueNm(selector), ice.forces, c.gradePercent, iceGears.gearedMassKg, h);
       iceLedger.clutchHeatJ = ice.clutchEnergyJ; // the drivetrain owns the accumulation
       recordQuarterMile(ice, before.d, before.v, state.timeS + elapsed, h);
       ice.crankAngleRad = wrapAngle(ice.crankAngleRad + rpmToRadPerS(ice.engineRpm) * h);
@@ -494,6 +548,14 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       elapsed += h;
       left = h === left ? 0 : left - h;
     }
+  }
+
+  /** Engine torque behind the wheel torque last asked for. */
+  function requestedEngineTorqueNm(selector: GearSelector): number {
+    const { ice } = state;
+    if (!iceAnswer.isLimited) return ice.engineTorqueNm;
+    const direction = selectorDirection(selector);
+    return iceAnswer.requestedNm / (iceOverallRatio(ice.gear, direction) * ICE_DRIVETRAIN_EFFICIENCY * direction);
   }
 
   /** Makes `kg` the ICE's equivalent mass, and keeps its share in front of the gears in step. */
@@ -520,11 +582,19 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   }
 
   function iceCoupledMassKg(drivetrain: Readonly<IceDrivetrainState>, selector: GearSelector, isShifting: boolean): number {
-    iceCoupling.gear = drivetrain.gear;
-    iceCoupling.isShifting = isShifting;
-    iceCoupling.clutchState = drivetrain.clutchState;
-    iceCoupling.velocityMps = state.ice.velocityMps;
-    return equivalentMassKg(params, 'ice', iceCoupling, selector);
+    const { gear, clutchState } = drivetrain;
+    const { velocityMps } = state.ice;
+    const k = iceCoupling;
+    // Asked several times per step about the same moment: worked out again only when something changed.
+    if (k.gear !== gear || k.isShifting !== isShifting || k.clutchState !== clutchState || k.velocityMps !== velocityMps || iceEquivalentFor !== selector) {
+      k.gear = gear;
+      k.isShifting = isShifting;
+      k.clutchState = clutchState;
+      k.velocityMps = velocityMps;
+      iceEquivalentFor = selector;
+      iceEquivalentKg = equivalentMassKg(params, 'ice', k, selector);
+    }
+    return iceEquivalentKg;
   }
 
   /**
@@ -592,7 +662,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     if (res.side === 'equilibrium') {
       const direction = selectorDirection(selector);
       // τ_eq = F_eq·r/(G·η·d); direction ≠ 0 because a jump needs throttle in D or R.
-      const torque = res.wheelTorqueNm / (EV_REDUCTION_RATIO * EV_DRIVETRAIN_EFFICIENCY * direction);
+      const torque = evMotorTorqueNm(res.wheelTorqueNm, direction);
       ev.motorRpm = Math.sign(ev.velocityMps) * b.boundaryRpm;
       ev.motorTorqueNm = torque;
       ev.requestedTorqueNm = b.insideMotorTorqueNm;
@@ -605,10 +675,12 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     // rpm shown is the end-of-step speed, consistent with the side's torque.
     const inside = res.side === 'inside';
     const cliff = getEvTorqueDiscontinuity(c.fieldWeakening);
-    const torque = inside ? b.insideMotorTorqueNm : b.outsideMotorTorqueNm;
+    const requestedNm = inside ? b.insideMotorTorqueNm : b.outsideMotorTorqueNm;
+    // The traction limit may have cut it (ADR 0014); never true while the limit is off.
+    const torque = evAnswers[inside ? 'inside' : 'outside'].isLimited ? evMotorTorqueNm(res.wheelTorqueNm, selectorDirection(selector)) : requestedNm;
     ev.motorRpm = evMotorRpm(ev.velocityMps);
     ev.motorTorqueNm = torque;
-    ev.requestedTorqueNm = torque;
+    ev.requestedTorqueNm = requestedNm;
     ev.availableTorqueNm = inside ? cliff.insideTorqueNm : cliff.outsideTorqueNm;
     ev.em = getEvElectromagneticsAtTorque(ev.motorRpm, torque, c.fieldWeakening);
     ev.isBoundaryHeld = false;
@@ -717,6 +789,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       Object.assign(state.ev, createEvVehicleState());
       resetVehicleEnergyLedger(iceLedger);
       resetVehicleEnergyLedger(evLedger);
+      clearTraction();
       setIceMass(restingIceMassKg());
       state.timeS = 0;
       state.stepCount = 0;
@@ -768,6 +841,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;
       }
+      clearTraction(); // no force led to this speed
       // A teleport ends any torque-cliff hold; the next step re-classifies (B3).
       state.ev.isBoundaryHeld = false;
       // An engaged gear cannot be teleported against the travel direction above
@@ -785,6 +859,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
 
     getMutableState: () => state,
     getEnergyLedger: () => ledgers,
+    getTraction: () => tractionView,
     getParams: () => params,
     getUiSnapshot: () => snapshot,
 
