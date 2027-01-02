@@ -53,7 +53,7 @@ function ask(c: Case, requestedNm: number) {
 }
 
 /** Tyre force (N) in the selected direction when the machine makes `machineN` before the gears. */
-function tyreForceN(c: Case, machineN: number): number {
+function roadForceN(c: Case, machineN: number): number {
   const eta = c.car === 'ev' ? 0.95 : 0.88;
   const angle = Math.atan(c.grade / 100);
   const roll = ROLLING * Math.cos(angle);
@@ -84,12 +84,12 @@ function tyreForceN(c: Case, machineN: number): number {
 
 function largestAllowedN(c: Case): number {
   const gripN = c.friction * c.share * W * Math.cos(Math.atan(c.grade / 100));
-  if (tyreForceN(c, 0) >= gripN) return 0;
+  if (roadForceN(c, 0) >= gripN) return 0;
   let low = 0;
   let high = 60_000;
   for (let i = 0; i < 60; i++) {
     const middle = (low + high) / 2;
-    if (tyreForceN(c, middle) <= gripN) low = middle;
+    if (roadForceN(c, middle) <= gripN) low = middle;
     else high = middle;
   }
   return low;

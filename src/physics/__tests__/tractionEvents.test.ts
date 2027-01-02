@@ -57,18 +57,21 @@ describe('clutch starts on the slip target', () => {
   });
 });
 
-describe('the torque cliff, field weakening off', () => {
+describe('the torque cliffs: 4,500 rpm with field weakening off, 18,000 rpm with it on', () => {
   /** Filippov by hand: below the cliff the motor pulls with what the tyres take, above it with nothing. */
-  const resistance = ROLLING + drag(CLIFF);
-
-  it.each([
+  const cases = [
     ['grip above what the road resists: the car is held at the cliff', 1.2, true],
     ['grip just above it: still held', 1.001, true],
     ['grip just below it: the car cannot even reach the cliff', 0.999, false],
-  ])('%s', (_, times, held) => {
-    for (const gearSelector of ['D', 'R'] as const) {
+  ] as const;
+
+  it.each(cases.flatMap((c) => ([false, true] as const).map((on) => [...c, on] as const)))('%s (friction × %f, held %s, field weakening %s)', (_, times, held, fieldWeakening) => {
+    const CLIFF = speedAt(fieldWeakening ? 18_000 : 4_500, EV_RATIO);
+    const resistance = ROLLING + drag(CLIFF);
+    // A store cannot be placed beyond 60 m/s backwards, so the 18,000 rpm cliff (67 m/s) only forwards.
+    for (const gearSelector of fieldWeakening ? (['D'] as const) : (['D', 'R'] as const)) {
       const sign = gearSelector === 'D' ? 1 : -1;
-      const store = limited({ friction: (times * resistance) / W, share: 1, controls: { fieldWeakening: false, gearSelector } });
+      const store = limited({ friction: (times * resistance) / W, share: 1, controls: { fieldWeakening, gearSelector } });
       if (sign === 1) store.setVehicleSpeed(CLIFF);
       else {
         store.setGearSelector('N'); // a gear against the speed would be refused
@@ -144,14 +147,70 @@ describe('halving the step halves the error', () => {
   it.each([
     ['ICE, limited through the clutch lock-up', 'ice', 2, {}],
     ['ICE, limited, then no longer', 'ice', 2, { friction: 1.05, share: 0.6 }],
-    ['EV, limited, then no longer', 'ev', 4, { friction: 1, share: 0.66 }],
+    ['EV, limited, then no longer', 'ev', 4, { friction: 1, share: 0.62 }],
+    ['ICE without inertias, free, then limited in first gear', 'ice', 2, { friction: 1, share: 0.75, inertia: {} }],
     ['EV in reverse on a hill', 'ev', 2, { controls: { gearSelector: 'R', gradePercent: 10 } }],
-  ] as const)('%s', (_, car, seconds, setup) => {
+  ] as const)('%s', (name, car, seconds, setup) => {
+    const once = limited({ inertia: ILLUSTRATIVE, ...setup });
+    const flags: boolean[] = [];
+    for (let i = 0; i < seconds * 240; i++) {
+      once.step(1 / 240);
+      const flag = view(once, car).isTractionLimited;
+      if (flags.at(-1) !== flag) flags.push(flag);
+    }
+    // The run must really pass through the change it is named after.
+    expect(flags.slice(0, 2)).toEqual(name.includes('no longer') ? [true, false] : name.includes('free, then') ? [false, true] : [true]);
     const v = speeds(() => limited({ inertia: ILLUSTRATIVE, ...setup }), seconds, car);
     const order = Math.log2((v[0]! - v[1]!) / (v[1]! - v[2]!));
     const finer = Math.log2((v[1]! - v[2]!) / (v[2]! - v[3]!));
     for (const p of [order, finer]) expect(Math.abs(p - 1)).toBeLessThan(0.1);
   });
+});
+
+it('over a whole limited launch, clutch heat is delivered torque × slip speed × time', () => {
+  const store = limited();
+  const { ice } = store.getMutableState();
+  let heatJ = 0;
+  let steps = 0;
+  for (; steps < 240 * 3; steps++) {
+    const inputRadPerS = (ice.velocityMps / R) * FIRST;
+    const dt = 1 / 240;
+    store.step(dt);
+    if (ice.clutchState !== 'slipping') break; // without an engine inertia, lock-up waits for a step's start
+    const deliveredNm = (view(store, 'ice').deliveredN * R) / (FIRST * 0.88);
+    heatJ += deliveredNm * ((2_800 * Math.PI) / 30 - inputRadPerS) * dt;
+  }
+  expect(steps).toBeGreaterThan(300);
+  expect(heatJ).toBeGreaterThan(40_000);
+  expect(Math.abs(store.getEnergyLedger().ice.clutchHeatJ - heatJ)).toBeLessThan(1e-9 * heatJ);
+});
+
+it('an upshift that begins exactly at the end of a step: the view still shows the pull, and the next step the shift', () => {
+  const start = () => {
+    const store = limited();
+    store.setVehicleSpeed(speedAt(6_200, FIRST) - 0.02);
+    return store;
+  };
+  const probe = start();
+  probe.step();
+  const untilShift = DT - view(probe, 'ice').intervalS;
+  // The step that ends on the event to the last bit: rounding decides which of the nearest lengths it is.
+  const store = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, 6, 7, 8]
+    .map((steps) => {
+      const candidate = start();
+      candidate.step(neighbour(untilShift, steps));
+      return candidate;
+    })
+    .find((candidate) => candidate.getMutableState().ice.isShifting && view(candidate, 'ice').isTractionLimited)!;
+  expect(store).toBeDefined();
+  const { ice } = store.getMutableState();
+  expect([ice.isShifting, ice.engineTorqueNm]).toEqual([true, 0]);
+  expect(view(store, 'ice').isTractionLimited).toBe(true);
+  expect(view(store, 'ice').roadN).toBeCloseTo(0.45 * W, 6);
+  expect(view(store, 'ice').requestedN).toBeCloseTo((view(store, 'ice').requestedTorqueNm * FIRST * 0.88) / R, 6);
+  expect(view(store, 'ice').requestedTorqueNm).toBeCloseTo(278.06, 1); // the curve just below 6,200 rpm
+  store.step();
+  expect(view(store, 'ice')).toMatchObject({ requestedTorqueNm: 0, isTractionLimited: false });
 });
 
 it('the flag changes without a new UI snapshot', () => {

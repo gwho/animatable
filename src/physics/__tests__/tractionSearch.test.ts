@@ -47,14 +47,15 @@ function contradictions(run: Run, car: Car): string[] {
   same('I5 delivered = wheel torque / r', t.deliveredN, wheelTorqueNm / R);
   same('road force = (m + undriven wheels)·a − every other force', t.roadN, (MASS + halfWheels) * a - (forces.netN - forces.tractiveN));
   same('grip', t.gripLimitN, (run.share[car] * W) / Math.hypot(1, controls.gradePercent / 100));
-  if (car === 'ice') same('request', t.requestedTorqueNm, asksNothing ? (upshiftAtStepEnd ? t.requestedTorqueNm : 0) : getIceTorque(ice.engineRpm, controls.throttle));
+  if (car === 'ice') same('request', t.requestedTorqueNm, upshiftAtStepEnd ? getIceTorque(6_200, controls.throttle) : asksNothing ? 0 : getIceTorque(ice.engineRpm, controls.throttle), upshiftAtStepEnd ? 1e-3 * 360 : undefined);
   if (car === 'ev') {
     const rpm = Math.abs(ev.motorRpm);
     const most = ev.isBoundaryHeld || rpm <= 4_500 * (1 + 1e-12) ? (ev.isBoundaryHeld && controls.fieldWeakening ? 100 : 400) : controls.fieldWeakening && rpm <= 18_000 * (1 + 1e-12) ? (400 * 4_500) / rpm : 0;
     same('request', t.requestedTorqueNm, asksNothing ? 0 : controls.throttle * most);
   }
 
-  // I1: never more than asked for, never against it. I2, I3: beyond the grip only when no torque is left to cut.
+  // I1: never more than asked for, never against it. I2: beyond the grip in the gear's direction only when
+  // no torque is left to cut. I3: against the gear only while the car speeds up in its direction (rotating parts).
   const slack = 1e-6 * (1 + Math.abs(t.deliveredN));
   if (d !== 0 && d * t.requestedN < d * t.deliveredN - slack) found.push(`${car} I1: delivered ${t.deliveredN} above requested ${t.requestedN}`);
   if (shaftNm < 0) found.push(`${car} I1: shaft torque ${shaftNm}`);
@@ -91,7 +92,7 @@ describe('random search with the limit on', () => {
     let seed = 20_261_229;
     const u = (): number => (seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff) / 0x7fffffff;
     const pick = <T>(choices: readonly T[]): T => choices[Math.floor(u() * choices.length)]!;
-    const seen: Record<string, number> = { neither: 0, one: 0, both: 0, held: 0, shifting: 0, stalled: 0, 'no gear': 0, split: 0, 'small throttle': 0 };
+    const seen: Record<string, number> = { neither: 0, one: 0, both: 0, held: 0, shifting: 0, stalled: 0, 'no gear': 0, Park: 0, refused: 0, split: 0, 'small throttle': 0 };
 
     for (let n = 0; n < 700; n++) {
       const inertia = pick([NO_INERTIA, ILLUSTRATIVE]);
@@ -143,6 +144,8 @@ describe('random search with the limit on', () => {
         if (ice.isShifting) seen['shifting']! += 1;
         if (ice.isStalled) seen['stalled']! += 1;
         if (directionOf(run, 'ice') === 0) seen['no gear']! += 1;
+        if (controls.gearSelector === 'P') seen['Park']! += 1;
+        if (ice.isDirectionInhibited || ev.isDirectionInhibited) seen['refused']! += 1;
         if (controls.throttle > 0 && controls.throttle < 0.03) seen['small throttle']! += 1;
       }
       for (const car of CARS) {

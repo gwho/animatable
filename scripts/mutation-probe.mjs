@@ -5,7 +5,7 @@
 // checks that on every CI run, so a PR that moves a patched line must update the
 // mutant in the same PR and say so. Keep the 40 original mutants (T0 descriptions,
 // rebuilt at b47965f) so kill counts stay comparable between waves; add new ones at
-// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6, M70–M92 from B11, M93–M134 from P3). The test pins a hash of M1–M40.
+// the end with new numbers (M41–M48 from Wave 4, M49–M65 from P2, M66–M69 from Wave 6, M70–M92 from B11, M93–M137 from P3). The test pins a hash of M1–M40.
 //
 // Usage (on demand, not in CI; about 2 minutes per run):
 //   git worktree add /tmp/probe origin/master
@@ -135,7 +135,7 @@ export const MUTANTS = [
  ['M90 a turning car reaches the far cliff through 0', 'vehicleDynamics.ts', ' && signWithDeadband(v0) * vb >= 0', ''],
  ['M91 a turning car runs through 0 after the near cliff', 'vehicleDynamics.ts', 'v2Unconstrained * vb < 0 ? 0 : v2Unconstrained', 'v2Unconstrained'],
  ['M92 ICE loses at the EV efficiency', 'simulationStore.ts', 'iceGears: GearLoad = { efficiency: ICE_DRIVETRAIN_EFFICIENCY', 'iceGears: GearLoad = { efficiency: EV_DRIVETRAIN_EFFICIENCY'],
- // M93–M134 (P3, #141, ADR 0014): the traction limit: how it is worked out, what the cars do with it, what the view says.
+ // M93–M137 (P3, #141, ADR 0014): the traction limit: how it is worked out, what the cars do with it, what the view says.
  ['M93 all wheels count as driven', 'traction.ts', "traction.frictionCoefficient * (car === 'ev' ? traction.evDrivenAxleShare : traction.iceDrivenAxleShare) *", 'traction.frictionCoefficient *'],
  ['M94 the cars swap their axle shares', 'traction.ts', "(car === 'ev' ? traction.evDrivenAxleShare", "(car === 'ice' ? traction.evDrivenAxleShare"],
  ['M95 grip ignores the slope', 'traction.ts', 'const gripN = flatGripN * slopeForces(gradePercent, vehicle).cos;', 'const gripN = flatGripN;'],
@@ -178,6 +178,9 @@ export const MUTANTS = [
  ['M132 Reset leaves the view', 'simulationStore.ts', 'clearTraction();\n      setIceMass', 'setIceMass'],
  ['M133 a speed jump leaves the view', 'simulationStore.ts', 'clearTraction(); // no force led to this speed', ''],
  ['M134 torque that was cut is booked as driveline loss', 'simulationStore.ts', 'limiter.record(answer, ev.requestedTorqueNm,', 'evLedger.drivelineLossJ += Math.abs((evAnswers.start.requestedNm - ev.wheelTorqueNm) * ev.velocityMps) * dt; limiter.record(answer, ev.requestedTorqueNm,'],
+ ['M135 all wheels’ inertia on the driven axle', 'traction.ts', 'params.inertia.wheelsKgM2 / 2 / (r * r);\n  const undrivenWheelsKg = drivenWheelsKg;', 'params.inertia.wheelsKgM2 / (r * r);\n  const undrivenWheelsKg = 0;'],
+ ['M136 ICE view claims the whole step', 'simulationStore.ts', 'iceGears.gearedMassKg, h);', 'iceGears.gearedMassKg, dt);'],
+ ['M137 limit applied while switched off', 'traction.ts', 'if (!traction.enabled) return null;', ''],
 ];
 
 /** Applies one mutant to source text; throws unless `find` occurs exactly once. */

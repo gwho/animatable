@@ -1,8 +1,9 @@
 /**
  * The traction limit (P3, ADR 0014): ideal, instant control that cuts the machine's
- * torque until the driven tyres need no more than friction × load. It can only cut torque:
- * where none is left to cut, or none was asked for, inertia or a slope alone can still ask
- * more of the tyres than they have. The wheels never slip, so there is no slip state; the
+ * torque until the driven tyres, pushing in the direction asked for, need no more than
+ * friction × load. It can only cut torque. On very low friction, rotating parts can still ask
+ * more of the tyres than they have: when no torque is left to cut, or when a slope speeds the
+ * car up and the tyres must spin its parts up backwards, which more torque would ease. The wheels never slip, so there is no slip state; the
  * cut torque is simply not produced.
  * Pure TypeScript — no React, no DOM.
  */
@@ -15,7 +16,7 @@ import { computeLongitudinalForces, createForceBreakdown, slopeForces } from './
 
 /**
  * Forces at one car's driven wheels over the last sub-interval of the last step, `intervalS`
- * long. Signed like the speed, in N. An event can cut a step, so never multiply them by the
+ * long. Forces in N, signed like the speed. An event can cut a step, so never multiply them by the
  * whole step: energy comes from the ledger alone.
  */
 export interface TractionReading {
@@ -25,8 +26,8 @@ export interface TractionReading {
   readonly deliveredN: number;
   /**
    * What the tyres pass to the road: `deliveredN` less what the driven wheels themselves need.
-   * Above `gripLimitN` in size only where no machine torque is left to cut. Park's lock is
-   * not modelled as a tyre force: in P this is 0, also on a slope.
+   * Can exceed `gripLimitN` in size only through rotating parts (see the top of this file).
+   * Park's lock is not modelled as a tyre force: in P this is 0, also on a slope.
    */
   readonly roadN: number;
   /** The most the tyres can pass to the road (≥ 0). */

@@ -1,6 +1,6 @@
 # Outstanding technical and educational debt
 
-- **Updated:** 2027-01-01, at `master` [`0c26b83`](https://github.com/gwho/animatable/commit/0c26b83) (B11 merged): TD-29 added. Previous updates: 2026-12-25, at `master` [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5); 2026-12-23 at `7e49b46` (P2 merged), 2026-12-20 at `3ff58c7` (end of Wave 4), 2026-12-19 at `9732d36` (end of Wave 3).
+- **Updated:** 2027-01-01, at `master` [`0c26b83`](https://github.com/gwho/animatable/commit/0c26b83) (B11 merged): TD-29 added; 2027-01-02 with P3 (#141): TD-13 reworded, TD-30 added. Previous updates: 2026-12-25, at `master` [`7ef3407`](https://github.com/gwho/animatable/commit/7ef3407) (end of Wave 5); 2026-12-23 at `7e49b46` (P2 merged), 2026-12-20 at `3ff58c7` (end of Wave 4), 2026-12-19 at `9732d36` (end of Wave 3).
 - **Purpose:** one list of everything known to be unfinished, wrong or unverified, with where it came from and when it should be paid. The [handover](phase-2-handover.md) links here. Retros add to it; a PR that pays an item deletes its row and says so.
 - **Severity:**
   - **High:** a learner or user can be misled, or CI can pass a real regression.

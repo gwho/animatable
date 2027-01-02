@@ -359,8 +359,8 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
   const evTraction = createTractionLimiter(params, 'ev');
   const iceTraction = createTractionLimiter(params, 'ice');
   const tractionView: TractionView | null = iceTraction && evTraction && Object.freeze({ ice: iceTraction.reading, ev: evTraction.reading });
+  const evHeadingForces = createForceBreakdown(); // scratch
   /** The EV at the start of the step, and on either side of its torque cliff. */
-  const evHeadingForces = createForceBreakdown();
   const evAnswers = { start: createTractionAnswer(), inside: createTractionAnswer(), outside: createTractionAnswer() };
   const iceAnswer = createTractionAnswer();
   const limitIceTorque = iceTraction
