@@ -1,0 +1,66 @@
+# Step benchmark: what a change costs per simulation step
+
+Method specification for `scripts/step-benchmark.mjs` (debt TD-29, first used for P3, ADR 0014). The rules live in `scripts/lib/step-benchmark.mjs` and are tested on made-up timings in `scripts/__tests__/step-benchmark.test.mjs`.
+
+## Question and budgets
+
+How much longer does one simulation step (both cars) take than on the baseline commit? The upper bound of the answer must be at most **+15 %** with the traction limit off and **+40 %** with it on, in every one of five scenarios. Budgets are never relaxed by the person who measures.
+
+## Sampling
+
+| Term | Definition |
+| --- | --- |
+| Build | A checkout's `src/physics/index.ts`, bundled once into one file. Each build has its own file, also when two builds are the same code |
+| Process sample | One fresh Node process loads **one** build, runs 60,000 warm-up steps and then times 20 blocks of 6,000 steps. Result: 20 times in ns per step |
+| Round | Every build once, in an order drawn anew for each round from a fixed seed. 80 rounds per scenario |
+| Scenario | `launch`, `launchJ`, `cruise`, `cruiseJ`, `eventsJ`. `J` = with the illustrative inertias. Launch: full throttle from rest, Reset every 600 steps. Cruise: 45 m/s, throttle 0.2. Events: every 3 steps the cars are placed 0.02 m/s below lock-up, upshift or the torque cliff in turn. Limit on: friction 0.9, share 0.50 |
+| Builds in every run | `base` and `control` (both the baseline), `planted` (the baseline running 20 % more steps per timed block), and the candidates |
+
+## Statistics
+
+Let $m_{b,i}$ be the **median** of the 20 block times of build $b$ in round $i$, and $\bar m_{b,i}$ their **mean**.
+
+| Name | Calculation |
+| --- | --- |
+| Lower quartile $Q_b$ | Sort $m_{b,1} … m_{b,80}$; take the value at index $\lfloor n/4 \rfloor$, counted from 0. For 80 rounds: the 21st smallest. No interpolation |
+| **Primary: cost ratio** | $Q_b / Q_{base}$ |
+| Capped mean $A_b$ | Mean over the rounds of $\min(\bar m_{b,i},\ 3 Q_b)$ |
+| Mean ratio (safeguard) | $A_b / A_{base}$ |
+| Tail excess (safeguard) | $(A_b/Q_b) / (A_{base}/Q_{base}) - 1$: how much more the slow runs add than they add to the baseline |
+| Bounds | One-sided 95 %: draw 80 **whole rounds** with replacement, 10,000 times, and work out the statistic each time. Lower and upper bound are the values at index $\lfloor 0.05·10{,}000 \rfloor$ and $\lfloor 0.95·10{,}000 \rfloor$ of the sorted results |
+| Pairing | By round, and only in the resampling: samples taken together stay together. The ratio is **not** a mean or median of paired ratios, because samples of one round are almost uncorrelated on the machines we use |
+| Slow-run proportion | Share of processes with $m_{b,i} > 1.25\,Q_b$. Reported only |
+
+**Why the lower quartile.** A whole process runs at one of two speeds, about 1.5 times apart, depending on what else the processor does. A median jumps when about half of the processes are slowed; the lower quartile does not until about three quarters are. It answers: how fast is the code when the processor is free?
+
+**What the lower quartile cannot see**, and why there is a second safeguard: a slowdown in fewer than three quarters of the processes, or in fewer than half of the blocks of a process.
+
+## Verdicts, in this order
+
+1. **INVALID** (attempt void): judged from `base`, `control` and `planted` **alone**. The code that judges validity is not handed the candidate's timings, and the report leaves them out.
+   - Control: both bounds of the cost ratio within 1.00 ± 0.05.
+   - Planted slowdown: both bounds within **1.20 ± 0.05**. This is the acceptable measurement error, fixed in advance.
+   - Control: tail excess within ± 0.10, otherwise the safeguard could not judge the candidate.
+2. **FAIL**: the upper bound of a candidate's cost ratio is above its budget.
+3. **SUSPICIOUS**: the cost ratio is within budget, but the candidate's tail excess is above 0.10, or the lower bound of its mean ratio is above the budget.
+4. **PASS**: none of these.
+
+At most three attempts per scenario. The first one that is not INVALID is the result, whatever it says. Three invalid attempts are **INCONCLUSIVE**. Every raw block time is kept, also of void attempts.
+
+**SUSPICIOUS is not a pass.** It is never repeated in the hope of a better answer. It starts an investigation: compare the distributions of the blocks and processes, look for a cause in the code (allocation, deoptimised functions, rare branches), and take the findings to the owner, who decides. FAIL and INCONCLUSIVE go to the owner as well.
+
+## Calibration
+
+`--calibrate` runs the baseline as its own candidate with known extra work, so every true answer is known. These criteria were written down **before** the calibration results were read.
+
+| | Criterion |
+| --- | --- |
+| K1 | Identical code in a separately loaded file reads 1.00 ± 0.05 in every scenario |
+| K2 | The planted 20 % reads 1.20 ± 0.05 in every scenario |
+| K3 | +20 % fails the 15 % budget and +45 % fails the 40 % budget, in every scenario; +10 % and +35 % pass |
+| K4 | +80 % in a quarter of the processes, and +80 % in a quarter of the blocks, are never PASS |
+| K5 | Loading order: each process loads one build only, so there is none within a process. A second copy of the same code in another file must satisfy K1 |
+| K6 | Execution order: samples taken in the first half of a round and in the second half agree within ± 5 % (ratio of their lower quartiles), per scenario |
+| K7 | With two other programs keeping the processor busy, K1 to K4 still hold in every valid attempt |
+| K8 | Evaluations redrawn from the recorded rounds: among valid ones, identical code fails in at most 1 %, +20 % and +45 % pass in at most 5 %, identical code is called suspicious in at most 5 %, and the two intermittent slowdowns of K4 pass in at most 10 % |
+
