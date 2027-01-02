@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createSimulationStore } from '../index';
-import { DT, W, limited, view } from './tractionSetup';
+import { DT, W, limited, neighbour, view } from './tractionSetup';
 
 describe('EV launch, worked example 1', () => {
   // Grip 0.9 × 0.50 × 16,186.5 = 7,283.925 N, below the 400 × 9 × 0.95 / 0.32 = 10,687.5 N asked for.
@@ -57,5 +57,41 @@ describe('the view', () => {
     expect(() => Object.assign(ev, { deliveredN: 1 })).toThrow(TypeError);
     expect(() => Object.assign(store.getTraction()!, { ev: null })).toThrow(TypeError);
     expect(JSON.parse(JSON.stringify(ev))).toEqual({ ...ev });
+  });
+});
+
+describe('exactly at the limit', () => {
+  // At rest on the flat the EV asks for 10,687.5 N. Friction × 0.6 × W meets that at friction 1.10046…
+  const edge = 10_687.5 / (W * 0.6);
+
+  it('friction one representable number at a time: limited from equality on, cut only beyond it', () => {
+    const seen = new Set<string>();
+    let limitedSoFar = true;
+    for (let n = -8; n <= 8; n++) {
+      const store = limited({ friction: neighbour(edge, n), share: 0.6 });
+      store.step();
+      const { isTractionLimited, requestedTorqueNm } = view(store, 'ev');
+      const isCut = store.getMutableState().ev.motorTorqueNm < requestedTorqueNm;
+      expect(isTractionLimited && !limitedSoFar).toBe(false); // it ends once, and never comes back
+      limitedSoFar = isTractionLimited;
+      seen.add(`${isTractionLimited ? 'limited' : 'free'}, ${isCut ? 'cut' : 'whole'}`);
+    }
+    expect([...seen].sort()).toEqual(['free, whole', 'limited, cut', 'limited, whole']);
+  });
+
+  it('asking for nothing is never limited, not even without friction', () => {
+    for (const friction of [0, 0.9]) {
+      const store = limited({ friction, controls: { throttle: 0 } });
+      store.step();
+      expect(view(store, 'ev')).toMatchObject({ isTractionLimited: false, requestedN: 0, deliveredN: 0 });
+    }
+  });
+
+  it('without friction a request is limited and nothing is delivered', () => {
+    const store = limited({ friction: 0 });
+    store.step();
+    expect(view(store, 'ev')).toMatchObject({ isTractionLimited: true, deliveredN: 0, gripLimitN: 0 });
+    expect(view(store, 'ev').requestedN).toBeCloseTo(10_687.5, 9);
+    expect(store.getMutableState().ev).toMatchObject({ velocityMps: 0, motorTorqueNm: 0 });
   });
 });
