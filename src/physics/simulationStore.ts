@@ -442,6 +442,11 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
     state.stepCount += 1;
   }
 
+  function clearTraction(): void {
+    iceTraction?.clear();
+    evTraction?.clear();
+  }
+
   /**
    * Cuts the EV's torque to what the tyres take, and makes the motor readouts show the cut.
    * The wheel torques on both sides of the cliff are cut too, each at the cliff speed, since
@@ -533,6 +538,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
           }
         }
       }
+      iceAnswer.isLimited = false; // stays so in every state in which the drivetrain asks for nothing
       const wheelTorque = stepIceDrivetrain(ice, h === left ? input : { ...input, dt: h });
       // A shift that ran out in this call was still in progress during the sub-interval it describes.
       const shiftEnded = wasShifting && !ice.isShifting;
@@ -781,6 +787,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
       Object.assign(state.ev, createEvVehicleState());
       resetVehicleEnergyLedger(iceLedger);
       resetVehicleEnergyLedger(evLedger);
+      clearTraction();
       setIceMass(restingIceMassKg());
       state.timeS = 0;
       state.stepCount = 0;
@@ -832,6 +839,7 @@ export function createSimulationStore(options: SimulationStoreOptions = {}): Sim
         vehicle.velocityMps = v;
         vehicle.accelerationMps2 = 0;
       }
+      clearTraction(); // no force led to this speed
       // A teleport ends any torque-cliff hold; the next step re-classifies (B3).
       state.ev.isBoundaryHeld = false;
       // An engaged gear cannot be teleported against the travel direction above

@@ -56,12 +56,16 @@ export interface TractionLimiter {
    * is the Reflected Inertia in front of the gears (`driveline.ts`). Fills in `answer`.
    */
   limit(requestedNm: number, velocityMps: number, gradePercent: number, gearedMassKg: number, answer: TractionAnswer): number;
+  /** Empties the view: no sub-interval has ended in the present state. */
+  clear(): void;
   /**
    * Makes the view describe a sub-interval, after its forces are known. `isHeld`: a torque cliff
    * set the force (B3), so the tyres did not, though less than `answer` asked for was delivered.
    */
   record(answer: Readonly<TractionAnswer>, requestedTorqueNm: number, forces: Readonly<ForceBreakdown>, gradePercent: number, gearedMassKg: number, intervalS: number, isHeld?: boolean): void;
 }
+
+const NOTHING_MEASURED: TractionReading = { requestedN: 0, deliveredN: 0, roadN: 0, gripLimitN: 0, requestedTorqueNm: 0, isTractionLimited: false, intervalS: 0 };
 
 /** A frozen object that shows the current values of `source` and has no way to change them. */
 function readOnlyView<T extends object>(source: T): Readonly<T> {
@@ -82,7 +86,7 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
   const outsideKg = vehicle.massKg + undrivenWheelsKg + drivenWheelsKg;
   const gears = { efficiency: car === 'ev' ? EV_DRIVETRAIN_EFFICIENCY : ICE_DRIVETRAIN_EFFICIENCY, gearedMassKg: 0 };
   const scratch = createForceBreakdown();
-  const now = { requestedN: 0, deliveredN: 0, roadN: 0, gripLimitN: 0, requestedTorqueNm: 0, isTractionLimited: false, intervalS: 0 };
+  const now = { ...NOTHING_MEASURED };
 
   /** What the gears would hand over if nothing were cut. */
   function uncutForceN(answer: Readonly<TractionAnswer>, gradePercent: number, gearedMassKg: number): number {
@@ -114,6 +118,9 @@ export function createTractionLimiter(params: Readonly<SimParams>, car: 'ice' | 
       // The one comparison, without a tolerance: it sets both the torque and the flag.
       answer.isLimited = direction * requestedNm >= ceilingNm;
       return answer.isLimited ? direction * ceilingNm : requestedNm;
+    },
+    clear() {
+      Object.assign(now, NOTHING_MEASURED);
     },
     record(answer, requestedTorqueNm, forces, gradePercent, gearedMassKg, intervalS, isHeld = false) {
       now.deliveredN = deliveredForceN(forces, gearedMassKg);
